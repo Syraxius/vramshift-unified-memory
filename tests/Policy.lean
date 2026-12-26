@@ -12,6 +12,34 @@ import VRAMShift.Managed
 import VRAMShift.Residency
 open VRAMShift VRAMShift.Job
 
+example : Automatic.nativeExit true true true false = true := by decide
+example : Automatic.nativeExit true true true true = false := by decide
+example : Automatic.nativeExit true false true false = false := by decide
+example : Automatic.asyncMapping true true true true = true := by decide
+example : Automatic.asyncMapping true false true true = false := by decide
+example : Automatic.asyncMapping true true true false = false := by decide
+example : Automatic.poolLocal true true false true = true := by decide
+example : Automatic.poolLocal false true false true = false := by decide
+example : Automatic.poolLocal true false true true = false := by decide
+example : Automatic.poolLocal true true false false = false := by decide
+example : Automatic.retryPool true true true true = true := by decide
+example : Automatic.retryPool true true false true = false := by decide
+example : Automatic.retryPool true true true false = false := by decide
+example : Automatic.detach true false true true = true := by decide
+example : Automatic.detach true false false true = false := by decide
+example : Automatic.detach false true true false = false := by decide
+example : Automatic.detach true false true false = false := by decide
+example : ReturnWindow.recallQuery true true true true = true := by decide
+example : ReturnWindow.recallQuery true false true true = false := by decide
+example : ReturnWindow.queryResult 0 true (some 2100) = some 2100 := by decide
+example : ReturnWindow.queryResult 0 true none = none := by decide
+example : ReturnWindow.queryResult 0 true (some 0) = some 0 := by decide
+example : ((Automatic.Footprint.mk 18000 1024).spill 256).save 18000 =
+    ⟨0, 1280⟩ := by decide
+example : Automatic.retireAsync true true true true = true := by decide
+example : Automatic.retireAsync true true false true = false := by decide
+example : Automatic.retireAsync true false true true = false := by decide
+
 example : Planning.capacity 8192 7680 4096 = 3072 := by decide
 example : Planning.layers 3072 2048 257 20 = 3 := by decide
 example : Planning.layers 3072 4096 257 20 = 0 := by decide
@@ -272,6 +300,14 @@ example : ReturnWindow.fits 13817 13318 500 = false := by decide
 example : ReturnWindow.turnMs true 4000 850 = 5700 := by decide
 example : ReturnWindow.turnMs true 4000 9000 = 6000 := by decide
 example : ReturnWindow.turnMs false 4000 850 = 4000 := by decide
-example : ReturnWindow.turnMs true 2000 850 = 2000 := by decide
+example : ReturnWindow.turnMs true 2000 279 = 2000 := by decide
+example : ReturnWindow.turnMs true 2000 280 = 2560 := by decide
+example : ReturnWindow.turnMs true 2000 850 = 3000 := by decide
+example : ReturnWindow.turnMs false 2000 850 = 2000 := by decide
+example : ReturnWindow.turnMs true 1000 850 = 1000 := by decide
 example : ReturnWindow.quiet true true 113 92 = false := by decide
 example : ReturnWindow.quiet true true 284 158 = true := by decide
+example : ReturnWindow.quietAfterRestore true true 900 499 1500 = false := by decide
+example : ReturnWindow.quietAfterRestore true true 900 500 1500 = true := by decide
+example : ReturnWindow.quietAfterRestore true true 1500 1000 9000 = true := by decide
+example : ReturnWindow.quietAfterRestore false true 900 50 9000 = true := by decide

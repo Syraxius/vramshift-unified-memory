@@ -111,6 +111,24 @@ The automatic worker's standby signal can request a measurement while idle. Only
 
 ## Automatic startup checks
 
+The source build adds [stream-ordered allocations](../experiment/auto_async.h). The Lean rules `async_mapping_safe`, `no_early_reuse` and `native_exit_safe` specify when the worker can use a private mapping, retire it or leave scheduling with its mappings intact. The [retirement test](../tests/auto_retire_stub.c) simulates busy and failed events, a changed context, graph capture, failed frees and reordered blocks. [Linux tests](../tests/test_auto_linux.py) check lock availability after a confirmed recovery and retention on an unknown driver state.
+
+For Windows, [Desktop.direct_snapshot_iff](../VRAMShift/Desktop.lean) combines the two generated mapping decisions. A direct mapping must be complete, accessible and the only view, with either the original handle released or a single private reference. The [VMM tests](../tests/vmm_stub.c) exercise failed maps, failed access changes, stale handles, distinct retained handles and unmapping multiple aliases in one call. The model assumes the worker sees the relevant handle operations. It does not establish that all CUDA clients use those paths.
+
+[Automatic.lean](../VRAMShift/Automatic.lean) models stable application identity after restore, retry after rollback, the finite pool retry budget and separate accounting for driver-owned bytes. [ReturnWindow.query_never_invents](../VRAMShift/ReturnWindow.lean) requires the new driver result after a cache recall. Neither a successful park nor a memory query guarantees that the next allocation will succeed.
+
+When an exclusive return qualifies for the Windows cache and takes at least 280 ms to restore, a normal-priority client can use up to 3 seconds of busy time. A protected client can bridge a gap of up to one third of its restore time, capped at 1 second. [ReturnWindow.lean](../VRAMShift/ReturnWindow.lean) proves the gap bound, the unchanged low-priority budget and the deadline for requesting a pause. These rules never authorize an early unmap. Actual pause latency still depends on reaching a safe CUDA boundary.
+
+On an idle Windows GPU, run the following against the built DLL. Each uses separate local settings and two disposable CUDA clients. The first three check regular memory, stream-ordered frees and a live VMM handle reused for properties, a second address and release. The last two check driver-managed memory and a custom pool. Both processes must verify their data while the other is still open.
+
+```powershell
+python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator sync
+python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator async
+python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator vmm
+python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator opaque
+python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator custom
+```
+
 [Automatic.lean](../VRAMShift/Automatic.lean) proves the switch timing bounds, encoding of the generated decision tables, exclusive admission given a unique OS lock owner, and the release and reopen rules for both platforms. The Linux close table covers all 32 combinations of demand timing, initialization, in-flight calls, graph capture and eligibility. A successful close requires a due handoff, an initialized eligible process, zero calls in flight and no open capture. The first-launch policy requires a matching, successful five-step check, 75,497,472 verified bytes, at least nine switches and no existing preference. [Setup cases](../tests/Setup.lean) exercise all 64 combinations of the six conditions against the Rust decision in `check.sh`. The hardware tests cover the implementation boundary. The proofs assume accurate driver completion reports and OS lock semantics. They do not verify native code or NVIDIA drivers.
 
 From the repository, supply the absolute controller path from a complete built kit. Use an idle test GPU. Each script creates a temporary profile and passes the CUDA tool path to its own children only. Neither edits login settings. Substitute the Windows executable paths as appropriate.
@@ -123,6 +141,17 @@ python3 -B experiment/auto_servers.py --controller /path/to/vramshiftctl --serve
 For additional Linux contention coverage, add `--contend` to the first command. It runs three workers, verifies eight rounds of simultaneous requests, terminates the current test owner and checks that both waiting processes can finish another kernel. It never targets existing processes.
 
 The first test writes distinct 16 MiB buffers and verifies every byte after CUDA kernels. Live mode checks four completed operations, including the first client's return. The controller test also exercises exclusions and turning sharing off. The second test starts two local servers on unused loopback ports with identical weights and deterministic completions. The first server must resume. The second can keep its original grant if [both are active](experiments/47-join.md). On Linux, `--library /path/to/build/vramshift-auto.so` in the first test exercises the queue fallback and abrupt exit. [Offline Linux tests](../tests/test_auto_linux.py) cover concurrent callers, stream capture, checkpoint refusal, a misleading success code, a busy driver, retry, unfamiliar compute entry points and driver shutdown.
+
+### Windows vision handoff regression
+
+Use an idle GPU and isolated servers on unused loopback ports. On Windows, check both the worker list and actual GPU usage first. An unregistered process can still hold most of the device. This test is separate from the five startup checks and needs the models already installed.
+
+1. Capture a standalone ComfyUI control. Verify the process has no VRAMShift worker loaded. Use a fixed seed and a neutral input. Save the decoded result or re-encode it with the same VAE and save the resulting tensor. Record its shape, data type and hash over the raw values.
+2. Start a vision-capable model with its normal reserve, then ComfyUI with its normal memory manager. Use the same weights and parameters as the control. Check that both CUDA workers loaded the intended build. First verify text and a simple color recognition request.
+3. Submit once. Match sampler progress to the returned prompt ID. At step two of eight, ask the model to identify a different solid color. Record the reply and whether the same job was still running when it arrived. Check for subsequent progress, successful completion, unchanged worker PIDs and increasing GPU turns. Check the actual tensor against the control. Repeat with a different seed to rule out a cached result.
+4. Record failures separately. A startup rejection before ComfyUI starts is distinct from a rejected vision request during a handoff. A correct answer after the render ends passes the output check but fails the interruption check. Stop only the disposable servers.
+
+The original regression involved Muse Glimmer on Basalt, a 131,072-token context, 1,536 MiB of reserve, and ComfyUI with dynamic VRAM and PyTorch's default asynchronous allocator. During vision preflight the server checked for another 539 MiB alongside its reserve. A text-only probe or a test that checks just the parked state misses this failure.
 
 ### Linux startup without a desktop
 

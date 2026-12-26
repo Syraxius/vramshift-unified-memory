@@ -9,7 +9,7 @@ import tempfile
 import time
 
 
-def worker():
+def worker(allocator="sync"):
     import ctypes as c
     from driver_client import PTX, check
 
@@ -24,13 +24,88 @@ def worker():
     check(d.cuMemGetInfo_v2, c.byref(free), c.byref(total))
     size = 16 << 20
     ptr = c.c_uint64()
-    check(d.cuMemAlloc_v2, c.byref(ptr), c.c_size_t(size))
+    if allocator == "vmm":
+        # Keep a live allocation handle across a real park and restore.
+        # Use the original ID for properties, a second view, and release.
+        class Location(c.Structure):
+            _fields_ = [("type", c.c_int), ("id", c.c_int)]
+
+        class Props(c.Structure):
+            _fields_ = [("type", c.c_int), ("requested", c.c_int),
+                        ("location", Location), ("security", c.c_void_p),
+                        ("flags", c.c_uint64)]
+
+        class Access(c.Structure):
+            _fields_ = [("location", Location), ("flags", c.c_int)]
+
+        prop = Props(type=1, location=Location(1, 0))
+        access = Access(prop.location, 3)
+        handle = c.c_uint64()
+        check(d.cuMemAddressReserve, c.byref(ptr), c.c_size_t(2*size), c.c_size_t(), c.c_uint64(), c.c_uint64())
+        check(d.cuMemCreate, c.byref(handle), c.c_size_t(size), c.byref(prop), c.c_uint64())
+        check(d.cuMemMap, ptr, c.c_size_t(size), c.c_size_t(), handle, c.c_uint64())
+        check(d.cuMemSetAccess, ptr, c.c_size_t(size), c.byref(access), c.c_size_t(1))
+    elif allocator == "async":
+        stream, pool = c.c_void_p(), c.c_void_p()
+        check(d.cuStreamCreate, c.byref(stream), 1)
+        check(d.cuDeviceGetDefaultMemPool, c.byref(pool), 0)
+        check(d.cuMemAllocAsync, c.byref(ptr), c.c_size_t(size), stream)
+        check(d.cuStreamSynchronize, stream)
+        # Include the per-thread default stream and a native small request.
+        for n in (1024, 4 << 20, 8 << 20):
+            temp = c.c_uint64()
+            check(d.cuMemAllocFromPoolAsync_ptsz, c.byref(temp), c.c_size_t(n), pool, None)
+            check(d.cuMemsetD8Async_ptsz, temp, 17, c.c_size_t(n), None)
+            check(d.cuMemFreeAsync_ptsz, temp, None)
+        check(d.cuCtxSynchronize)
+        check(d.cuMemGetInfo_v2, c.byref(free), c.byref(total))
+    elif allocator in ("opaque", "custom"):
+        # Keep an existing mapping through withdrawal, then use both it and
+        # the driver-owned pointer while a second process has the lease.
+        check(d.cuMemAlloc_v2, c.byref(ptr), c.c_size_t(size))
+        managed = c.c_uint64()
+        if allocator == "custom":
+            class PoolProps(c.Structure):
+                _fields_ = [("allocType", c.c_int), ("handles", c.c_int),
+                            ("locationType", c.c_int), ("device", c.c_int),
+                            ("security", c.c_void_p), ("limit", c.c_size_t),
+                            ("reserved", c.c_ubyte * 56)]
+            pool = c.c_void_p()
+            props = PoolProps(allocType=1, locationType=1)
+            check(d.cuMemPoolCreate, c.byref(pool), c.byref(props))
+            check(d.cuMemAllocFromPoolAsync, c.byref(managed), c.c_size_t(size), pool, None)
+            check(d.cuCtxSynchronize)
+            used = c.c_uint64()
+            check(d.cuMemPoolGetAttribute, pool, 7, c.byref(used))  # USED_MEM_CURRENT
+            assert used.value >= size
+        else:
+            check(d.cuMemAllocManaged, c.byref(managed), c.c_size_t(4096), 1)
+    else:
+        check(d.cuMemAlloc_v2, c.byref(ptr), c.c_size_t(size))
     value = os.getpid() % 251
     check(d.cuMemsetD8_v2, ptr, value, c.c_size_t(size))
     params = (c.c_void_p * 1)(c.addressof(ptr))
     result = c.create_string_buffer(size)
     print("allocated", free.value, total.value, flush=True)
     for _ in sys.stdin:
+        if allocator == "vmm":
+            props = Props()
+            check(d.cuMemGetAllocationPropertiesFromHandle, c.byref(props), handle)
+            assert (props.type, props.location.type, props.location.id) == (1, 1, 0)
+            other = c.c_uint64(ptr.value + size)
+            check(d.cuMemMap, other, c.c_size_t(size), c.c_size_t(), handle, c.c_uint64())
+            check(d.cuMemSetAccess, ptr, c.c_size_t(2*size), c.byref(access), c.c_size_t(1))
+            ref = c.c_uint64()
+            check(d.cuMemRetainAllocationHandle, c.byref(ref), other)
+            assert ref.value == handle.value
+            check(d.cuMemRelease, ref)
+            check(d.cuMemcpyDtoH_v2, result, other, c.c_size_t(size))
+            assert result.raw == bytes([value]) * size
+            check(d.cuMemUnmap, other, c.c_size_t(size))
+        if allocator in ("opaque", "custom"):
+            check(d.cuMemsetD8_v2, managed, value, c.c_size_t(4096))
+            check(d.cuMemcpyDtoH_v2, result, managed, c.c_size_t(4096))
+            assert result.raw[:4096] == bytes([value]) * 4096
         check(d.cuLaunchKernel, kernel, size // 1024, 1, 1, 256, 1, 1,
               0, c.c_void_p(), params, c.c_void_p())
         check(d.cuCtxSynchronize)
@@ -39,7 +114,23 @@ def worker():
         if result.raw != bytes([value]) * size:
             raise RuntimeError("data changed across GPU handoff")
         print("verified", flush=True)
-    check(d.cuMemFree_v2, ptr)
+    if allocator == "vmm":
+        check(d.cuMemUnmap, ptr, c.c_size_t(size))
+        check(d.cuMemRelease, handle)
+        check(d.cuMemAddressFree, ptr, c.c_size_t(2*size))
+    elif allocator == "async":
+        check(d.cuMemFreeAsync, ptr, stream)
+        check(d.cuStreamSynchronize, stream)
+        check(d.cuStreamDestroy_v2, stream)
+        check(d.cuMemGetInfo_v2, c.byref(free), c.byref(total))
+    else:
+        check(d.cuMemFree_v2, ptr)
+        if allocator == "opaque":
+            check(d.cuMemFree_v2, managed)
+        elif allocator == "custom":
+            check(d.cuMemFreeAsync, managed, None)
+            check(d.cuCtxSynchronize)
+            check(d.cuMemPoolDestroy, pool)
     check(d.cuModuleUnload, module)
     check(d.cuDevicePrimaryCtxRelease_v2, 0)
 
@@ -64,7 +155,7 @@ def read_status(root, p):
         return []
 
 
-def test(base, library, controller, contend=False):
+def test(base, library, controller, contend=False, allocator="sync"):
     win = os.name == "nt"
     root = base / "vramshift-auto"
     env = dict(os.environ, **{("LOCALAPPDATA" if win else "XDG_CONFIG_HOME"): str(base)})
@@ -91,12 +182,12 @@ def test(base, library, controller, contend=False):
         raise RuntimeError("Three-client contention test requires a Linux live gate")
     children = []
 
-    def start():
+    def start(mode="sync"):
         # A Windows venv launcher spawns the CUDA interpreter under a second
         # PID. Start the interpreter directly so app-<pid> tracks our worker.
         # This fixture only imports the standard library and driver_client.
         exe = getattr(sys, "_base_executable", None) if win else None
-        p = subprocess.Popen([exe or sys.executable, "-B", __file__, "--worker"], env=env,
+        p = subprocess.Popen([exe or sys.executable, "-B", __file__, "--worker", "--allocator", mode], env=env,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         children.append(p)
         return p
@@ -115,8 +206,9 @@ def test(base, library, controller, contend=False):
         raise RuntimeError(f"missing {state} {turn}: {[(c.poll(),status(c)) for c in children]}")
 
     try:
-        a = start()
-        wait_for(a, "active", 1)
+        a = start(allocator)
+        native = allocator in ("opaque", "custom")
+        wait_for(a, "bypassed" if native else "active", 1)
         assert a.stdout.readline().startswith("allocated")
         b = start()
         if not win and not driver:
@@ -148,7 +240,20 @@ def test(base, library, controller, contend=False):
             return
         wait_for(b, "active", 1)
         assert b.stdout.readline().startswith("allocated")
+        if native:
+            for p in (a, b, a, b):
+                p.stdin.write("step\n")
+                p.stdin.flush()
+                assert p.stdout.readline().strip() == "verified"
+            assert status(a)[0] == "bypassed" and status(b)[0] == "active"
+            for p in (b, a):
+                p.stdin.close()
+                assert p.wait(timeout=15) == 0
+            print("PASS native CUDA and a scheduled peer both made progress without exiting")
+            return
         assert status(a)[0] == "parked"
+        if allocator == "async":
+            assert int(status(a)[3]) == 16, "pending frees remained in the parked snapshot"
         if contend:
             c = start()
             wait_for(c, "active", 1)
@@ -223,9 +328,13 @@ if __name__ == "__main__":
     group.add_argument("--library", type=Path)
     group.add_argument("--controller", type=Path)
     parser.add_argument("--contend", action="store_true")
+    parser.add_argument("--allocator", choices=("sync", "async", "vmm", "opaque", "custom"), default="sync")
     args = parser.parse_args()
+    if args.allocator != "sync" and (os.name != "nt" or args.contend):
+        parser.error("allocator checks require the Windows automatic worker")
     if args.worker:
-        worker()
+        worker(args.allocator)
     else:
         with tempfile.TemporaryDirectory() as tmp:
-            test(Path(tmp), args.library and args.library.absolute(), args.controller and args.controller.absolute(), args.contend)
+            test(Path(tmp), args.library and args.library.absolute(), args.controller and args.controller.absolute(),
+                 args.contend, args.allocator)

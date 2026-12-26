@@ -160,6 +160,9 @@ def exercise(kit, folder, groups=False, adaptive=False, compare=False, automatic
     subprocess.run([compiler, "/nologo", "/out:"+str(folder/"nvidia-smi.exe"), source], check=True)
     env = dict(os.environ, LOCALAPPDATA=str(folder), PATH=str(folder)+os.pathsep+os.environ["PATH"])
     env.pop("CUDA_VISIBLE_DEVICES", None)
+    # The fixture owns its simulated driver. Keep an existing login worker
+    # out of this disposable catalog and leave the host environment alone.
+    env.pop("CUDA_INJECTION64_PATH", None)
     state = folder / "VRAMShift/runtime.json"
 
     def cmd(ok=True, **request):

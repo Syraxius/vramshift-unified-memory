@@ -13,6 +13,37 @@ static U64 active_since;
 static U64 restore_start, active_budget;
 #endif
 static int rested;
+
+/* Withdrawal may follow a successful handoff. Release disposable host
+ * shadows, but keep servicing frees of our original, still-live mappings.
+ * No further lease, checkpoint or application suspension is involved. */
+static void native_cleanup(void) {
+    AcquireSRWLockExclusive(&heap);
+    discard_shadows(blocks, count);
+    ReleaseSRWLockExclusive(&heap);
+    for (;;) {
+        AcquireSRWLockShared(&heap);
+        int pending = pending_frees != 0;
+        int empty = !count;
+        ReleaseSRWLockShared(&heap);
+        if (empty) return;
+        if (!pending) {
+            WaitForSingleObject(wake, INFINITE);
+            continue;
+        }
+        Sleep(50);
+        if (!TryAcquireSRWLockExclusive(&capture_guard)) continue;
+        AcquireSRWLockExclusive(&heap);
+        if (pending_frees && !captures && context && real_CtxPushCurrent(context) == CUDA_SUCCESS) {
+            CUcontext popped;
+            retire_ready();
+            real_CtxPopCurrent(&popped);
+        }
+        ReleaseSRWLockExclusive(&heap);
+        ReleaseSRWLockExclusive(&capture_guard);
+    }
+}
+
 static int auto_supported(void) {
     HMODULE lib = GetModuleHandleW(L"nvcuda.dll");
     typedef CUresult (CUDAAPI *CountFn)(int *);
@@ -24,6 +55,13 @@ static int auto_supported(void) {
     if (!devices || !total || devices(&n) || n != 1 || total(&physical, 0) || !physical)
         return 0;
     capacity = physical;
+    /* Only private, linear device allocations can change physical handle.
+       A multicast binding could keep another reference outside this table. */
+    PFN_cuDeviceGetAttribute attribute =
+        (PFN_cuDeviceGetAttribute)(void *)GetProcAddress(lib, "cuDeviceGetAttribute");
+    int multicast = 1;
+    private_vmm = attribute && !attribute(&multicast, CU_DEVICE_ATTRIBUTE_MULTICAST_SUPPORTED, 0)
+        && !multicast;
     /* Use four copy workers with two slots each. Exact verification stays
        enabled and the upload + readback pool still fits in 32 MiB. */
     _Static_assert(TRANSFER_SLOTS == 4 && MAX_SLOTS == 8, "automatic copy lanes");
@@ -173,9 +211,18 @@ static void next_automatic(int phase, char *line, size_t cap) {
             fixed_release();
 #endif
             if (incompatible) {
-                show_state("resident", 0);
-                /* Opaque allocations can still be in use. Hold the lease
-                   until process exit. Never guess when they become safe. */
+                /* A permanently opaque process keeps its addresses and runs
+                   under the driver. Never take down a peer waiting on us.
+                   Serialize release with growth and capture reservations. */
+                AcquireSRWLockExclusive(&gate);
+                int left = leave_managed_turn(owns_lease, running, incompatible, phase != ACTIVE);
+                if (left) {
+                    owns_lease = 0;
+                    WakeAllConditionVariable(&changed);
+                }
+                ReleaseSRWLockExclusive(&gate);
+                if (!left) continue;
+                native_cleanup();
                 ExitThread(0);
             }
             if (TryAcquireSRWLockShared(&heap)) {
@@ -199,32 +246,36 @@ static void next_automatic(int phase, char *line, size_t cap) {
                 cached = 0;
                 ReleaseSRWLockExclusive(&heap);
             }
-#ifdef VRAMSHIFT_RETURN_WINDOW
-            if (!waiting && host_stage && GetTickCount64() - host_time >= auto_window_ttl) {
+            /* An app can free its last tensor and stay open indefinitely.
+               Retire completed frees even if there is no next allocation.
+               Inspect heap state only after the last admitted call left. */
+            if (!waiting) {
                 AcquireSRWLockExclusive(&gate);
-                if (!calls && GetTickCount64() - last >= auto_idle_ms[0] && try_pause()) {
-                    window_retire();
+#ifdef VRAMSHIFT_RETURN_WINDOW
+                int expire = host_stage && GetTickCount64() - host_time >= auto_window_ttl;
+#else
+                int expire = 0;
+#endif
+                if (!calls && (pending_frees || expire) &&
+                    GetTickCount64() - last >= auto_idle_ms[0] && try_pause()) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+                    if (expire) window_retire();
+#endif
                     reopen_idle_windows();
                 }
-                ReleaseSRWLockExclusive(&gate);
-            }
-#endif
-            if (!waiting) {
                 initial_idle.sample = (WarmSample){0};
                 /* Only this thread writes sample. Serialize cancellation
                    with the growth latch under the admission gate. */
-                if (active_probe.sample.peak) {
-                    AcquireSRWLockExclusive(&gate);
-                    active_probe = (ActiveProbe){0};
-                    ReleaseSRWLockExclusive(&gate);
-                }
+                if (active_probe.sample.peak) active_probe = (ActiveProbe){0};
+                ReleaseSRWLockExclusive(&gate);
                 continue;
             }
             AcquireSRWLockExclusive(&gate);
             U64 now = GetTickCount64();
 #ifdef VRAMSHIFT_RETURN_WINDOW
-            int idle = !calls && window_quiet(window_fast && quantum == auto_quantum[2],
-                                              now-active_since, now-last, rested);
+        U64 restore = active_since - restore_start;
+        int guard = window_protect(window_fast, quantum, restore);
+        int idle = !calls && window_quiet(guard, now-active_since, now-last, rested, restore);
 #else
             int idle = !calls && now - last >= auto_idle_ms[2 * rested];
 #endif

@@ -17,6 +17,8 @@ Check the exit code first. `auto setup` runs the check or reuses a matching resu
 
 In `auto status`, look for `enabled`, `login` and `this_install` all true. `live_swapping` means the kit offers live handoffs. Verify the application separately. Zero apps before the first CUDA launch is normal.
 
+On Windows, run `auto status` **from the terminal or editor that launches the app**. The source build also reports `launch_environment`. With sharing on, expect `matches`. A value of `missing` or `different` means this process inherited no CUDA startup path or a different one. A long-running editor can pass an old version to its children even though the account setting is correct. Check for a profiler first, then fully quit and reopen the parent from Start. Opening another tab in the same process can preserve the old path. `other_install` means another kit is active. Check the actual worker PID after launch.
+
 | Platform | One-time activation | Where to find the controller |
 | --- | --- | --- |
 | Windows x64 | Reopen terminals and editors that launch apps. Sign out and back in if the parent process still has the old environment. | Beside the target of the **VRAMShift Unified Memory Preview** Start shortcut |
@@ -36,11 +38,21 @@ The [catalog checker](test-your-stack.md#separate-catalog-tests) is a separate t
 
 ## Windows ComfyUI
 
-If your local LLM keeps waiting and **Applications** shows ComfyUI as **Stays resident**, check the ComfyUI startup log. On Windows, the PyTorch async allocator can allocate memory that the CUDA worker cannot safely park. Registration by itself does not prove a live handoff.
+Start ComfyUI with its ordinary command. In the **source build**, PyTorch can use `cudaMallocAsync` with the Windows automatic worker. No allocator switch, app profile or model-specific launcher is required. [Verify a handoff](#verify-your-apps) on the CUDA process. A Python virtual environment can launch a second interpreter.
 
-1. If the log shows `cudaMallocAsync`, finish your current job. On a ComfyUI build that accepts it, add `--disable-cuda-malloc` to **that ComfyUI launch only**. Restart the server. The log should show `native`. Keep a copy of the original command.
-2. [Verify a handoff](#verify-your-apps). A Python virtual environment can start a child process. Check the PID of the Python process using CUDA. An agent should match the process tree to its launch, since other Python jobs can be active.
-3. To undo the change, remove the flag and relaunch ComfyUI. Avoid changing global PyTorch settings. Custom nodes and other CUDA operations can still require residency.
+The [worker](../experiment/auto_async.h) can park allocations of at least 2 MiB from the default CUDA pool on one visible GPU, in the current context, outside graph capture. It uses private mappings for those allocations, so native pool counters only measure the memory that CUDA still allocates directly. Smaller requests stay in the native pool. At a confirmed handoff CUDA can trim unused pool pages. A queued free keeps its address until the corresponding stream event completes.
+
+Under pressure the worker checks for completed frees before retrying a private allocation. If CUDA can satisfy just that request from the default pool, the rest of the process can still participate in handoffs. Those pool bytes remain under CUDA's control.
+
+Some dynamic memory managers also keep [CUDA virtual memory handles](../experiment/app_vmm.h) open. On a single visible device without multicast support, the Windows worker can restore a private linear allocation at the same address under the same application handle. The allocation needs one complete, accessible mapping and at most one live private reference. Additional views or references keep that backing resident.
+
+**If a vision request reports too little free memory**, check whether the engine rejected the request before allocating. A low CUDA memory query can make VRAMShift release optional parked caches and query the driver again. A parked process can still own VRAM. Its tracked size does not tell you how much is free.
+
+For example, an engine that needs 539 MiB for an image encoder and keeps a 1,536 MiB reserve checks for at least **2,075 MiB free** before it requests memory. If the model also fails to start on its own, check the context size and any draft model separately. [How to test a vision handoff](verification.md#windows-vision-handoff-regression)
+
+**Native CUDA** means the app runs under driver control. An unsupported operation such as allocating from a custom pool can put the process in this state. It keeps its live memory and releases its place in the automatic queue. Other apps still need enough memory to run. **Stays resident** means the worker is keeping its turn for safety. A failed restore or an uncertain driver state never counts as a successful handoff.
+
+The published **alpha.6** Windows worker predates this change. If it shows **Stays resident** with `cudaMallocAsync`, use a newer worker or, on builds that support it, add `--disable-cuda-malloc` to that launch after your jobs finish. Leave global PyTorch settings alone.
 
 ### Prioritize an interactive app
 

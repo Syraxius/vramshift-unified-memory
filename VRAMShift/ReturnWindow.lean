@@ -11,6 +11,8 @@ def divisor : Nat := 10
 def hostDivisor : Nat := 6
 def pinBytes : Nat := 15032385536
 def startMs : Nat := 280
+def gapCapMs : Nat := 1000
+def gapDivisor : Nat := 3
 def ttlMs : Nat := 30000
 
 def ceilMiB (n : Nat) := (n + 1048575) / 1048576
@@ -18,6 +20,23 @@ def ceilMiB (n : Nat) := (n + 1048575) / 1048576
 def limit (mib : Nat) : Nat :=
   if mib > maxMiB ∨ mib ≤ floorMiB then 0
   else mib - max floorMiB ((mib + divisor - 1) / divisor)
+
+/-- A low free-memory query can recall optional mappings before the
+    application decides whether to allocate. It cannot grant any bytes. -/
+def recallQuery (valid writer outside low : Bool) :=
+  valid && writer && outside && low
+
+theorem recall_requires_sample (v w s l : Bool) (h : recallQuery v w s l) :
+    v = true ∧ w = true ∧ s = true ∧ l = true := by
+  simpa [recallQuery, and_assoc] using h
+
+def queryResult (first : Nat) (retry : Bool) (second : Option Nat) :=
+  if retry then second else some first
+
+theorem query_never_invents (first answer : Nat) (retry : Bool) (second : Option Nat)
+    (ok : queryResult first retry second = some answer) :
+    (retry = false ∧ first = answer) ∨ (retry = true ∧ second = some answer) := by
+  cases retry <;> simp_all [queryResult]
 
 def large (budget peak : Nat) : Bool :=
   decide (budget ≤ maxMiB ∧ budget / 2 < peak ∧ peak < budget)
@@ -169,10 +188,33 @@ def quiet (fast rested : Bool) (age elapsed : Nat) :=
 theorem protected_start (r : Bool) (a q : Nat) (early : a < startMs) :
     quiet true r a q = false := by simp [quiet, Nat.not_le.mpr early]
 
-/-- A busy returning writer can amortize one additional round trip.
-    The extension is fixed at admission. It cannot renew mid-turn. -/
+/-- A normal-priority return earns the same start protection as a high
+    priority return only when restoring took at least the guard interval. -/
+def protectStart (fast : Bool) (base restore : Nat) :=
+  fast && (base == Automatic.quantum 2 ||
+    (base == Automatic.quantum 1 && decide (startMs ≤ restore)))
+
+theorem normal_protection (f : Bool) (t : Nat) :
+    protectStart f 2000 t = true ↔ f = true ∧ startMs ≤ t := by
+  simp [protectStart, Automatic.quantum]
+
+/-- A short gap between submissions does not by itself prove a restored
+    workload has finished. This affects the idle test only. -/
+def quietAfterRestore (guard rested : Bool) (age elapsed restore : Nat) : Bool :=
+  quiet guard rested age elapsed &&
+    (!guard || decide (min gapCapMs (restore / gapDivisor) ≤ elapsed))
+
+theorem gap_bounded (g r : Bool) (a q t : Nat)
+    (was : quiet g r a q = true) (held : quietAfterRestore g r a q t = false) :
+    g = true ∧ q < 1000 ∧ 3 * q < t := by
+  simp [quietAfterRestore, was, gapCapMs, gapDivisor] at held
+  rcases held with ⟨guard, short⟩
+  have bound := of_decide_eq_false short
+  exact ⟨guard, by omega, by omega⟩
+
+/-- The extension is fixed at admission. It cannot renew mid-turn. -/
 def turnMs (fast : Bool) (base restore : Nat) :=
-  if fast && base == Automatic.quantum 2 then
+  if protectStart fast base restore then
     base + min (base / 2) (2 * restore)
   else base
 
@@ -182,8 +224,18 @@ theorem turn_bounded (fast : Bool) (base restore : Nat) :
   unfold turnMs
   split <;> omega
 
-theorem ordinary_unchanged (f : Bool) (b t : Nat) (h : b ≠ Automatic.quantum 2) :
-    turnMs f b t = b := by simp [turnMs, h]
+theorem low_unchanged (f : Bool) (t : Nat) :
+    turnMs f 1000 t = 1000 := by simp [turnMs, protectStart, Automatic.quantum]
+
+theorem inexpensive_unchanged (f : Bool) (t : Nat) (h : t < startMs) :
+    turnMs f 2000 t = 2000 := by
+  simp [turnMs, normal_protection, Nat.not_le.mpr h]
+
+theorem normal_below_high (f : Bool) (t : Nat) :
+    turnMs f 2000 t < Automatic.quantum 2 := by
+  have := (turn_bounded f 2000 t).2.1
+  change turnMs f 2000 t < 4000
+  omega
 
 theorem idle_yields (f : Bool) (b t age : Nat) :
     Automatic.yieldDue true (decide (turnMs f b t ≤ age)) true = true := by

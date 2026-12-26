@@ -611,9 +611,40 @@ fn setup(inherited: Option<&str>) -> Result<V> {
     Ok(json!({"gpu_check":receipt,"automatic":automatic}))
 }
 
+// A running editor can keep an old DLL path across several upgrades.
+// Compare exactly as the Windows worker does at registration. Never expose
+// the inherited path, which may point to an unrelated profiler.
+#[cfg(any(windows, test))]
+fn launch_environment(
+    enabled: bool,
+    ours: bool,
+    lib: &str,
+    inherited: Option<&str>,
+) -> &'static str {
+    match (enabled, ours, inherited) {
+        (false, _, _) => "disabled",
+        (true, false, _) => "other_install",
+        (_, _, None) => "missing",
+        (_, _, Some(p)) if p == lib => "matches",
+        _ => "different",
+    }
+}
+
 pub fn run(args: &[String], inherited: Option<&str>) -> Result<V> {
     let words = args.iter().map(String::as_str).collect::<Vec<_>>();
     if words == ["status"] {
+        #[cfg(windows)]
+        {
+            let mut info = status()?;
+            info["launch_environment"] = json!(launch_environment(
+                info["enabled"] == true,
+                info["this_install"] == true,
+                &library()?,
+                inherited,
+            ));
+            return Ok(info);
+        }
+        #[cfg(not(windows))]
         return status();
     }
     if words == ["setup"] {
@@ -654,6 +685,22 @@ pub fn run(args: &[String], inherited: Option<&str>) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_registration_does_not_imply_this_launcher_matches() {
+        let lib = r"C:\kit\new\build\nvsb-apps.dll";
+        let old = r"C:\kit\old\build\nvsb-apps.dll";
+        for (enabled, ours, inherited, expected) in [
+            (false, false, Some(old), "disabled"),
+            (true, false, Some(lib), "other_install"),
+            (true, true, None, "missing"),
+            (true, true, Some(old), "different"),
+            (true, true, Some("profiler.dll"), "different"),
+            (true, true, Some(lib), "matches"),
+        ] {
+            assert_eq!(launch_environment(enabled, ours, lib, inherited), expected);
+        }
+    }
 
     #[test]
     fn setup_leaves_live_processes_and_other_installations_alone() {

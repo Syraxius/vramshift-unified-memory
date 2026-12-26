@@ -15,6 +15,13 @@ static inline uint64_t window_limit(uint64_t total) {
     return mib - reserve;
 }
 
+/* Reuse the same device reserve as the return window. A caller might
+ * reject the workload based solely on this query, before any allocation. */
+static inline int window_low(uint64_t free_bytes, uint64_t total) {
+    uint64_t limit = window_limit(total);
+    return limit && free_bytes < total - (limit << 20);
+}
+
 /* Smaller clients have their own shared-seat protocol. An unknown or
  * over-budget peer always gets the original full save. */
 static inline int window_large(uint64_t limit, uint64_t peak) {
@@ -50,15 +57,22 @@ static inline int window_fits(uint64_t allowance, uint64_t used, uint64_t added)
     return added && used <= allowance && added <= allowance - used;
 }
 
-/* Two transfers per handoff. Spend at most half a quantum extra once,
- * only while a high-priority returning writer actually stays busy. */
+/* After a costly restore, a short CPU gap between CUDA submissions can
+ * otherwise force a second round trip during a single request. */
+static inline int window_protect(int fast, unsigned base, uint64_t restore) {
+    return fast && (base == auto_quantum[2] ||
+                    (base == auto_quantum[1] && restore >= auto_window_start));
+}
+
+/* Spend at most half a quantum extra once, only while still busy. */
 static inline uint64_t window_turn(int fast, unsigned base, uint64_t restore) {
-    if (!fast || base != auto_quantum[2]) return base;
+    if (!window_protect(fast, base, restore)) return base;
     uint64_t cap = base / 2;
     return base + (restore >= (cap + 1) / 2 ? cap : 2 * restore);
 }
 
-static inline int window_quiet(int guard, uint64_t age, uint64_t quiet, int rested) {
+static inline int window_quiet(int guard, uint64_t age, uint64_t quiet, int rested, uint64_t restore) {
     if (guard && age < auto_window_start) return 0;
+    if (guard && quiet < auto_window_gap && quiet < restore / auto_window_gap_div) return 0;
     return quiet >= auto_idle_ms[!guard && rested ? 2 : 0];
 }

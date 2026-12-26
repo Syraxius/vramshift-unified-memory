@@ -83,9 +83,11 @@ The [optional ComfyUI node](../integrations/comfyui_vramshift) works inside Comf
 
 ## Switching between two oversized models on Windows
 
-**For sharing**, use `--disable-cuda-malloc --disable-dynamic-vram` on the tested ComfyUI build with `PYTORCH_CUDA_ALLOC_CONF=backend:native`. The tested render used `--reserve-vram 2.5`, the default two offload streams and a 20 GiB managed GPU budget. Tune the reserve for your own workflow. Allow extra system RAM for model weights, pinned memory and snapshots.
+For automatic sharing with the current Windows source build, [start with ComfyUI’s usual allocator](automatic.md#windows-comfyui).
 
-With the default async allocator the controller reported an unsupported CUDA path. Disabling that allocator alone still left most dynamic allocations held by ComfyUI. Loading the video model first left too little reclaimable memory for llama.cpp to start. In the other launch order only 70–72 MiB of the video process could be parked. The static loader made the memory available to the controller at the cost of slower initial loading. Switching between requests does not establish that mid-render interruption is safe for this pair.
+**To reproduce the earlier two-model test**, use `--disable-cuda-malloc --disable-dynamic-vram` on the tested ComfyUI build with `PYTORCH_CUDA_ALLOC_CONF=backend:native`. The tested render used `--reserve-vram 2.5`, the default two offload streams and a 20 GiB managed GPU budget. Tune the reserve for your own workflow. Allow extra system RAM for model weights, pinned memory and snapshots.
+
+In that test, the controller reported an unsupported CUDA path with the default async allocator. Disabling that allocator alone still left most dynamic allocations held by ComfyUI. Loading the video model first left too little reclaimable memory for llama.cpp to start. In the other launch order only 70–72 MiB of the video process could be parked. The static loader made the memory available to the controller at the cost of slower initial loading. Switching between requests does not establish that mid-render interruption is safe for this pair.
 
 ## Windows pilot on 23 December 2026
 

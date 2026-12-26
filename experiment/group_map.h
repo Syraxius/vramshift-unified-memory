@@ -16,9 +16,18 @@ static CUresult map_block(Block *b) {
     CUresult rc = real_MemCreate(&h, b->span, &home, 0);
     if (rc != CUDA_SUCCESS) return rc;
     rc = real_MemMap(b->ptr, b->span, 0, h, 0);
+    if (rc == CUDA_SUCCESS) {
+        rc = real_MemSetAccess(b->ptr, b->span, access, n);
+        if (rc != CUDA_SUCCESS) CUDA(real_MemUnmap(b->ptr, b->span));
+    }
+#ifdef NVSB_APP
+    /* Publish the new backing only when the whole mapping is usable.
+       A later rollback runs the same unmap path as an ordinary park. */
+    if (rc == CUDA_SUCCESS && b->private_handle && !b->released) {
+        b->physical = h;
+        return rc;
+    }
+#endif
     CUDA(real_MemRelease(h));
-    if (rc != CUDA_SUCCESS) return rc;
-    rc = real_MemSetAccess(b->ptr, b->span, access, n);
-    if (rc != CUDA_SUCCESS) CUDA(real_MemUnmap(b->ptr, b->span));
     return rc;
 }

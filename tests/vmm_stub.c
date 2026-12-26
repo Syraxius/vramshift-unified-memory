@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #define CUDAAPI
+#define CUDA_ERROR_INVALID_HANDLE 400
 #ifndef MAX_BLOCKS
 #define MAX_BLOCKS 257
 #endif
@@ -29,13 +30,16 @@ typedef struct {
     U64 peer_read,peer_write;
     size_t request, span;
     CUmemGenericAllocationHandle handle;
+    CUmemGenericAllocationHandle physical;
+    size_t handle_refs;
+    int private_handle;
     int direct, released, accessible, readonly, valid, pinned, remote, candidate;
     void *tags;
     size_t cost, heat;
 } Block;
 static Block blocks[MAX_BLOCKS];
 static size_t device_charge[2],count, charge, bytes, snapshots;
-static int heap, incompatible, active, failure;
+static int heap, incompatible, active, failure, automatic;
 static CUcontext context = &heap;
 static const CUmemAllocationProp prop = { .type = 1, .location = {1, 0} };
 static void enter(void) { CHECK(!active++); }
@@ -49,6 +53,8 @@ static int allowed_device(int id) { return (size_t)id<gpu_count; }
 static int real_CtxGetDevice(int *d) { *d=0;return 0; }
 static size_t remaining(int id) { CHECK(allowed_device(id)); return CAP-charge; }
 static int real_CtxGetCurrent(void **p) { *p = context; return 0; }
+static U64 last_map, last_release, retained_physical;
+static int access_failure, map_failure;
 static void drop_snapshot(Block *b) { CHECK(b->span && snapshots--); }
 static int make_snapshot(Block *b) { CHECK(b->span); snapshots++; return 0; }
 static int real_MemCreate(U64 *h, size_t n, const CUmemAllocationProp *p, U64 f) {
@@ -59,21 +65,122 @@ static int real_MemCreate(U64 *h, size_t n, const CUmemAllocationProp *p, U64 f)
 }
 static int real_MemMap(U64 ptr, size_t n, size_t off, U64 h, U64 f) {
     CHECK(ptr && n && h && !off && !f);
-    return failure;
+    last_map = h;
+    return failure || map_failure;
 }
-static int real_MemRelease(U64 h) { CHECK(h); return failure; }
+static int real_MemRelease(U64 h) { CHECK(h); last_release = h; return failure; }
 static int real_MemUnmap(U64 ptr, size_t n) { CHECK(ptr && n); return failure; }
 static int real_MemSetAccess(U64 ptr, size_t n, const CUmemAccessDesc *a, size_t len) {
     CHECK(ptr && n && a && len);
+    return failure || access_failure;
+}
+static int real_MemRetainAllocationHandle(U64 *h, void *p) {
+    CHECK(h && p);
+    *h = retained_physical;
     return failure;
 }
-static int real_MemRetainAllocationHandle(U64 *h, void *p) { CHECK(h && p); return failure; }
 
 static int double_buffer, gpu_check;
 #define TILE_BYTES 2048
 static int zero_fill(const Block *b, size_t off) { return b->ptr == 2048 && !off; }
 static int disk_source(const Block *b, size_t off) { (void)b; (void)off; return 0; }
 #include "../experiment/app_vmm.h"
+#define MAX_GPUS 2
+#define NVSB_APP
+#define CUDA(x) CHECK((x) == CUDA_SUCCESS)
+#include "../experiment/group_map.h"
+
+static void private_lifetime(void) {
+    CUmemAccessDesc access = {{1, 0}, 3};
+    U64 h, ref;
+    automatic = private_vmm = 1;
+    CHECK(!private_id(PRIVATE_BASE) && !private_id(PRIVATE_BASE + 1));
+    CHECK(!track_MemCreate(&h, 1024, &prop, 0) && private_id(h));
+    Block *b = by_handle(h);
+    CHECK(b && b->handle_refs == 1 && b->physical != h);
+    CHECK(!track_MemMap(1024, 1024, 0, h, 0) && last_map == b->physical);
+    CHECK(!track_MemSetAccess(1024, 1024, &access, 1) && disposition(b) == 1);
+    /* Model a completed park. Never publish failed maps or permissions. */
+    U64 old = b->physical;
+    b->physical = 0;
+    map_failure = 1;
+    CHECK(map_block(b) && !b->physical && last_release == last_map);
+    map_failure = 0;
+    access_failure = 1;
+    CHECK(map_block(b) && !b->physical && last_release == last_map);
+    access_failure = 0;
+    CHECK(!map_block(b) && b->physical != old && b->physical == last_map && b->handle == h);
+    CHECK(last_release != b->physical && b->ptr == 1024);
+    retained_physical = b->physical;
+    CHECK(!track_MemRetainAllocationHandle(&ref, (void *)1024) && ref == h);
+    CHECK(disposition(b) == 2 && b->handle_refs == 2);
+    CHECK(!track_MemRelease(ref) && b->handle_refs == 1 && disposition(b) == 1);
+    CHECK(!track_MemMap(2048, 1024, 0, h, 0) && last_map == b->physical);
+    CHECK(!track_MemMap(3072, 1024, 0, h, 0) && alias_count == 2);
+    CHECK(!track_MemSetAccess(1024, 3072, &access, 1));
+    access.flags = 1;
+    CHECK(!track_MemSetAccess(3072, 1024, &access, 1));
+    CHECK(!track_MemRelease(h) && last_release == retained_physical);
+    CHECK(disposition(b) == 2 && !incompatible && charge == 1024);
+    split_backing();
+    CHECK(!count && held == 1);
+    join_backing();
+    failure = 1;
+    CHECK(track_MemUnmap(1024, 2048) && alias_count == 2 && b->ptr == 1024);
+    failure = 0;
+    CHECK(!track_MemUnmap(1024, 2048) && alias_count == 0);
+    CHECK(b->ptr == 3072 && b->readonly && disposition(b) == 1);
+    CHECK(!track_MemUnmap(3072, 1024) && !count && !snapshots && !charge);
+    CHECK(track_MemRelease(h) == CUDA_ERROR_INVALID_HANDLE);
+    CHECK(track_MemMap(1024, 1024, 0, h, 0) == CUDA_ERROR_INVALID_HANDLE);
+    CHECK(!track_MemCreate(&ref, 1024, &prop, 0) && ref != h);
+    CHECK(!track_MemRelease(ref) && !incompatible);
+    CHECK(private_id(h) && private_id(ref) && !private_id(ref + 1));
+    CHECK(!track_MemCreate(&h, 1024, &prop, 0));
+    CHECK(!track_MemMap(1024, 1024, 0, h, 0));
+    b = by_handle(h);
+    old = b->physical;
+    retained_physical = old + 99;
+    CHECK(!track_MemRetainAllocationHandle(&ref, (void *)1024));
+    CHECK(incompatible && ref == retained_physical && b->physical == old && b->handle_refs == 1);
+    CHECK(!track_MemRelease(ref) && last_release == retained_physical);
+    CHECK(!track_MemRelease(h) && last_release == old);
+    CHECK(!track_MemUnmap(1024, 1024) && !count && !snapshots && !charge);
+    incompatible = 0;
+    automatic = private_vmm = 0;
+}
+
+/* One shared view and one retained reference must not strand the other
+ * live handles. Check bytes, not just a successful park transition. */
+static void private_accounting(void) {
+    automatic = private_vmm = 1;
+    CUmemAccessDesc access = {{1, 0}, 3};
+    U64 h[8], extra;
+    size_t num = 0, saved = 0, span = 0;
+    for (size_t i = 0; i < 8; ++i) {
+        CHECK(!track_MemCreate(h+i, 1024, &prop, 0));
+        CHECK(!track_MemMap(1024*(i+1), 1024, 0, h[i], 0));
+    }
+    CHECK(!track_MemSetAccess(1024, 8192, &access, 1));
+    CHECK(!track_MemMap(9216, 1024, 0, h[1], 0));
+    CHECK(!track_MemSetAccess(9216, 1024, &access, 1));
+    retained_physical = by_handle(h[5])->physical;
+    CHECK(!track_MemRetainAllocationHandle(&extra, (void *)6144));
+    CHECK(!incomplete_mapping() && !incompatible && charge == 8192);
+    reclaimable(&num, &saved, &span);
+    CHECK(num == 6 && saved == 6144 && span == 6144);
+    split_backing();
+    CHECK(count == 6 && held == 2 && charge == 8192);
+    join_backing();
+    CHECK(!track_MemRelease(extra) && !track_MemUnmap(9216, 1024));
+    num = saved = span = 0;
+    reclaimable(&num, &saved, &span);
+    CHECK(num == 8 && saved == 8192 && span == 8192);
+    for (size_t i = 0; i < 8; ++i) CHECK(!track_MemRelease(h[i]));
+    CHECK(!track_MemUnmap(1024, 8192));
+    CHECK(!incompatible && !snapshots && !charge && !alias_count && !count);
+    automatic = private_vmm = 0;
+}
 
 /* Differential oracle for the former scan-and-swap policy. Compare the
  * complete order, including ties, skipped remote mappings and the suffix. */
@@ -128,6 +235,8 @@ static void compare_retention(void) {
 
 int main(void) {
     compare_retention();
+    private_lifetime();
+    private_accounting();
     double_buffer=1;
     blocks[0]=(Block){.request=2048,.span=2048,.ptr=2048};
     blocks[1]=(Block){.request=2048,.span=2048,.ptr=4096};

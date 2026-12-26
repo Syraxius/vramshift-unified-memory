@@ -36,6 +36,11 @@ int main(void) {
     }
     assert(!window_keep_limit(0) && !window_keep_limit(UINT64_MAX));
     assert(!window_request(UINT64_MAX,UINT64_MAX));
+    assert(window_low(0, 24564ull << 20));
+    assert(window_low(2074ull << 20, 24564ull << 20));
+    assert(!window_low(2457ull << 20, 24564ull << 20));
+    assert(!window_low(0, 0));
+    assert(!window_low(UINT64_MAX, 24564ull << 20));
     assert(!window_fits(0,0,0));
     assert(!window_fits(30,40,1));
     assert(!window_fits(10,1,UINT64_MAX));
@@ -44,12 +49,20 @@ int main(void) {
     assert(!window_credit(0,UINT64_MAX) && !window_credit(UINT64_MAX,0));
     for (uint64_t ms=0; ms<=8000; ++ms) {
         assert(window_turn(1,4000,ms) == 4000 + (ms<1000 ? 2*ms : 2000));
-        assert(window_turn(0,4000,ms)==4000 && window_turn(1,2000,ms)==2000);
+        assert(window_turn(0,4000,ms)==4000 && window_turn(0,2000,ms)==2000);
+        assert(window_turn(1,1000,ms)==1000 && !window_protect(1,1000,ms));
+        assert(window_protect(1,2000,ms)==(ms>=auto_window_start));
+        assert(window_turn(1,2000,ms)==2000+(ms<auto_window_start ? 0 : ms<500 ? 2*ms : 1000));
     }
     assert(window_turn(1,4000,UINT64_MAX)==6000);
-    assert(!window_quiet(1,113,92,1));
-    assert(window_quiet(0,113,92,1));
-    assert(!window_quiet(1,auto_window_start,149,1));
-    assert(window_quiet(1,auto_window_start,150,1));
+    assert(window_turn(1,2000,UINT64_MAX)==3000);
+    assert(!window_quiet(1,113,92,1,0));
+    assert(window_quiet(0,113,92,1,UINT64_MAX));
+    assert(!window_quiet(1,auto_window_start,149,1,0));
+    assert(window_quiet(1,auto_window_start,150,1,0));
+    assert(!window_quiet(1,900,499,1,1500));
+    assert(window_quiet(1,900,500,1,1500));
+    assert(!window_quiet(1,1500,999,1,UINT64_MAX));
+    assert(window_quiet(1,1500,1000,1,UINT64_MAX));
     return 0;
 }

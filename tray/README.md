@@ -17,6 +17,8 @@ When two apps repeatedly fit together, both can show **Using GPU** without takin
 - **Exclusions and priorities** apply to future processes by executable name. Choose **Exclude next time** beside a live process or enter a name under **Exclusions and priorities**. For Python, use the interpreter name shown in the table. Excluding it covers every script that uses that name. Excluded apps manage their own memory and can compete with scheduled apps.
 - **Turn off** to stop new registrations. VRAMShift remembers your choice across restarts and upgrades. Existing clients retain their state and finish under the original policy. Close them before running a GPU check or starting a separate catalog session. Disable before upgrading or removing this kit. Sign out to clear inherited settings in older launchers.
 
+**Native CUDA** means the driver handles this process. Its memory remains allocated and the automatic queue can serve other apps. The source build supports [Windows async allocations](../docs/automatic.md#windows-comfyui) and this fallback for unsupported operations.
+
 Use a trusted kit in a stable location. This optional mode sets `CUDA_INJECTION64_PATH` for the current user. It applies at initialization of compatible 64-bit CUDA processes. Windows skips elevated processes and requires one visible GPU for swapping. Linux skips privileged processes and existing preload environments. Keep profilers, multi-GPU groups, services, isolated containers and applications with custom CUDA loaders in separate environments. The driver and unrelated allocations still consume memory. Leave physical RAM available for snapshots.
 
 [JSON commands for agents](../docs/cli.md) · [Live test and policy checks](../docs/verification.md#automatic-startup-checks)

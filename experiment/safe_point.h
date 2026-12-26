@@ -84,6 +84,9 @@ static int try_pause(void) {
     if (!waiting) pending_marker = 0;
     unsigned index = (rc == CUDA_SUCCESS) + 2u * (submissions == generation) + 4u * pause_candidate();
     int done = seal_gate[index];
+#ifdef NVSB_APP
+    if (done && automatic) drain_async();
+#endif
     if (done) running = 0;
     else WakeAllConditionVariable(&changed);
     if (pushed && (!done || !count)) {

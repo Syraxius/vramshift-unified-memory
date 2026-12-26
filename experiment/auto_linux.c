@@ -1,5 +1,4 @@
-/* Opt-in admission for ordinary Linux CUDA applications. A client without
- * a guarded CUDA entry path keeps its turn until it exits. */
+/* Opt-in admission for ordinary Linux CUDA applications. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -232,7 +231,18 @@ static void *scheduler(void *unused) {
         show_state("active", 0);
         if (busy) usleep(250000);
     }
-    show_state("resident", 0);
+    /* No further checkpoint attempts. Keep mappings intact and let the
+       driver schedule an opaque process after a confirmed return to RUNNING.
+       A failed/unknown restore stays in the recovery loop above. */
+    int active = state() == RUNNING;
+    pthread_mutex_lock(&gate);
+    pinned = 1;
+    int left = leave_managed_turn(owns, active, pinned, closed || ended);
+    if (!left) show_state("resident", 0);
+    requested = 0;
+    open_readers();
+    pthread_cond_broadcast(&changed);
+    pthread_mutex_unlock(&gate);
     return NULL;
 }
 #endif

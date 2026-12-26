@@ -16,6 +16,10 @@ Work as the user who launches GPU apps. Use a trusted checkout of https://github
 5. Verify `auto status`. Expect `enabled`, `login` and `this_install` true on a fresh automatic installation. A saved Off choice stays off. If upgrading a previously enabled installation that was disabled for the upgrade, restore its prior state with `auto enable` after the check. Check `live_swapping` separately. Report a scheduling-only installation accurately. For Linux GUI, SSH and systemd, follow [session inheritance](../../docs/linux.md#automatic-sharing). Don’t change SSH or boot settings unless requested.
 6. Report the installed tag, folder, GPU check, automatic status and what to reopen. On Windows reopen launching terminals and editors. On desktop Linux sign out and back in once. Explain that `auto disable` stops registration for new processes. A previously enabled version may need to be turned on again after [rollback](../../docs/install.md). This completes setup. No app questionnaire is needed.
 
+## Check the Windows launcher
+
+Check `auto status` in the user's launching terminal as well. When supported, `launch_environment` should be `matches` after activation and a fresh login or launcher restart. An editor already open during an upgrade can keep passing an older version to new children. Leave existing jobs and unrelated profilers alone. Verify the worker PID before claiming an app joined.
+
 ## Optional checks
 
 - For an isolated trial without changing login settings, use the [disposable CUDA test](../../docs/automatic.md#try-without-changing-login-settings) from the matching tagged checkout.

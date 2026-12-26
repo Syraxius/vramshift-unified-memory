@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- On Windows, supported [ComfyUI allocations](docs/automatic.md#windows-comfyui) can move to RAM with the default async allocator. The worker waits for stream completion before reusing memory and preserves the addresses of eligible private mappings.
+- When an engine checks free VRAM before loading its image encoder, the Windows worker can reclaim optional cached memory and ask CUDA for a fresh reading. [Vision handoff test](docs/verification.md#windows-vision-handoff-regression)
+- On Windows and Linux, an unsupported CUDA operation can return a running process to driver control without blocking the automatic queue until exit. An uncertain restore keeps the GPU turn.
+- On Windows, [`auto status`](docs/troubleshooting.md#after-a-windows-upgrade) reports whether the current launcher inherited the active worker path.
+
 ## [0.1.0-alpha.6](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.6) · faster Windows handoffs
 
 - Windows automatic sharing keeps part of a paused workload in VRAM when the next one has room. A growing workload or another arrival can reclaim that space. Bounded host buffers speed up transfers and retire after idle time.

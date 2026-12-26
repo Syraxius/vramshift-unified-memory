@@ -124,10 +124,10 @@ end VRAMShift.Desktop
 
 namespace VRAMShift.Desktop
 
-/-- Snapshot eligibility at a drained gate. A native allocation is already
-    mapped locally and its private handle was released by the allocator.
-    Client-owned VMM mappings require validated read or read/write access
-    on the same device. Restore reestablishes the original permissions. -/
+/-- Snapshot eligibility at a drained gate. The release bit is authority
+    to retire the backing. For direct VMM the Windows worker derives it
+    from the view and reference counts using Automatic.detach. Access must
+    be validated on the original device. -/
 def eligible (direct mapped released accessible : Bool) : Bool :=
   mapped && (!direct || (released && accessible))
 
@@ -136,14 +136,25 @@ theorem eligible_direct (mapped released accessible : Bool) :
       mapped = true ∧ released = true ∧ accessible = true := by
   simp [eligible]
 
-/-- Fully mapped memory with an application-held handle stays backed. Only
-    the snapshot group contributes to the broker's reclaimable budget. -/
+/-- Mappings without release authority stay backed. Only the snapshot
+    group contributes to the broker's reclaimable budget. -/
 def disposition (d m r w : Bool) : Nat :=
   if eligible d m r w then 1 else if d && m && !r && w then 2 else 0
 
 theorem snapshot_iff (d m r w : Bool) :
     disposition d m r w = 1 ↔ eligible d m r w = true := by
   cases d <;> cases m <;> cases r <;> cases w <;> decide
+
+/-- Composition of the two generated lookups used by app_vmm.h. Even an
+    already released handle cannot make a multiply mapped block movable. -/
+theorem direct_snapshot_iff (mapped accessible sole released localId one : Bool) :
+    disposition true mapped (Automatic.detach sole released localId one) accessible = 1 ↔
+      mapped = true ∧ accessible = true ∧ sole = true ∧
+        (released = true ∨ (localId = true ∧ one = true)) := by
+  rw [snapshot_iff, eligible_direct]
+  simp only [Automatic.detach, Bool.and_eq_true, Bool.or_eq_true]
+  exact ⟨fun ⟨m, ⟨s, r⟩, a⟩ => ⟨m, a, s, r⟩,
+         fun ⟨m, a, s, r⟩ => ⟨m, ⟨s, r⟩, a⟩⟩
 
 theorem stays_backed (d m r w : Bool) :
     disposition d m r w = 2 ↔ d = true ∧ m = true ∧ r = false ∧ w = true := by

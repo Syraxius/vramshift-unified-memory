@@ -6,6 +6,9 @@ import unittest
 
 
 class AutomaticSnapshots(unittest.TestCase):
+    def test_stream_frees_require_the_owning_context_and_a_completed_event(self):
+        self.exercise("auto_retire_stub.c")
+
     def test_conflicts_acknowledgement_and_timeout(self):
         self.exercise("auto_credit_stub.c")
 

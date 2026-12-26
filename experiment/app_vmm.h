@@ -1,12 +1,62 @@
 /* Application-owned virtual addresses. Only a complete, local, non-exportable
- * mapping with one released handle and read or read/write access can join the snapshot set.
+ * mapping with a single view, release authority and validated read or
+ * read/write access can join the snapshot set.
  * MinHook's real_* trampolines keep the broker's own driver calls separate. */
 #include "eligible.h"
+#include "automatic.h"
+
+/* Opaque IDs for local, non-exportable device handles only. Never derive
+ * a pointer from an ID, never recycle one, and never send it to CUDA.
+ * Eligible blocks have a single reference and a single, complete view. */
+static int private_vmm;
+static U64 next_private;
+#define PRIVATE_BASE UINT64_C(0xf5a7000000000000)
+#define PRIVATE_LIMIT UINT64_C(0x0000ffffffffffff)
+static int private_id(CUmemGenericAllocationHandle h) {
+    /* Reject stale IDs we issued, without claiming every native handle
+       with the same high bits. next_private never wraps or resets. */
+    return h > PRIVATE_BASE && h - PRIVATE_BASE <= next_private;
+}
+
+/* Only for private, full-length aliases on one device. Keep the physical
+ * allocation on the card while it has several virtual addresses. A block
+ * can move in the table, so key its aliases by the primary address. */
+typedef struct {
+    CUdeviceptr ptr, primary;
+    size_t span;
+    int accessible, readonly;
+} LocalAlias;
+static LocalAlias aliases[MAX_BLOCKS];
+static size_t alias_count;
+
+static LocalAlias *alias_for(CUdeviceptr ptr, int primary) {
+    for (size_t i = 0; i < alias_count; ++i)
+        if ((primary ? aliases[i].primary : aliases[i].ptr) == ptr) return aliases + i;
+    return NULL;
+}
+
+/* The heap is locked. The old address was unmapped, its other full views
+ * are still live. Keep the handle's release bit and its single charge. */
+static int promote_alias(Block *b) {
+    LocalAlias *next = alias_for(b->ptr, 1);
+    if (!next) return 0;
+    for (size_t j = 0; j < alias_count; ++j)
+        if (aliases[j].primary == b->ptr) aliases[j].primary = next->ptr;
+    b->ptr = next->ptr;
+    b->accessible = next->accessible;
+    b->readonly = next->readonly;
+    b->valid = 0;
+    *next = aliases[--alias_count];
+    return 1;
+}
 
 /* The gate is held and calls == 0. Inspect the actual table rather than
    relying on a second count of in-progress mappings. */
 static unsigned disposition(const Block *b) {
-    unsigned index = !!b->direct + 2 * !!b->ptr + 4 * !!b->released + 8 * !!b->accessible;
+    int unique = !b->direct || !alias_for(b->ptr, 1);
+    unsigned transferable = auto_detach[unique + 2 * !!b->released + 4 * !!b->private_handle +
+                                         8 * (b->handle_refs == 1)];
+    unsigned index = !!b->direct + 2 * !!b->ptr + 4 * transferable + 8 * !!b->accessible;
     return eligible[index];
 }
 
@@ -16,7 +66,7 @@ static int incomplete_mapping(void) {
     return 0;
 }
 
-/* Keep an application's live VMM handles and mappings intact. The prefix is
+/* Keep non-transferable VMM handles and mappings intact. The prefix is
    the only input to save, unmap, rollback and restore. charge always includes
    the tail so even concurrent memory queries see the full allocation cost. */
 static size_t held, retained;
@@ -202,6 +252,12 @@ static CUresult CUDAAPI track_MemCreate(CUmemGenericAllocationHandle *handle, si
     }
     context = current;
     b.handle = *handle;
+    if (automatic && private_vmm && gpu_count == 1 && next_private < PRIVATE_LIMIT) {
+        b.physical = *handle;
+        b.private_handle = 1;
+        b.handle_refs = 1;
+        b.handle = *handle = PRIVATE_BASE | ++next_private;
+    }
     blocks[count++] = b;
     device_charge[device] += n;
     charge += n;
@@ -217,11 +273,17 @@ static CUresult CUDAAPI track_MemMap(CUdeviceptr ptr, size_t n, size_t offset,
     vmm_enter();
     Block *b = by_handle(handle);
     HostMapping *h = host_handle(handle);
-    CUresult rc = real_MemMap(ptr, n, offset, handle, flags);
+    if (!b && private_id(handle)) return vmm_leave(CUDA_ERROR_INVALID_HANDLE);
+    CUresult rc = real_MemMap(ptr, n, offset, b && b->private_handle ? b->physical : handle, flags);
     if (rc == CUDA_SUCCESS) {
         if (!ptr || offset || flags) hold_residency("nonstandard cuMemMap");
         else if (h && !b && !h->ptr && h->span == n) h->ptr = ptr;
         else if (b && !h && !b->ptr && b->span == n) b->ptr = ptr;
+        else if (automatic && gpu_count == 1 && b && !h && b->ptr && b->ptr != ptr &&
+                 b->span == n && alias_count < MAX_BLOCKS && !alias_for(ptr, 0)) {
+            aliases[alias_count++] = (LocalAlias){ .ptr = ptr, .primary = b->ptr, .span = n };
+            b->valid = 0;
+        }
         else hold_residency("aliased cuMemMap");
     }
     return vmm_leave(rc);
@@ -231,8 +293,10 @@ static CUresult CUDAAPI track_MemRelease(CUmemGenericAllocationHandle handle) {
     vmm_enter();
     Block *b = by_handle(handle);
     HostMapping *h = host_handle(handle);
-    CUresult rc = real_MemRelease(handle);
+    if (!b && private_id(handle)) return vmm_leave(CUDA_ERROR_INVALID_HANDLE);
+    CUresult rc = real_MemRelease(b && b->private_handle ? b->physical : handle);
     if (rc == CUDA_SUCCESS) {
+        if (b && b->private_handle && --b->handle_refs) return vmm_leave(rc);
         if (h && !b) {
             if (h->ptr) h->released = 1;
             else *h = hosts[--host_count];
@@ -253,6 +317,36 @@ static CUresult CUDAAPI track_MemSetAccess(CUdeviceptr ptr, size_t n,
     vmm_enter();
     CUresult rc = real_MemSetAccess(ptr, n, access, len);
     if (rc == CUDA_SUCCESS && !host_range(ptr, n)) {
+        if (automatic && gpu_count == 1 && len == 1 && access &&
+            access->location.type == prop.location.type && allowed_device(access->location.id) &&
+            (access->flags == CU_MEM_ACCESS_FLAGS_PROT_READWRITE ||
+             access->flags == CU_MEM_ACCESS_FLAGS_PROT_READ ||
+             access->flags == CU_MEM_ACCESS_FLAGS_PROT_NONE)) {
+            size_t done = 0;
+            while (done < n) {
+                CUdeviceptr addr = ptr + done;
+                LocalAlias *a = alias_for(addr, 0);
+                int visible = access->flags != CU_MEM_ACCESS_FLAGS_PROT_NONE;
+                int ro = access->flags == CU_MEM_ACCESS_FLAGS_PROT_READ;
+                if (a && a->span && a->span <= n - done) {
+                    a->accessible = visible;
+                    a->readonly = ro;
+                    done += a->span;
+                    continue;
+                }
+                size_t i = 0;
+                while (i < count && blocks[i].ptr != addr) ++i;
+                if (i == count || !blocks[i].direct || !blocks[i].span || blocks[i].span > n - done) {
+                    hold_residency("unsupported cuMemSetAccess");
+                    break;
+                }
+                blocks[i].valid = 0;
+                blocks[i].accessible = visible;
+                blocks[i].readonly = ro;
+                done += blocks[i].span;
+            }
+            return vmm_leave(rc);
+        }
         size_t i = 0;
         while (i < count && blocks[i].ptr != ptr) i++;
         if (i == count || !blocks[i].direct || blocks[i].span != n || !len || len > gpu_count) {
@@ -286,9 +380,65 @@ static CUresult CUDAAPI track_MemSetAccess(CUdeviceptr ptr, size_t n,
 static CUresult CUDAAPI track_MemRetainAllocationHandle(CUmemGenericAllocationHandle *h, void *ptr) {
     vmm_enter();
     CUresult rc = real_MemRetainAllocationHandle(h, ptr);
-    if (rc == CUDA_SUCCESS) hold_residency("retained allocation handle");
+    if (rc == CUDA_SUCCESS) {
+        CUdeviceptr addr = (CUdeviceptr)(uintptr_t)ptr;
+        for (size_t i = 0; i < alias_count; ++i)
+            if (addr >= aliases[i].ptr && addr - aliases[i].ptr < aliases[i].span) {
+                addr = aliases[i].primary;
+                break;
+            }
+        for (size_t i = 0; i < count; ++i) {
+            Block *b = blocks + i;
+            if (b->private_handle && b->ptr && addr >= b->ptr && addr - b->ptr < b->span) {
+                /* Never overwrite a live reference with a different driver
+                   handle. Pass the new one through and keep both resident. */
+                if (b->handle_refs && b->physical != *h) {
+                    hold_residency("distinct retained handle");
+                    return vmm_leave(rc);
+                }
+                b->physical = *h;
+                b->handle_refs++;
+                b->released = 0;
+                *h = b->handle;
+                return vmm_leave(rc);
+            }
+        }
+        hold_residency("retained allocation handle");
+    }
     return vmm_leave(rc);
 }
+
+#ifdef NVSB_APP
+static PFN_cuMemGetAllocationPropertiesFromHandle real_MemGetAllocationPropertiesFromHandle;
+static PFN_cuMemExportToShareableHandle real_MemExportToShareableHandle;
+static PFN_cuMemGetHandleForAddressRange real_MemGetHandleForAddressRange;
+
+static CUresult CUDAAPI track_MemGetAllocationPropertiesFromHandle(
+        CUmemAllocationProp *p, CUmemGenericAllocationHandle h) {
+    vmm_enter();
+    Block *b = by_handle(h);
+    if (!b && private_id(h)) return vmm_leave(CUDA_ERROR_INVALID_HANDLE);
+    return vmm_leave(real_MemGetAllocationPropertiesFromHandle(p, b && b->private_handle ? b->physical : h));
+}
+
+static CUresult CUDAAPI track_MemExportToShareableHandle(void *out, CUmemGenericAllocationHandle h,
+                                                        CUmemAllocationHandleType type, U64 flags) {
+    vmm_enter();
+    Block *b = by_handle(h);
+    if (!b && private_id(h)) return vmm_leave(CUDA_ERROR_INVALID_HANDLE);
+    CUresult rc = real_MemExportToShareableHandle(out, b && b->private_handle ? b->physical : h, type, flags);
+    if (rc == CUDA_SUCCESS) hold_residency("exported allocation");
+    return vmm_leave(rc);
+}
+
+static CUresult CUDAAPI track_MemGetHandleForAddressRange(void *out, CUdeviceptr p,
+                                                          size_t n, CUmemRangeHandleType type, U64 flags) {
+    vmm_enter();
+    CUresult rc = real_MemGetHandleForAddressRange(out, p, n, type, flags);
+    if (rc == CUDA_SUCCESS) hold_residency("exported address range");
+    return vmm_leave(rc);
+}
+#endif
 
 static CUresult CUDAAPI track_MemUnmap(CUdeviceptr ptr, size_t n) {
     vmm_enter();
@@ -297,6 +447,18 @@ static CUresult CUDAAPI track_MemUnmap(CUdeviceptr ptr, size_t n) {
         /* llama.cpp may free the entire grown pool in one call. The caller
            retains ownership of its virtual reservation after unmapping. */
         size_t removed = 0;
+        /* Retire covered aliases first so a range unmap can never promote
+           a second address that was just removed by the same operation. */
+        for (size_t i = 0; i < alias_count;) {
+            LocalAlias a = aliases[i];
+            if (a.ptr < ptr || a.ptr - ptr >= n) { ++i; continue; }
+            if (a.span > n - (a.ptr - ptr)) {
+                hold_residency("partial alias cuMemUnmap");
+                break;
+            }
+            removed += a.span;
+            aliases[i] = aliases[--alias_count];
+        }
         for (size_t i = 0; i < host_count;) {
             HostMapping *h = &hosts[i];
             if (h->ptr < ptr || h->ptr - ptr >= n) { i++; continue; }
@@ -316,6 +478,7 @@ static CUresult CUDAAPI track_MemUnmap(CUdeviceptr ptr, size_t n) {
                 break;
             }
             removed += b.span;
+            if (promote_alias(&blocks[i])) { ++i; continue; }
             if (!b.released) {
                 /* Unmap-before-release leaves the handle live. The gate blocks
                    parking until release or a complete, newly authorized map. */

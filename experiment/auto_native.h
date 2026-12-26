@@ -1,6 +1,7 @@
 /* CUDA loads us at initialization in an opted-in user session. No process
  * discovery, commands from other processes or external shutdown dependency.
- * Exclusive and bounded reader grants last until parking completes, even on retries.
+ * A managed turn lasts until parking completes, even on retries. A client
+ * that permanently leaves scheduling keeps all of its native mappings.
  * A shared lock on demand advertises a waiter without a stale queue on exit. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -562,3 +563,16 @@ static inline int end_turn(void) {
 #endif
     return 1;
 }
+
+#if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+/* Called under the admission gate. The controller must permanently stop
+ * scheduling this client on success. No claim of released memory and no
+ * future restore. In particular this is never an escape from RETRY. */
+static inline int leave_managed_turn(int owns, int active, int opaque, int recovery) {
+    if (!auto_native_exit[!!owns + 2 * !!active + 4 * !!opaque + 8 * !!recovery]) return 0;
+    withdraw_interest();
+    if (!end_turn()) return 0;
+    show_state("bypassed", 0);
+    return 1;
+}
+#endif

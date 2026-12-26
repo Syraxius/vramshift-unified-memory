@@ -11,6 +11,131 @@ def yieldDue (waiting elapsed idle : Bool) := waiting && (elapsed || idle)
 def releaseOK (owned parked : Bool) := owned && parked
 def openOK (owned ready : Bool) := owned && ready
 
+/-- Leaving automatic scheduling keeps every mapping in the client. This
+    transition is independent of releasing a parked, reclaimable image. -/
+def nativeExit (owner active incompatible recovery : Bool) : Bool :=
+  owner && active && incompatible && !recovery
+
+theorem native_exit_safe (o a i r : Bool) (ok : nativeExit o a i r) :
+    o = true ∧ a = true ∧ i = true ∧ r = false := by
+  simpa [nativeExit, and_assoc] using ok
+
+/-- Only ordinary pool allocations on the current stream context, outside
+    graph capture, can be moved. Keep small requests in the driver's pool. -/
+def asyncMapping (enabled ordinary same outside : Bool) : Bool :=
+  enabled && ordinary && same && outside
+
+def asyncMin : Nat := 2 * 1024 * 1024
+
+theorem async_mapping_safe (a b c d : Bool) (ok : asyncMapping a b c d) :
+    a = true ∧ b = true ∧ c = true ∧ d = true := by
+  simpa [asyncMapping, and_assoc] using ok
+
+/-- When a private mapping fails under pressure, CUDA can still satisfy the
+    request from its own default pool. No such allocation enters the snapshot
+    table. Pool membership and stream context are checked on every attempt. -/
+def poolLocal (ordinary outside small pressure : Bool) : Bool :=
+  ordinary && outside && (small || pressure)
+
+theorem large_pool_local_iff (o s p : Bool) :
+    poolLocal o s false p = true ↔ o = true ∧ s = true ∧ p = true := by
+  simp [poolLocal, and_assoc]
+
+def retryLimit : Nat := 48
+def retryMs : Nat := 64
+
+/-- A retry is a new attempt. It never grants ownership of a pending free. -/
+def retryPool (oom useful fuel recent : Bool) : Bool := oom && useful && fuel && recent
+
+theorem retry_decreases (o u : Bool) (i age : Nat)
+    (ok : retryPool o u (decide (i < retryLimit)) (decide (age < retryMs)) = true) :
+    o = true ∧ u = true ∧ age < retryMs ∧ retryLimit - (i+1) < retryLimit - i := by
+  simp [retryPool] at ok
+  exact ⟨ok.1.1.1, ok.1.1.2, ok.2, by omega⟩
+
+/-- Pool pages, aliases and previously submitted frees give zero advance
+    credit. Only confirmed unmaps can reduce the private mapping charge. -/
+structure Footprint where
+  privateBytes : Nat
+  driverBytes : Nat
+  deriving DecidableEq
+
+def Footprint.save (s : Footprint) (confirmed : Nat) : Footprint :=
+  { s with privateBytes := s.privateBytes - confirmed }
+
+def Footprint.spill (s : Footprint) (bytes : Nat) : Footprint :=
+  { s with driverBytes := s.driverBytes + bytes }
+
+theorem spill_and_save (s : Footprint) (n u : Nat) (ok : u ≤ s.privateBytes) :
+    (s.spill n).save u = (s.save u).spill n ∧
+    ((s.spill n).save u).privateBytes + u = s.privateBytes ∧
+    ((s.spill n).save u).driverBytes = s.driverBytes + n := by
+  simp [Footprint.save, Footprint.spill, Nat.sub_add_cancel ok]
+
+theorem no_capacity_from_exit (s : Footprint) (n : Nat) :
+    (s.spill n).save 0 = s.spill n := by rfl
+
+/-- Translate physical handles only for private linear allocations on a
+    single device without multicast. A second view must stay backed even
+    after the client released the original handle. -/
+def detach (soleView released localId singleRef : Bool) : Bool :=
+  soleView && (released || (localId && singleRef))
+
+theorem detach_live_iff (sole localId one : Bool) :
+    detach sole false localId one = true ↔
+    sole = true ∧ localId = true ∧ one = true := by simp [detach]
+
+theorem aliases_stay (released localId singleRef : Bool) :
+    detach false released localId singleRef = false := by rfl
+
+/-- Model one live caller reference with the gate closed. A failed
+    restore leaves the saved bytes authoritative. The physical handle
+    may change and is never an application identity. -/
+structure Binding where
+  key : Nat
+  address : Nat
+  image : List Nat
+  backing : Option Nat
+  deriving DecidableEq
+
+def Binding.park (b : Binding) : Binding := { b with backing := none }
+
+def Binding.restore (b : Binding) (driverHandle : Nat) (copied : List Nat)
+    (mapped accessible : Bool) : Binding :=
+  if mapped && accessible && copied == b.image then
+    { b with backing := some driverHandle }
+  else b.park
+
+theorem restore_identity (b : Binding) (h : Nat) (copy : List Nat) (m a : Bool)
+    (ok : (b.park.restore h copy m a).backing ≠ none) :
+    (b.park.restore h copy m a).key = b.key ∧
+    (b.park.restore h copy m a).address = b.address ∧
+    (b.park.restore h copy m a).backing = some h ∧
+    m = true ∧ a = true ∧ copy = b.image := by
+  unfold Binding.restore at *
+  split at ok <;> simp_all [Binding.park, and_assoc]
+
+theorem rollback_retry (b : Binding) (old fresh : Nat) (copy : List Nat) (m a : Bool)
+    (failed : (b.park.restore old copy m a).backing = none) :
+    (b.park.restore old copy m a).restore fresh b.image true true =
+    { b with backing := some fresh } := by
+  have same : b.park.restore old copy m a = b.park := by
+    unfold Binding.restore at failed ⊢
+    split
+    · next h => rw [ite_eq_left h] at failed; contradiction
+    · rfl
+  rw [same]
+  simp [Binding.restore, Binding.park]
+
+/-- A submitted free alone does not make the address reusable. The driver
+    must confirm that this stream passed its event in the owning context. -/
+def retireAsync (pending same complete live : Bool) : Bool :=
+  pending && same && complete && live
+
+theorem no_early_reuse (p s c l : Bool) (ok : retireAsync p s c l) :
+    p = true ∧ s = true ∧ c = true ∧ l = true := by
+  simpa [retireAsync, and_assoc] using ok
+
 /-- At closure all ordinary reader stripes are fenced, and the slow
     path is protected by the gate mutex. Captures span host calls. -/
 def canClose (due ready quiescent outside safe : Bool) : Bool :=

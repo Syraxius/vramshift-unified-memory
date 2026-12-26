@@ -40,7 +40,7 @@ The check uses three small CUDA workers. It needs no model download. [Setup skil
 [**Windows Setup**](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/VRAMShift-Setup-x64.exe) · [**Debian / Ubuntu / Mint**](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/vramshift-linux-amd64.deb) · [Portable kits](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.6) · [Verify downloads](docs/install.md#verify-a-release-download) · [Build from source](docs/alpha.md#reproduce-the-desktop)
 
 1. **Install on an idle GPU.** Windows Setup opens the app. On Linux, open VRAMShift from Applications. The first successful check enables sharing unless you previously chose Off.
-2. **Open your apps normally.** Reopen Windows terminals and editors or sign out and back in on Linux. New CUDA processes in your account appear in **Applications**.
+2. **Open your apps normally.** On Windows, fully quit and reopen the editor or terminal that starts them. On Linux, sign out and back in. Restart any servers that were already running and check their process IDs in **Applications**.
 3. **For faster interactive replies**, give your LLM server [High priority](docs/automatic.md#prioritize-an-interactive-app) before launching it. You can [exclude an executable or turn off sharing](docs/automatic.md#disable-or-exclude-an-app) for future launches.
 
 [Verify a handoff](docs/automatic.md#verify-your-apps) · [Upgrade and rollback](docs/install.md#automatic-sharing) · [SSH and systemd](docs/linux.md#ssh-and-boot-services) · [Troubleshooting](docs/troubleshooting.md)
@@ -81,7 +81,7 @@ On a 24 GB Windows GPU, VRAMShift tracked **34.2 GiB across llama.cpp and ComfyU
 | --- | --- |
 | [Windows](docs/install.md#windows) | x64 with WebView2. Sharing uses the per-user CUDA tool setting. [Verify the build](docs/install.md#verify-a-release-download) with GitHub attestations. Windows packages are unsigned. |
 | [Native Linux](docs/linux.md#automatic-sharing) | x64 with driver checkpoint support for live switching. Confirm `live_swapping` and the process state with `vramshiftctl auto status`. |
-| llama.cpp, Basalt, ComfyUI | Keep your endpoints, batching and quantization. For [Windows ComfyUI](docs/automatic.md#windows-comfyui), use `--disable-cuda-malloc` if it stays resident. |
+| llama.cpp, Basalt, ComfyUI | Keep your endpoints, batching and quantization. The Windows source build supports ComfyUI’s default async allocator. [If alpha.6 shows **Stays resident**](docs/automatic.md#windows-comfyui), check the allocator first. |
 | Multiple GPUs | Automatic swapping on Windows needs one visible GPU. [Explicit GPU groups](docs/gpu-groups.md) are experimental. |
 
 In this alpha, some CUDA operations require the app to stay resident. [Tested apps](compatibility.json) · [Known limits](docs/release.md#known-failure-boundaries) · [Recovery](docs/recovery.md) · [Hardware reports](docs/qualification.md)

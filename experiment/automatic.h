@@ -6,6 +6,8 @@
 #define auto_window_host_div 6u
 #define auto_window_pin 15032385536ull
 #define auto_window_start 280u
+#define auto_window_gap 1000u
+#define auto_window_gap_div 3u
 #define auto_window_ttl 30000u
 #define auto_reader_limit 1073741824u
 #define auto_stripes 16u
@@ -16,6 +18,9 @@
 #define auto_scratch_cap 67108864ull
 #define auto_scratch_quantum 2097152ull
 #define auto_drift 33554432ull
+#define auto_async_min 2097152u
+#define auto_retry_limit 48u
+#define auto_retry_ms 64u
 #ifdef VRAMSHIFT_GRAPH_PACING
 #define pace_tick 16u
 #define pace_window 64u
@@ -41,5 +46,12 @@ static const unsigned auto_trim[] = {0, 0, 0, 0, 0, 0, 0, 1};
 static const unsigned auto_quantum[] = {1000, 2000, 4000};
 static const unsigned auto_due[] = {0, 0, 0, 1, 0, 1, 0, 1};
 static const unsigned auto_close[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_native_exit[] = {0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
+static const unsigned auto_async_mapping[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_pool_local[] = {0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
+static const unsigned auto_retry_pool[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_detach[] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1};
+static const unsigned auto_recall_query[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_retire_async[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 static const unsigned auto_release[] = {0, 0, 0, 1};
 static const unsigned auto_open[] = {0, 0, 0, 1};

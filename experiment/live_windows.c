@@ -48,8 +48,12 @@ typedef struct {
     U64 generation;
 #ifdef NVSB_APP
     CUmemGenericAllocationHandle handle;
+    CUmemGenericAllocationHandle physical;
+    size_t handle_refs;
+    int private_handle;
     int direct, released, accessible;
     CUdeviceptr allocation;
+    CUevent retirement; /* Only the base block of a pending stream-ordered free. */
     PackedPage *page;
     size_t *sparse;
     void *tags;
@@ -460,21 +464,21 @@ WRAP(Memcpy3D,(const CUDA_MEMCPY3D *p),(p))
 WRAP(Memcpy3DAsync,(const CUDA_MEMCPY3D *p,CUstream s),(p,s))
 
 #ifdef NVSB_APP
-/* Unknown allocation lifetimes cannot be parked. Preserve the worker and
-   report the hold to its supervisor. A blocked row can still be stopped. */
+/* Unknown lifetimes cannot be parked. Leave automatic scheduling only
+   after a successful call. An explicit supervisor retains its hold. */
 #define HOLD(name, version, signature, args) \
     static PFN_cu##name thread_##name; \
     static CUresult CUDAAPI per_thread_##name signature { \
-        grow(); hold_residency("cu" #name); \
-        CUresult rc = thread_##name args; leave(); return rc; \
+        grow(); CUresult rc = thread_##name args; \
+        if (!automatic || rc == CUDA_SUCCESS) hold_residency("cu" #name); \
+        leave(); return rc; \
     } \
     static PFN_cu##name original_##name; \
     static CUresult CUDAAPI hold_##name signature { \
-        grow(); hold_residency("cu" #name); \
-        CUresult rc = original_##name args; leave(); return rc; \
+        grow(); CUresult rc = original_##name args; \
+        if (!automatic || rc == CUDA_SUCCESS) hold_residency("cu" #name); \
+        leave(); return rc; \
     }
-HOLD(MemAllocAsync,11020,(CUdeviceptr *p,size_t n,CUstream s),(p,n,s))
-HOLD(MemAllocFromPoolAsync,11020,(CUdeviceptr *p,size_t n,CUmemoryPool pool_,CUstream s),(p,n,pool_,s))
 HOLD(MemAllocManaged,6000,(CUdeviceptr *p,size_t n,unsigned f),(p,n,f))
 HOLD(LaunchHostFunc,10000,(CUstream s,CUhostFn f,void *p),(s,f,p))
 HOLD(StreamAddCallback,5000,(CUstream s,CUstreamCallback f,void *p,unsigned flags),(s,f,p,flags))
@@ -634,6 +638,9 @@ static CUresult free_packed(size_t i, CUdeviceptr ptr) {
 #define join_backing() ((void)0)
 #endif
 
+#ifdef NVSB_APP
+static void drain_async(void);
+#endif
 #include "safe_point.h"
 #include "group_pause.h"
 static U64 peers[MAX_GPUS];
@@ -754,9 +761,15 @@ static CUresult allocate(CUdeviceptr *ptr, size_t n) {
     return CUDA_SUCCESS;
 }
 
+#ifdef NVSB_APP
+static void retire_ready(void);
+#endif
 static CUresult CUDAAPI track_MemAlloc(CUdeviceptr *ptr, size_t n) {
     begin_observed(1, CALL_GROW, n);
     AcquireSRWLockExclusive(&heap);
+#ifdef NVSB_APP
+    if (automatic) retire_ready();
+#endif
     int native = automatic && incompatible;
 #ifdef VRAMSHIFT_RETURN_WINDOW
     if (native) window_growth(0);
@@ -774,11 +787,8 @@ static CUresult CUDAAPI track_MemAlloc(CUdeviceptr *ptr, size_t n) {
     return rc;
 }
 
-static CUresult CUDAAPI track_MemFree(CUdeviceptr ptr) {
-    enter();
-    AcquireSRWLockExclusive(&heap);
+static size_t find_mapping(CUdeviceptr ptr) {
     size_t i = 0;
-    START(release_time);
     if (count && ptr && blocks[count-1].ptr == ptr) i = count-1;
     while (i < count && blocks[i].ptr != ptr) {
 #ifdef NVSB_APP
@@ -786,13 +796,20 @@ static CUresult CUDAAPI track_MemFree(CUdeviceptr ptr) {
 #endif
         ++i;
     }
+    return i;
+}
+
+/* Caller holds heap. A completed stream event supplies the fence only
+   for its own allocation. A synchronous free retains its original fence. */
+static CUresult release_mapping(size_t i, CUdeviceptr ptr, int ordered) {
     CUresult rc = CUDA_SUCCESS;
 #ifdef NVSB_APP
     size_t ext = extension_index(ptr);
+    if (i < count && blocks[i].retirement && !ordered) return CUDA_ERROR_INVALID_VALUE;
     if (ext < extension_count) free_extension(ext);
     else if (i < count && blocks[i].page) rc = free_packed(i, ptr);
     else if (i < count && blocks[i].allocation == ptr && ptr) {
-        CUDA(real_CtxSynchronize());
+        if (!ordered) CUDA(real_CtxSynchronize());
         size_t total = 0;
         for (size_t j = 0; j < count;) {
             if (blocks[j].allocation != ptr) { j++; continue; }
@@ -814,7 +831,7 @@ static CUresult CUDAAPI track_MemFree(CUdeviceptr ptr) {
     if (i == count) rc = real_MemFree(ptr);
     else {
         Block b = blocks[i];
-        CUDA(real_CtxSynchronize());
+        if (!ordered) CUDA(real_CtxSynchronize());
         CUDA(real_MemUnmap(b.ptr, b.span));
         CUDA(real_MemAddressFree(b.ptr, b.span));
         drop_snapshot(&b);
@@ -824,6 +841,18 @@ static CUresult CUDAAPI track_MemFree(CUdeviceptr ptr) {
         blocks[i] = blocks[--count];
         if (!count && pool.chunk) pool_destroy();
     }
+    return rc;
+}
+
+#ifdef NVSB_APP
+#include "auto_async.h"
+#endif
+
+static CUresult CUDAAPI track_MemFree(CUdeviceptr ptr) {
+    enter();
+    AcquireSRWLockExclusive(&heap);
+    START(release_time);
+    CUresult rc = release_mapping(find_mapping(ptr), ptr, 0);
     END(release_time, release);
     ReleaseSRWLockExclusive(&heap);
     leave();
@@ -838,7 +867,26 @@ static CUresult CUDAAPI track_MemGetInfo(size_t *available, size_t *total) {
        allocations and avoids reporting a hard-coded board capacity. */
     if (automatic) {
         begin_call(0);
+#ifdef NVSB_APP
+        AcquireSRWLockExclusive(&heap);
+        retire_ready();
+        ReleaseSRWLockExclusive(&heap);
+#endif
         CUresult actual = real_MemGetInfo(available, total);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+        /* On a low preflight, revoke only the parked caches for this turn.
+           Never add predicted credit or substitute the first sample if the
+           second query fails. No active peer or capture is interrupted. */
+        if (actual == CUDA_SUCCESS && available && total && available != total &&
+            window_low(*available, *total)) {
+            AcquireSRWLockExclusive(&heap);
+            unsigned recall = auto_recall_query[(*available <= *total) +
+                2 * !!window_allowance + 4 * (!captures && !incompatible) + 8];
+            if (recall) window_growth(0);
+            ReleaseSRWLockExclusive(&heap);
+            if (recall) actual = real_MemGetInfo(available, total);
+        }
+#endif
         leave();
 #ifdef VRAMSHIFT_PRESSURE_LAB
         if (actual == CUDA_SUCCESS && available && total && available != total)
@@ -939,6 +987,13 @@ static void report(const char *name) {
  * snapshots and virtual reservations survive a retry of the same grant. */
 static void unmap_checked(Block *b) {
     CUDA(real_MemUnmap(b->ptr, b->span));
+#ifdef NVSB_APP
+    if (b->private_handle && !b->released) {
+        if (b->handle_refs != 1 || !b->physical) fault("handle-ownership", -1);
+        CUDA(real_MemRelease(b->physical));
+        b->physical = 0;
+    }
+#endif
     CUmemGenericAllocationHandle probe;
     CUresult rc = real_MemRetainAllocationHandle(&probe, (void *)(uintptr_t)b->ptr);
     if (rc == CUDA_SUCCESS) {
@@ -1131,7 +1186,7 @@ static void save_snapshot(void) {
 
 #ifdef NVSB_APP
 /* Retained blocks are the first part of the held suffix. Only these
-   optional blocks can be reclaimed after parking. Never move live handles. */
+   optional blocks can be reclaimed after parking. Recheck release authority. */
 static void trim_parked(void) {
     discard_prepared();
     CUDA(real_CtxPushCurrent(context));
@@ -1679,9 +1734,16 @@ __declspec(dllexport) int InitializeInjection(void) {
     OBSERVE(MemRelease,10020)
     OBSERVE(MemUnmap,10020)
     OBSERVE(MemRetainAllocationHandle,11000)
+    if (automatic) {
+        OBSERVE(MemGetAllocationPropertiesFromHandle,10020)
+        OBSERVE(MemExportToShareableHandle,10020)
+        OBSERVE(MemGetHandleForAddressRange,11070)
+    }
     WATCH(MemAllocManaged,6000);
+    if (automatic) init_async();
     WATCH(MemAllocAsync,11020);
     WATCH(MemAllocFromPoolAsync,11020);
+    if (automatic) WATCH(MemFreeAsync,11020);
     WATCH(LaunchHostFunc,10000);
     WATCH(StreamAddCallback,5000);
 #endif
@@ -1705,6 +1767,7 @@ __declspec(dllexport) int InitializeInjection(void) {
     SUBMIT(THREAD_HOOK)
     THREAD_HOOK(MemAllocAsync,11020)
     THREAD_HOOK(MemAllocFromPoolAsync,11020)
+    if (automatic) { THREAD_HOOK(MemFreeAsync,11020) }
     THREAD_HOOK(StreamAddCallback,5000)
     THREAD_HOOK(LaunchHostFunc,10000)
     THREAD_HOOK(MemAllocManaged,6000)

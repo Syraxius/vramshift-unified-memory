@@ -203,7 +203,7 @@ static int wrap_result(unsigned i, const char *name, int rc, void **result) {
         }
         /* CUDART eagerly looks up unrelated graphics and profiler extensions.
          * An unfamiliar compute entry, however, could bypass our stream gate.
-         * Keep the vendor pointer intact and retain this process's turn. */
+         * Keep the vendor pointer intact and retire from live scheduling. */
         if (!child && name && strncmp(name, "cuGL", 4) && strncmp(name, "cuEGL", 5) &&
             strncmp(name, "cuVDPAU", 7) && strncmp(name, "cuGraphics", 10) &&
             strncmp(name, "cuProfiler", 10)) {

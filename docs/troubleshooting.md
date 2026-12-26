@@ -8,9 +8,17 @@ Use **Applications** or run [`vramshiftctl auto status`](cli.md#find-the-command
 | --- | --- |
 | Diagnostics stays open | Leave the GPU idle, check the reported step and use **Retry check**. [What the five checks cover](../tray/README.md#check-gpu-sharing) |
 | An empty table | Run a request that uses CUDA. Look for the GPU worker, which can be a different process from the app window. |
-| A missing app | Check `enabled`, `login`, `this_install` and exclusions. Relaunch the parent editor or terminal on Windows. For Linux, check the [desktop, SSH or service environment](linux.md#automatic-sharing). |
+| A missing app | Check `enabled`, `login`, `this_install` and exclusions. On Windows, [check the launcher](#after-a-windows-upgrade). On Linux, check the [desktop, SSH or service environment](linux.md#automatic-sharing). |
+| Text works but a vision request runs out of memory | The engine may check free VRAM before requesting the image encoder. Check the encoder size **plus** the engine’s reserve. Verify both worker PIDs and [check the ComfyUI allocator](automatic.md#windows-comfyui). A parked process can still hold some VRAM. |
+| Native CUDA | The driver manages this process and its memory. Other apps can take a turn if enough VRAM remains. [Check which allocations can move](automatic.md#windows-comfyui). |
 | A process stays resident | Inspect `live_swapping`. Some driver or allocation paths need the first app to finish. Let its job complete before closing it. On Windows, [check the ComfyUI allocator](automatic.md#windows-comfyui). [Check a handoff](automatic.md#verify-your-apps) |
 | You want to undo setup | Turn off sharing in **Applications** or run `vramshiftctl auto disable`. Existing processes keep their settings. [Remove or roll back](install.md) |
+
+### After a Windows upgrade
+
+An editor or terminal that was open during an upgrade can keep launching the old worker. Run `vramshiftctl auto status` from that same editor or terminal using the newly installed controller. The Windows source build reports [`launch_environment`](automatic.md#install-once).
+
+If it says `different` or `missing`, check for another CUDA tool such as a profiler. Once your jobs finish, close the server and fully quit its launcher. Closing a browser tab can leave ComfyUI running. Reopen the launcher from Start and check for `matches`. If the old setting persists, save your work and sign out and back in. Start your apps and [verify the GPU worker PIDs](automatic.md#verify-your-apps).
 
 ## Workloads and saved launch profiles
 

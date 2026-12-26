@@ -53,6 +53,8 @@ Both 7,223-token reviews hit the four-second turn limit during decoding. The fir
 
 The follow-up allows a busy high-priority writer to keep the GPU for up to twice its measured restore time beyond the usual four seconds, capped at two additional seconds. The worker fixes this allowance once on entry. An idle app can still yield early. A waiting renderer can wait longer before the next yield attempt. The limit controls when the scheduler tries to pause. A safe CUDA boundary is still required.
 
+The subsequent Windows source build also protects normal-priority returns that took at least 280 ms to restore. Those turns can run for up to three seconds. During a protected turn, a gap in submissions shorter than one third of the restore time, capped at one second, is insufficient on its own to declare the client idle. This lets a client move from encoding an image to processing its prompt without another full handoff. The turn deadline is fixed and independent of those gaps. See the [policy and hardware checks](../verification.md#automatic-startup-checks).
+
 ## Follow-up measurements
 
 **On the revised build, both long replies finished in one GPU turn.** The longest streaming gap fell from 3.09 seconds directly to 22 ms with VRAMShift. As a control, llama.cpp by itself took 4.43 s directly and 4.41 s with VRAMShift. The improvement here comes from how the two processes share memory.

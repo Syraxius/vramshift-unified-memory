@@ -56,6 +56,7 @@ int cuGetProcAddress_v2(const char *name, void **out, int version, uint64_t flag
 }
 int cuCheckpointProcessGetState(int pid, int *out) {
     same_process(pid);
+    if (getenv("TEST_UNKNOWN_STATE")) return 801;
     if (state == PARKED && getenv("TEST_ENDED") && ++attempts > 1) return 4;
     *out = state;
     return 0;

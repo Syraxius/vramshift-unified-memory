@@ -150,11 +150,21 @@ def client(case):
                 return
             assert case == "IDLE"
             return
-    if case == "FUTURE":
+    if case in ("FUTURE", "UNKNOWN_STATE"):
         assert d.cuGetProcAddress_v2(b"cuFutureKernel", c.byref(ptr), 14000,
                                      c.c_uint64(0), c.byref(query)) == 0
         assert c.CFUNCTYPE(c.c_int)(ptr.value)() == 123
-        until(lambda: status() == "resident")
+        with (folder/"lease").open("rb") as lease:
+            if case == "UNKNOWN_STATE":
+                until(lambda: status() == "resident")
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return
+                raise AssertionError("released an unverified driver")
+            until(lambda: status() == "bypassed")
+            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            assert sync(27) == 27 and d.test_saves() == 0
         return
     assert d.cuStreamBeginCapture_v2(None, 0) == 0
     with (folder/"waiters").open("rb") as waiter, (folder/"lease").open("rb") as lease:
@@ -172,13 +182,10 @@ def client(case):
         thread.join(1)
         assert not thread.is_alive()
         if case in ("DENIED", "FALSE_SUCCESS"):
-            until(lambda: status() == "resident")
-            try:
-                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                assert sync(29) == 29
-                return
-            raise AssertionError("Lease released without a parked driver")
+            until(lambda: status() == "bypassed")
+            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            assert sync(29) == 29 and d.test_saves() == 1
+            return
         until(lambda: status() == "parked")
         fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
         fcntl.flock(waiter, fcntl.LOCK_UN)
@@ -261,7 +268,7 @@ class AutomaticLinux(unittest.TestCase):
                             "-o", driver], cwd=ROOT, check=True)
             subprocess.run(["bash", "packaging/linux-gate.sh", gate, driver], cwd=ROOT, check=True)
             (gate/"libnvidia-ml.so.1").symlink_to(driver)
-            for case in ["RETRY", "BUSY", "DENIED", "FALSE_SUCCESS", "ENDED", "FUTURE",
+            for case in ["RETRY", "BUSY", "DENIED", "FALSE_SUCCESS", "ENDED", "FUTURE", "UNKNOWN_STATE",
                          "WARM", "NO_MONITOR", "IDLE", "IDLE_DRIFT", "IDLE_BUSY", "JOIN", "JOIN_DRIFT",
                          "JOIN_ACTIVE", "JOIN_ACTIVE_DRIFT", "JOIN_LOCK_BUSY", "JOIN_ACTIVE_LATE",
                          "JOIN_ACTIVE_CANCEL", "JOIN_ACTIVE_PRESSURE"]:
