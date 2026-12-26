@@ -80,12 +80,12 @@ def alpha6_review(_):
     from tools.replay_return_window import alpha6_results
 
     stats = alpha6_results(final=True)
-    rows = [("long", "Glimmer 30B  +  Qwen Image   ·   Three-file review", "2 pairs, median"),
-            ("muse", "Glimmer 30B  +  Qwen Image   ·   Short review", "2 pairs, median"),
-            ("video", "Glimmer 30B  +  Wan video   ·   Short review", "3 pairs, median"),
+    rows = [("long", "Glimmer 30B  +  Qwen Image   ·   Three-file prompt", "2 pairs, median"),
+            ("muse", "Glimmer 30B  +  Qwen Image   ·   Short prompt", "2 pairs, median"),
+            ("video", "Glimmer 30B  +  Wan video   ·   Short prompt", "3 pairs, median"),
             ("big", "Qwen3.5 35B  +  Qwen Image   ·   New shot request", "3 pairs, median")]
-    el = [label(30, 79, "Windows  ·  RTX 4090 24 GB  ·  llama.cpp and ComfyUI  ·  128-token replies  ·  Lower is faster", 17)]
-    for x, text, start in [(224, "Complete reply", "From the question"),
+    el = [label(30, 79, "Windows  ·  RTX 4090 24 GB  ·  llama.cpp and ComfyUI  ·  128 tokens per run  ·  Lower is faster", 17)]
+    for x, text, start in [(224, "128 tokens", "From the question"),
                            (563, "Both outputs", "From render submission")]:
         el += [label(x, 124, text, 20, WHITE, weight=650), label(x, 148, start, 16)]
     # Each column has its own zero-based axis shared by every workload.
@@ -104,12 +104,12 @@ def alpha6_review(_):
             for x, k in [(224, "reply"), (563, "both")]:
                 el += [bar(x, y, r[k] * scales[k], 22, color),
                        label(x+304, y+18, seconds(r[k]), 18, WHITE, "end", 600)]
-        notes.append(f"{name}: {seconds(a['reply'])} to {seconds(b['reply'])} for the reply, "
+        notes.append(f"{name}: {seconds(a['reply'])} to {seconds(b['reply'])} for 128 tokens, "
                      f"{seconds(a['both'])} to {seconds(b['both'])} for both outputs.")
     bottom = 172 + len(rows)*132
     el += [bar(30, bottom, 840, 1, GRID),
            label(30, bottom+33, "Alpha.6 source  ·  Same app settings in each pair  ·  LLM priority set to High in VRAMShift", 17)]
-    return figure("Get an answer while ComfyUI renders", " ".join(notes), bottom+58, el)
+    return figure("How fast does the LLM respond while ComfyUI renders?", " ".join(notes), bottom+58, el)
 
 
 def return_review(_):

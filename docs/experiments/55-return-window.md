@@ -1,19 +1,19 @@
 # Experiment 55 · Glimmer answers while ComfyUI renders
 
-**Glimmer reviewed three Python files during a Qwen Image render in 5.76 seconds with VRAMShift and 20.16 seconds directly on Windows.** The job finished sooner in both orders. The [earlier candidate](#alpha6-candidate) sometimes stalled on this prompt. We investigated the stall, [reserved more room for the desktop](#extra-space-for-the-desktop) and repeated the comparison.
+**During a Qwen Image render, Glimmer generated 128 tokens from a three-file prompt in 5.76 seconds with VRAMShift and 20.16 seconds directly on Windows.** The fixed-length run finished sooner in both orders. The [earlier candidate](#alpha6-candidate) sometimes stalled on this prompt. We investigated the stall, [reserved more room for the desktop](#extra-space-for-the-desktop) and repeated the comparison.
 
 ## Alpha.6 source build
 
 We started fresh processes for [ten pairs of runs](../../evidence/auto-alpha6-final-4090.jsonl) on an RTX 4090. The [README chart](../media/alpha6-review.svg) uses all ten pairs. VRAMShift improved all five timing measures in every pair in this series. Each cell gives the median **direct Windows → VRAMShift** for one workload.
 
-| Task during render | Pairs | First token | Longest pause | Full reply | Both outputs | Including reference |
+| Task during render | Pairs | First token | Longest pause | 128 tokens | Both outputs | Including reference |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Glimmer · Qwen Image | 2 | 1.72 s → 1.42 s | 3.28 s → 24 ms | 10.60 s → 3.77 s | 27.83 s → 22.04 s | 51.29 s → 42.58 s |
 | Glimmer · Wan video | 3 | 2.09 s → 1.62 s | 4.24 s → 21 ms | 12.89 s → 3.93 s | 37.50 s → 27.17 s | 66.54 s → 50.28 s |
 | Qwen 35B · Qwen Image | 3 | 3.15 s → 2.83 s | 4.72 s → 17 ms | 11.21 s → 4.28 s | 31.00 s → 24.19 s | 50.80 s → 45.60 s |
 | Glimmer · three files during Qwen Image | 2 | 10.26 s → 3.30 s | 3.00 s → 23 ms | 20.16 s → 5.76 s | 35.49 s → 24.74 s | 55.62 s → 45.95 s |
 
-- **First token and full reply** start at the question. Longest pause measures the biggest gap between consecutive tokens in each reply. The three-file review used 7,223 input tokens. The shorter questions used 139 or 197. All replies were 128 tokens.
+- **First token and 128 tokens** both start at the question. We requested a fixed number of tokens to compare speed. Glimmer was still working on the three-file review at the cutoff. Longest pause measures the biggest gap between consecutive tokens in each reply. The three-file review used 7,223 input tokens. The shorter questions used 139 or 197. All replies were 128 tokens.
 - **Both outputs** starts at submission of the timed render and stops when both outputs are ready. The final column starts one render earlier and includes the reference download and control request. Neither includes server startup.
 - **Outputs and isolation.** We compared every timed reply and decoded frame with its own uninterrupted reference, then with the earlier builds. All matched. We recorded 4,308 observations across the CUDA workers, including the actual Python interpreter. Direct controls loaded the system driver without the VRAMShift worker. All questions finished during the original render.
 - **Build.** We cross-compiled the Windows worker from [`156d410`](https://github.com/Syraxius/vramshift-unified-memory/commit/156d41070f15c6dc4a3feec405a2ce7eb27c7e3e) and used the same controller and apps as in the earlier tests. Local DLL SHA-256 `5e037b2b723b407af95123143506c5c953dfca344bce1f649cbbb3f6c085b9bb`. GitHub builds the [release packages](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.6) separately. See [models, priorities and memory settings](#what-we-measured).
@@ -24,7 +24,7 @@ We started fresh processes for [ten pairs of runs](../../evidence/auto-alpha6-fi
 
 ## Initial measurements
 
-**A short code review took 3.61 seconds with the experimental worker and 10.52 seconds directly on Windows.** In each of four pairs, Glimmer began streaming sooner, had a shorter pause between tokens, finished its reply sooner and reduced the time to get both outputs. The median time to finish both fell from 28.19 to 23.22 seconds.
+**Generating 128 tokens for a short code prompt took 3.61 seconds with the experimental worker and 10.52 seconds directly on Windows.** In each of four pairs, Glimmer began streaming sooner, had a shorter pause between tokens, finished its reply sooner and reduced the time to get both outputs. The median time to finish both fell from 28.19 to 23.22 seconds.
 
 ![All eight token streams during image generation, shown on a shared time axis](../media/return-window.svg)
 
@@ -34,7 +34,7 @@ Each stripe marks client arrivals for the same 128-token reply. Time zero is whe
 
 All rows below compare the same two servers with the same settings and a fresh process pair in each launch. We changed the language model, render or prompt, one at a time, without changing the worker. The [released alpha.5 worker](54-alpha5.md) is a separate experiment.
 
-| Question during render | Pairs | First token | Longest pause | Full reply | Both outputs |
+| Question during render | Pairs | First token | Longest pause | 128 tokens | Both outputs |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Glimmer · Qwen Image | 4 | 1.73 → 1.25 s | 3.28 s → 22 ms | 10.52 → 3.61 s | 28.19 → 23.22 s |
 | Glimmer · Wan video | 2 | 2.27 → 1.57 s | 4.75 s → 21 ms | 13.85 → 3.89 s | 37.63 → 28.63 s |
@@ -61,7 +61,7 @@ The follow-up allows a busy high-priority writer to keep the GPU for up to twice
 
 We kept the original 20 launches above and made [12 new launches](../../evidence/auto-return-followup-4090.jsonl) with fresh direct controls. The two builds have separate measurements. All values below use the same clocks as the first experiment.
 
-| Direct Windows → revised worker | Pairs | First token | Longest pause | Full reply | Both outputs |
+| Direct Windows → revised worker | Pairs | First token | Longest pause | 128 tokens | Both outputs |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Glimmer · three files during Qwen Image | 2 | 10.48 → 3.31 s | 3.09 s → 22 ms | 22.43 → 5.71 s | 37.24 → 24.09 s |
 | Glimmer · Wan video | 1 | 1.87 → 1.49 s | 4.06 s → 21 ms | 12.08 → 3.80 s | 32.37 → 26.06 s |
@@ -78,7 +78,7 @@ All 32 launches across both builds and their controls produced the same token ID
 
 We repeated the comparison with the [Windows worker source at `3f2013a`](https://github.com/Syraxius/vramshift-unified-memory/commit/3f2013ad820e4afc72a9b441eed382fc4c6edd7c). This local cross-build used the same controller as the previous measurements. The worker SHA-256 was `cf47493cc7dfb3b24bdad94c4f603779d9c6811b025f149437e7c3511efeb272`. The installer is built separately on GitHub. The [12 fresh launches](../../evidence/auto-alpha6-return-4090.jsonl) include six direct controls. Across 2,527 observations of the CUDA processes, the direct controls used the Windows driver without the VRAMShift worker.
 
-| Direct Windows → alpha.6 | Pairs | First token | Longest pause | Full reply | Both outputs | Including reference |
+| Direct Windows → alpha.6 | Pairs | First token | Longest pause | 128 tokens | Both outputs | Including reference |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Glimmer · Qwen Image | 1 | 1.28 s → 1.20 s | 3.09 s → 21 ms | 9.74 s → 3.52 s | 26.05 s → 20.83 s | 44.10 s → 40.05 s |
 | Glimmer · Wan video | 1 | 1.96 s → 1.45 s | 4.07 s → 21 ms | 12.34 s → 3.76 s | 33.55 s → 24.72 s | 58.49 s → 50.64 s |

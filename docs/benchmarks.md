@@ -38,7 +38,7 @@ For the [alpha.6 comparison](experiments/55-return-window.md#alpha6-source-build
 
 | Field | What the clock measures |
 | --- | --- |
-| `first`, `reply` | From asking the question to the first token or to the complete reply |
+| `first`, `reply` | From asking the question to the first or the 128th generated token |
 | `gap` | Longest pause between consecutive tokens |
 | `both` | From submitting the timed render until both results are ready |
 | `sequence` | From submitting the earlier reference render, including the control request |

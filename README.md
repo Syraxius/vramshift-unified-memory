@@ -11,7 +11,7 @@
 
 **Your local AI agent can keep working while ComfyUI renders, even when both models won’t fit in VRAM.** VRAMShift moves data between GPU memory and system RAM so [CUDA apps](#will-it-work-on-my-gpu) can share an NVIDIA GPU on Windows and Linux. Open llama.cpp, Basalt or ComfyUI as usual. No manual model swaps or API proxy.
 
-While ComfyUI generated an image, [**Muse Glimmer reviewed three files in 5.76 seconds**](#benchmarks), down from 20.16 seconds running directly on Windows. Both jobs finished **30% sooner** on the same RTX 4090.
+While ComfyUI rendered an image, Muse Glimmer generated [**128 tokens in 5.76 seconds**](#benchmarks) with VRAMShift, down from 20.16 seconds on the same RTX 4090 running directly on Windows.
 
 **[Windows .exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/VRAMShift-Setup-x64.exe)** · **[Linux .deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/vramshift-linux-amd64.deb)** · **[Agent setup](#setup-with-an-agent)**
 
@@ -51,11 +51,11 @@ The check uses three small CUDA workers. It needs no model download. [Setup skil
 
 We gave Muse Glimmer 1.5 30B three Python files to review while ComfyUI generated a 1024 × 1024 image with Qwen Image 2.1. Both apps stayed open on a single 24 GB RTX 4090.
 
-**Glimmer finished its reply before the direct Windows run delivered its first token.** The longest pause between tokens fell from 3.00 seconds to 23 milliseconds. ComfyUI resumed the same image, and we had both results in 24.74 seconds instead of 35.49.
+**The image and 128 tokens of output were ready 30% sooner** (24.74 seconds vs. 35.49). Glimmer started streaming in 3.30 seconds instead of 10.26. The longest pause between tokens fell from 3.00 seconds to 23 milliseconds. ComfyUI resumed the same job.
 
-![Code review during image generation. Glimmer replied in 5.76 s with VRAMShift versus 20.16 s directly. The three shorter requests also finished sooner, including one during a Wan video render.](docs/media/alpha6-review.svg)
+![Three-file prompt during image generation. Glimmer generated 128 tokens in 5.76 s with VRAMShift versus 20.16 s directly. The three shorter requests also finished sooner, including one during a Wan video render.](docs/media/alpha6-review.svg)
 
-**In all ten pairs, the reply came sooner and both jobs finished earlier.** Every reply and decoded frame matched its reference. The chart shows medians for a local Windows build of the alpha.6 worker versus direct launches. We kept app settings fixed and gave llama.cpp [High priority](docs/automatic.md#prioritize-an-interactive-app) with VRAMShift. [First tokens, warmup and individual runs](docs/experiments/55-return-window.md#alpha6-source-build) · [ComfyUI settings](docs/experiments/55-return-window.md#what-we-measured) · [Replay the data](docs/benchmarks.md#replay-without-a-gpu)
+**In all ten pairs, streaming started sooner and both jobs finished earlier.** We timed the same 128 output tokens per request. Every token sequence and decoded frame matched its reference. The chart shows medians for a local Windows build of the alpha.6 worker versus direct launches. We kept app settings fixed and gave llama.cpp [High priority](docs/automatic.md#prioritize-an-interactive-app) with VRAMShift. [First tokens, warmup and individual runs](docs/experiments/55-return-window.md#alpha6-source-build) · [ComfyUI settings](docs/experiments/55-return-window.md#what-we-measured) · [Replay the data](docs/benchmarks.md#replay-without-a-gpu)
 
 ### What fits on an 8 GB laptop?
 

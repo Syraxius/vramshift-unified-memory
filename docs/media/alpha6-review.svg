@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 758" width="900" height="758" role="img">
-<title>Get an answer while ComfyUI renders</title>
-<desc>Glimmer 30B  +  Qwen Image   ·   Three-file review: 20.16 s to 5.76 s for the reply, 35.49 s to 24.74 s for both outputs. Glimmer 30B  +  Qwen Image   ·   Short review: 10.60 s to 3.77 s for the reply, 27.83 s to 22.04 s for both outputs. Glimmer 30B  +  Wan video   ·   Short review: 12.89 s to 3.93 s for the reply, 37.50 s to 27.17 s for both outputs. Qwen3.5 35B  +  Qwen Image   ·   New shot request: 11.21 s to 4.28 s for the reply, 31.00 s to 24.19 s for both outputs.</desc>
+<title>How fast does the LLM respond while ComfyUI renders?</title>
+<desc>Glimmer 30B  +  Qwen Image   ·   Three-file prompt: 20.16 s to 5.76 s for 128 tokens, 35.49 s to 24.74 s for both outputs. Glimmer 30B  +  Qwen Image   ·   Short prompt: 10.60 s to 3.77 s for 128 tokens, 27.83 s to 22.04 s for both outputs. Glimmer 30B  +  Wan video   ·   Short prompt: 12.89 s to 3.93 s for 128 tokens, 37.50 s to 27.17 s for both outputs. Qwen3.5 35B  +  Qwen Image   ·   New shot request: 11.21 s to 4.28 s for 128 tokens, 31.00 s to 24.19 s for both outputs.</desc>
 <rect width="900" height="758" rx="18" fill="#0e1e31"/>
 <g font-family="Segoe UI, Arial, Liberation Sans, sans-serif">
-<text x="30" y="46" font-size="25" fill="#f2f7ff" text-anchor="start" font-weight="700">Get an answer while ComfyUI renders</text>
-<text x="30" y="79" font-size="17" fill="#b3c7de" text-anchor="start" font-weight="400">Windows  ·  RTX 4090 24 GB  ·  llama.cpp and ComfyUI  ·  128-token replies  ·  Lower is faster</text>
-<text x="224" y="124" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Complete reply</text>
+<text x="30" y="46" font-size="25" fill="#f2f7ff" text-anchor="start" font-weight="700">How fast does the LLM respond while ComfyUI renders?</text>
+<text x="30" y="79" font-size="17" fill="#b3c7de" text-anchor="start" font-weight="400">Windows  ·  RTX 4090 24 GB  ·  llama.cpp and ComfyUI  ·  128 tokens per run  ·  Lower is faster</text>
+<text x="224" y="124" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">128 tokens</text>
 <text x="224" y="148" font-size="16" fill="#b3c7de" text-anchor="start" font-weight="400">From the question</text>
 <text x="563" y="124" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Both outputs</text>
 <text x="563" y="148" font-size="16" fill="#b3c7de" text-anchor="start" font-weight="400">From render submission</text>
 <rect x="30" y="172.00" width="840.00" height="1.00" rx="5" fill="#2a4059"/>
-<text x="30" y="202" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Glimmer 30B  +  Qwen Image   ·   Three-file review</text>
+<text x="30" y="202" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Glimmer 30B  +  Qwen Image   ·   Three-file prompt</text>
 <text x="870" y="202" font-size="16" fill="#b3c7de" text-anchor="end" font-weight="400">2 pairs, median</text>
 <text x="30" y="236" font-size="18" fill="#79b0ff" text-anchor="start" font-weight="600">Direct Windows</text>
 <rect x="224" y="218.00" width="212.00" height="22.00" rx="5" fill="#79b0ff"/>
@@ -23,7 +23,7 @@
 <rect x="563" y="252.00" width="139.88" height="22.00" rx="5" fill="#58e6ca"/>
 <text x="867" y="270" font-size="18" fill="#f2f7ff" text-anchor="end" font-weight="600">24.74 s</text>
 <rect x="30" y="304.00" width="840.00" height="1.00" rx="5" fill="#2a4059"/>
-<text x="30" y="334" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Glimmer 30B  +  Qwen Image   ·   Short review</text>
+<text x="30" y="334" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Glimmer 30B  +  Qwen Image   ·   Short prompt</text>
 <text x="870" y="334" font-size="16" fill="#b3c7de" text-anchor="end" font-weight="400">2 pairs, median</text>
 <text x="30" y="368" font-size="18" fill="#79b0ff" text-anchor="start" font-weight="600">Direct Windows</text>
 <rect x="224" y="350.00" width="111.45" height="22.00" rx="5" fill="#79b0ff"/>
@@ -36,7 +36,7 @@
 <rect x="563" y="384.00" width="124.59" height="22.00" rx="5" fill="#58e6ca"/>
 <text x="867" y="402" font-size="18" fill="#f2f7ff" text-anchor="end" font-weight="600">22.04 s</text>
 <rect x="30" y="436.00" width="840.00" height="1.00" rx="5" fill="#2a4059"/>
-<text x="30" y="466" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Glimmer 30B  +  Wan video   ·   Short review</text>
+<text x="30" y="466" font-size="20" fill="#f2f7ff" text-anchor="start" font-weight="650">Glimmer 30B  +  Wan video   ·   Short prompt</text>
 <text x="870" y="466" font-size="16" fill="#b3c7de" text-anchor="end" font-weight="400">3 pairs, median</text>
 <text x="30" y="500" font-size="18" fill="#79b0ff" text-anchor="start" font-weight="600">Direct Windows</text>
 <rect x="224" y="482.00" width="135.55" height="22.00" rx="5" fill="#79b0ff"/>
