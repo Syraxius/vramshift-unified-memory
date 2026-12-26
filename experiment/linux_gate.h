@@ -7,6 +7,7 @@
 #endif
 #include <time.h>
 #include "auto_readers.h"
+#include "auto_window_policy.h"
 typedef unsigned char B;
 typedef unsigned short H;
 typedef unsigned U;
@@ -17,6 +18,7 @@ typedef struct { char bytes[64]; } Block;
 
 #define VMM_API API
 #define SIZED_API API
+#define INFO_API API
 #define API(name, params, args) int name params;
 #include "cuda_abi.inc"
 #undef API
@@ -89,7 +91,7 @@ static int enter_driver(unsigned index, uint64_t allocation) {
     if (index == I_cuGraphLaunch || index == I_cuGraphLaunch_ptsz) {
         pthread_mutex_lock(&gate);
         unsigned delay = 0;
-        if (ready && !closed && !pinned && !ended && !captures && !capture_held && !calls && !requested)
+        if (ready && !closed && !pinned && !ended && !captures && !admission.capture_held && !calls && !requested)
             delay = pace_delay(now_ms());
         pthread_mutex_unlock(&gate);
         if (delay) usleep(1000u * delay);
@@ -97,7 +99,8 @@ static int enter_driver(unsigned index, uint64_t allocation) {
 #endif
     /* The first successful context operation opens the stripes. Capture,
        symbol resolution, growth and opaque lifetimes always take gate. */
-    if (index < I_cuGetProcAddress && api[index].kind <= CONTEXT &&
+    int recheck = index == I_cuMemGetInfo_v2 && allocation;
+    if (!recheck && index < I_cuGetProcAddress && api[index].kind <= CONTEXT &&
         !api[index].growth && try_reader()) return 1;
     pthread_mutex_lock(&gate);
     while (!ended) {
@@ -109,9 +112,9 @@ static int enter_driver(unsigned index, uint64_t allocation) {
             continue;
         }
         if ((api[index].kind == BEGIN_CAPTURE && !can_capture()) ||
-            (api[index].growth &&
-             !(allocation && !captures && !pinned && use_scratch(allocation, auto_scratch_quantum)) &&
-             !room_for_growth())) {
+            ((recheck || api[index].growth) &&
+             !admit_growth(api[index].growth, recheck, ready && !pinned && !captures,
+                           allocation, auto_scratch_quantum))) {
             pthread_mutex_unlock(&gate);
             usleep(5000);
             pthread_mutex_lock(&gate);
@@ -133,14 +136,14 @@ static int enter_driver(unsigned index, uint64_t allocation) {
  * microseconds between calls, so catch the next boundary on return. */
 static void close_if_safe(void) {
     if (closed) return; /* A last-reader wake can arrive after closure. */
-    int drop_capture = !calls && !captures && capture_held;
+    int drop_capture = !calls && !captures && admission.capture_held;
     if (requested || drop_capture) {
         int drained = fence_readers() && !calls;
         if (drop_capture && drained) release_capture();
         if (auto_close[requested + 2 * ready + 4 * drained + 8 * !captures + 16 * !pinned])
             closed = 1;
     }
-    if (ready && !requested && !(drop_capture && capture_held)) open_readers();
+    if (ready && !requested && !(drop_capture && admission.capture_held)) open_readers();
 }
 
 static int leave_driver(unsigned i, int rc) {
@@ -175,6 +178,30 @@ static int leave_driver(unsigned i, int rc) {
 
 #undef VMM_API
 #undef SIZED_API
+#undef INFO_API
+/* Leave the first read before asking the scheduler for both seats.
+ * Always return the vendor's actual reading, including a retry error.
+ * The legacy 32-bit size ABI remains an unmodified driver call. */
+#define INFO_API(name, params, args)
+int cuMemGetInfo_v2(P available, P total) {
+    unsigned i = I_cuMemGetInfo_v2;
+    if (!enter_driver(i, 0)) return DEINITIALIZED;
+    int (*fn)(P, P) = api[i].target;
+    int rc = fn ? fn(available, total) : 801;
+    if (rc || !available || !total || available == total || child || depth != 1)
+        return leave_driver(i, rc);
+    size_t bytes, capacity;
+    memcpy(&bytes, available, sizeof bytes);
+    memcpy(&capacity, total, sizeof capacity);
+    if (!window_low(bytes, capacity)) return leave_driver(i, rc);
+    pthread_mutex_lock(&gate);
+    unsigned pending = preflight_shared(ready && !pinned && !captures && !ended) ? CONSOLIDATE : 0;
+    pthread_mutex_unlock(&gate);
+    leave_driver(i, rc);
+    if (next_query(&pending, 1) != CONSOLIDATE) return rc;
+    if (!enter_driver(i, 1)) return DEINITIALIZED;
+    return leave_driver(i, fn(available, total));
+}
 /* Charge even host-targeted handles as device memory. Do not inspect
  * application-owned property pointers or assume a particular ABI layout. */
 #define VMM_API(name, params, args) DRIVER_CALL(name, params, args, a2 && !a3 ? a1 : 0)
@@ -190,6 +217,7 @@ static int leave_driver(unsigned i, int rc) {
 #include "cuda_abi.inc"
 #undef API
 #undef SIZED_API
+#undef INFO_API
 #undef VMM_API
 #undef DRIVER_CALL
 

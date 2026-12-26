@@ -4,6 +4,8 @@ VRAMShift lets supported local AI apps share one or more NVIDIA GPUs. [GPU group
 
 ## Operate a user's installation
 
+For a Windows per-user install, replacement or rollback, run Setup and [verify the Installed apps entry](skills/vramshift-setup/SKILL.md#verify-the-windows-uninstall-entry) against the active version. A Start menu shortcut alone does not confirm uninstall support.
+
 | Request | Start here |
 | --- | --- |
 | Evaluate fit | [Comparison](docs/choosing.md) and [measured results](docs/benchmarks.md). Run `python3 tools/evaluate.py --os windows` or `--os linux` to verify archived evidence offline. |

@@ -516,3 +516,13 @@ footer {
 .event {
   overflow-wrap: anywhere;
 }
+
+.worker-details {
+  border-top: 1px solid var(--edge);
+  margin-top: 16px;
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.worker-details div {
+  margin-top: 10px;
+}

@@ -212,16 +212,26 @@ def client(case):
             except BlockingIOError:
                 return
             raise AssertionError("A retry on one lease cannot establish two observations")
-        if case in ("WARM", "NO_MONITOR"):
+        if case.startswith("WARM") or case == "NO_MONITOR":
             fcntl.flock(waiter, fcntl.LOCK_SH)
             until(lambda: status() == "parked")
             fcntl.flock(waiter, fcntl.LOCK_UN)
             assert sync(11) == 11
             until(lambda: status() == "active")
-            if case == "WARM":
+            if case.startswith("WARM"):
                 assert d.test_readings() == 3
                 fcntl.flock(lease, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 fcntl.flock(lease, fcntl.LOCK_UN)
+                free, total = c.c_size_t(), c.c_size_t()
+                args = c.byref(free), c.byref(total)
+                assert d.cuMemGetInfo_v2(*args) == 0 and free.value == 3 << 30
+                assert d.test_queries() == 1
+                expected = 2 if case == "WARM_ERROR" else 0
+                assert d.cuMemGetInfo_v2(*args) == expected
+                assert d.test_queries() == 3
+                if not expected:
+                    assert free.value == 3 << 30 and total.value == 8 << 30
+                assert d.cuMemGetInfo_v2(None, args[1]) == 1 and d.test_queries() == 4
             else:
                 assert d.test_readings() == 2
                 try:
@@ -269,7 +279,7 @@ class AutomaticLinux(unittest.TestCase):
             subprocess.run(["bash", "packaging/linux-gate.sh", gate, driver], cwd=ROOT, check=True)
             (gate/"libnvidia-ml.so.1").symlink_to(driver)
             for case in ["RETRY", "BUSY", "DENIED", "FALSE_SUCCESS", "ENDED", "FUTURE", "UNKNOWN_STATE",
-                         "WARM", "NO_MONITOR", "IDLE", "IDLE_DRIFT", "IDLE_BUSY", "JOIN", "JOIN_DRIFT",
+                         "WARM", "WARM_ERROR", "NO_MONITOR", "IDLE", "IDLE_DRIFT", "IDLE_BUSY", "JOIN", "JOIN_DRIFT",
                          "JOIN_ACTIVE", "JOIN_ACTIVE_DRIFT", "JOIN_LOCK_BUSY", "JOIN_ACTIVE_LATE",
                          "JOIN_ACTIVE_CANCEL", "JOIN_ACTIVE_PRESSURE"]:
                 with self.subTest(case=case):

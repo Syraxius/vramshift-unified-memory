@@ -67,7 +67,7 @@ def run(role, folder):
             p.stdin.write("step\n")
             p.stdin.flush()
             assert p.stdout.readline().strip() == "verified"
-            state = row.read_text().strip().split("\t")
+            state = row.read_text().partition("\n")[0].split("\t")
             assert state[0] == "active" and int(state[2]) >= i+2
             record["turns"].append(int(state[2]))
             record["checks"] += 1

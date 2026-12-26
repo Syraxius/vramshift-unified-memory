@@ -1,7 +1,20 @@
 /* Use the production Linux lock implementation with independent kernel
  * file descriptions. No GPU, CUDA library or privileged operations. */
+#define _GNU_SOURCE
+#include <sys/file.h>
+#include <errno.h>
+static int failing_fd = -1;
+static int controlled_lock(int fd, int op) {
+    if (fd >= 0 && fd == failing_fd && op == LOCK_UN) {
+        errno = EIO;
+        return -1;
+    }
+    return flock(fd, op);
+}
+#define flock controlled_lock
 #define VRAMSHIFT_LIVE
 #include "../experiment/auto_linux.c"
+#undef flock
 #include <assert.h>
 
 static void sizes(void) {
@@ -161,7 +174,16 @@ int main(void) {
     int reader = AUTO_OPEN("lease"), writer = AUTO_OPEN("lease");
     int a = AUTO_OPEN("resident-a"), b = AUTO_OPEN("resident-b");
     int transition = AUTO_OPEN("restoring"), guard = AUTO_OPEN("capture");
-    assert(take_turn() && !seat && !acquire(reader, 0, 0));
+    /* An unlock error on a cold probe leaves an actual read lock.
+       No conversion or second reader while release remains pending. */
+    failing_fd = lease;
+    assert(!take_turn() && pending_unlock && !acquire(writer, 1, 0));
+    assert(!take_turn() && pending_unlock && !acquire(writer, 1, 0));
+    failing_fd = -1;
+    assert(take_turn() && !pending_unlock && !admission.seat && !acquire(reader, 0, 0));
+    failing_fd = lease;
+    assert(!end_turn() && !acquire(reader, 0, 0));
+    failing_fd = -1;
     assert(end_turn());
 
     /* A cold owner with two slots excludes readers as well as writers.
@@ -169,12 +191,12 @@ int main(void) {
     assert(acquire(lease, 0, 0));
     assert(acquire(b, 1, 0));
     reserve_seat(1);
-    assert(!seat && !both);
+    assert(!admission.seat && !admission.both);
     assert(end_turn() && acquire(a, 1, 0));
     assert(release_file(a) && release_file(b));
     assert(acquire(lease, 0, 0));
     reserve_seat(1);
-    assert(both && seat == 3 && may_sample());
+    assert(admission.both && admission.seat == 3 && may_sample());
     turns = 1;
     assert(acquire(reader, 0, 0) && !acquire(writer, 1, 0));
     assert(!acquire(a, 1, 0) && !acquire(b, 1, 0));
@@ -191,30 +213,30 @@ int main(void) {
     assert(!still_requested() && !active_due(0, 1, 0, 45));
     assert(acquire(pulse_test, 1, 0) && still_requested());
     assert(active_due(0, 1, 0, 46) && !active_due(0, 1, 1, 47));
-    assert(active_step(&active_probe, measured, 1, 48) == RETRY_ACTIVE);
+    assert(active_step(&admission.active_probe, measured, 1, 48) == RETRY_ACTIVE);
     assert(!active_due(0, 1, 0, 79) && active_due(0, 1, 1, 80));
-    assert(room_for_growth() && active_probe.changed);
-    assert(!active_due(1, 1, 0, 81) && !active_probe.sample.peak);
+    assert(room_for_growth() && admission.active_probe.changed);
+    assert(!active_due(1, 1, 0, 81) && !admission.active_probe.sample.peak);
     assert(release_file(pulse_test) && !still_requested());
     close(pulse_test);
-    assert(!share_here(&warm) && !acquire(b, 1, 0));
+    assert(!share_here(&admission.warm) && !acquire(b, 1, 0));
     assert(acquire(competing, 0, 0) && !share_here(&measured));
     assert(standby_action(0) == PARK && standby_action(1) == PARK);
     assert(release_file(competing) && release_file(ask) && !share_here(&measured));
     assert(!acquire(a, 1, 0) && !acquire(b, 1, 0));
     assert(acquire(ask, 1, 0) && share_here(&measured));
-    assert(seat == 1 && !both && !may_sample());
-    assert(scratch_left == auto_scratch_cap);
+    assert(admission.seat == 1 && !admission.both && !may_sample());
+    assert(admission.scratch_left == auto_scratch_cap);
     assert(can_capture() && !use_scratch(1, 1));
     release_capture();
-    assert(use_scratch(1, 2) && scratch_left == auto_scratch_cap - 2);
+    assert(use_scratch(1, 2) && admission.scratch_left == auto_scratch_cap - 2);
     assert(!use_scratch(auto_scratch_cap, 1));
     assert(acquire(observer, 0, 0) && !waiting());
     assert(!acquire(a, 1, 0) && acquire(b, 1, 0));
     assert(!acquire(writer, 1, 0));
     assert(release_file(b) && release_file(reader) && end_turn());
     assert(release_file(ask));
-    signal_interest(&warm);
+    signal_interest(&admission.warm);
     assert(!FILE_OK(interest));
     signal_interest(&measured);
     assert(FILE_OK(interest) && !acquire(ask, 0, 0) && !ordinary_waiter());
@@ -226,15 +248,15 @@ int main(void) {
     turns = 0;
 
     /* A missing slot or simultaneous restore cannot admit another reader. */
-    warm.proven = 1;
+    admission.warm.proven = 1;
     assert(acquire(transition, 1, 0));
-    assert(take_turn() && !seat && !acquire(reader, 0, 0));
+    assert(take_turn() && !admission.seat && !acquire(reader, 0, 0));
     assert(end_turn() && release_file(transition));
     assert(acquire(a, 1, 0) && acquire(b, 1, 0));
-    assert(take_turn() && !seat && !acquire(reader, 0, 0));
+    assert(take_turn() && !admission.seat && !acquire(reader, 0, 0));
     assert(end_turn() && release_file(a) && release_file(b));
 
-    assert(take_turn() && seat == 1 && acquire(reader, 0, 0));
+    assert(take_turn() && admission.seat == 1 && acquire(reader, 0, 0));
     assert(!acquire(writer, 1, 0) && !acquire(transition, 1, 0));
     assert(!acquire(a, 1, 0) && acquire(b, 1, 0));
     finish_admission();
@@ -246,27 +268,27 @@ int main(void) {
     release_capture();
 
     /* A concurrent allocator either obtains both slots or waits. */
-    assert(!room_for_growth() && waiting() && solo);
-    assert(!scratch_left && !use_scratch(1, 1));
+    assert(!room_for_growth() && waiting() && admission.solo);
+    assert(!admission.scratch_left && !use_scratch(1, 1));
     assert(release_file(b) && release_file(reader));
-    assert(room_for_growth() && !waiting() && seat == 3);
+    assert(room_for_growth() && !waiting() && admission.seat == 3);
     assert(!acquire(a, 1, 0) && !acquire(b, 1, 0));
     assert(end_turn() && acquire(writer, 1, 0) && release_file(writer));
-    assert(take_turn() && !seat && !acquire(reader, 0, 0));
-    assert(after_growth && !solo && !warm.proven && !warm.peak);
+    assert(take_turn() && !admission.seat && !acquire(reader, 0, 0));
+    assert(admission.after_growth && !admission.solo && !admission.warm.proven && !admission.warm.peak);
     for (unsigned round = 0; round < 5; ++round) {
         assert(may_sample());
         assert(room_for_growth() && !may_sample());
-        assert(end_turn() && take_turn() && !seat);
+        assert(end_turn() && take_turn() && !admission.seat);
     }
     const uint64_t g = 1ull << 30;
     for (int round = 0; round < 2; ++round) {
-        assert(!seat && may_sample());
-        observe_warm(&warm, 8*g, 5*g, 0);
-        assert(warm.proven == round);
+        assert(!admission.seat && may_sample());
+        observe_warm(&admission.warm, 8*g, 5*g, 0);
+        assert(admission.warm.proven == round);
         assert(end_turn() && take_turn());
     }
-    assert(seat && !may_sample() && !solo && !scratch_left);
+    assert(admission.seat && !may_sample() && !admission.solo && !admission.scratch_left);
     assert(end_turn());
     close(reader); close(writer); close(a); close(b); close(transition); close(guard);
     detach_files();

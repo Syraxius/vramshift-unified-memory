@@ -471,3 +471,33 @@ test("automatic controls preserve running clients and use optional rules", async
   await toggle.click();
   await expect(toggle).toBeChecked();
 });
+
+test("wait reasons clear after progress and stay distinct from the last memory check", async ({
+  page,
+}) => {
+  await page.goto("/?automatic");
+  await page.evaluate(() => {
+    Object.assign((window as any).fixture.automatic.apps[1], {
+      state: "retrying",
+      wait_reason: "restore",
+      elapsed_ms: 3200,
+      last_memory_outcome: "rolled_back",
+    });
+  });
+  await expect(
+    page.getByText("Waiting for memory to restore this app · 3 s"),
+  ).toBeVisible();
+  await page.getByText("Diagnostics", { exact: true }).click();
+  const detail = page.getByRole("region", { name: "Worker diagnostics" });
+  await expect(detail).toContainText(
+    "Last memory check · Restored the original mapping",
+  );
+  await page.evaluate(() => {
+    Object.assign((window as any).fixture.automatic.apps[1], {
+      state: "active",
+      wait_reason: null,
+    });
+  });
+  await expect(detail).not.toContainText("Waiting for memory");
+  await expect(detail).toContainText("Restored the original mapping");
+});

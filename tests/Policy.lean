@@ -1,4 +1,5 @@
 import VRAMShift.Automatic
+import VRAMShift.Admission
 import VRAMShift.ReturnWindow
 import VRAMShift.Lanes
 import VRAMShift.Balance
@@ -11,6 +12,34 @@ import VRAMShift.TransferProofs
 import VRAMShift.Managed
 import VRAMShift.Residency
 open VRAMShift VRAMShift.Job
+
+example : Admission.prepare 8 ⟨7,0⟩ [⟨1,false,true⟩,⟨2,true,true⟩] =
+    some ⟨10,2⟩ := by decide
+example : Admission.prepare 8 ⟨7,0⟩ [⟨1,false,true⟩,⟨2,true,false⟩] = none := by decide
+example : Admission.prepare 8 ⟨7,0⟩ [⟨1,false,true⟩,⟨2,false,true⟩] = none := by decide
+example : Cover.scan [7,6,4] 10 1 = some (10,2) := by decide
+example : Cover.scan [7,6,4] 8 1 = none := by decide
+example : Execution.authority true true true false = 0 := by decide
+example : Execution.next true true true true = 1 := by decide
+example : Execution.next true false true true = 2 := by decide
+example : Execution.next true false false true = 4 := by decide
+example : Execution.next false true true true = 0 := by decide
+example : Admission.reserve 25756696576 = 2457 * SmallAlloc.MiB + 524288 := by decide
+example : Admission.slack (Admission.reserve 25756696576) = 1024 * SmallAlloc.MiB := by decide
+example : SmallAlloc.encoderAccepts (1061 * SmallAlloc.MiB)
+    (539 * SmallAlloc.MiB) (1536 * SmallAlloc.MiB) = false := by decide
+
+example : SmallAlloc.admits 2097152 1022 [1, 65536] = true := by decide
+example : SmallAlloc.admits 2097152 1023 [1, 65536] = false := by decide
+example : SmallAlloc.admits 2097152 0 [65537] = false := by decide
+example : SmallAlloc.admits 1048576 0 [32769] = false := by decide
+example : SmallAlloc.admits 2097152 0 [0] = false := by decide
+
+-- With rounded diagnostics, 2075 MiB is ambiguous down to the last byte.
+example : SmallAlloc.encoderAccepts (2075 * SmallAlloc.MiB)
+    (539 * SmallAlloc.MiB) (1536 * SmallAlloc.MiB) = true := by decide
+example : SmallAlloc.encoderAccepts (2075 * SmallAlloc.MiB)
+    (539 * SmallAlloc.MiB + 1) (1536 * SmallAlloc.MiB) = false := by decide
 
 example : Automatic.nativeExit true true true false = true := by decide
 example : Automatic.nativeExit true true true true = false := by decide

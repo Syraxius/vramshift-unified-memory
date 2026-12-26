@@ -44,7 +44,7 @@ static void paired(int peer, int queued, unsigned expected) {
         delay = pace_delay(now);
         if (now < 1216) assert(!delay);
         assert(!pace_lock(peer, index, 1, PACE_RELEASE));
-        assert(seat == 1 && !solo);
+        assert(admission.seat == 1 && !admission.solo);
     }
     assert(delay == expected);
     assert(pace_lock(peer, mark, 1, PACE_PROBE) == (expected != 0 || queued));
@@ -71,11 +71,11 @@ int main(void) {
     assert(normal >= 0 && low >= 0 && waiters >= 0);
     quantum = auto_quantum[1];
     for (unsigned i = 0; i < 100; ++i) {
-        seat = i%2 ? 0 : 3;
+        admission.seat = i%2 ? 0 : 3;
         assert(!pace_delay(500+i));
     }
     assert(!FILE_OK(hints));
-    seat = 1;
+    admission.seat = 1;
     paired(normal, 0, 64);
     paired(low, 0, 0);
     paired(normal, 1, 0);
@@ -83,10 +83,10 @@ int main(void) {
     assert(pace_lock(-1, 0, 1, PACE_PROBE) == 2);
     assert(pace_lock(normal, 70, 1, PACE_CLAIM) == 0);
     for (unsigned i = 0; i < 8; ++i) assert(!pace_delay(1120));
-    assert(disabled && seat == 1 && !FILE_OK(hints));
+    assert(disabled && admission.seat == 1 && !FILE_OK(hints));
     close(normal);
     close(low);
     detach_files();
-    assert(!disabled && !seat && !FILE_OK(hints));
+    assert(!disabled && !admission.seat && !FILE_OK(hints));
     return 0;
 }

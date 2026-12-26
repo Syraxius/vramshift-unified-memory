@@ -2,6 +2,8 @@
 
 `vramshiftctl` runs the [agent CLI](../docs/cli.md), the desktop's JSON requests and the supervisor that owns launched apps. The supervisor starts on demand. It closes shortly after the last app exits. Closing the desktop leaves the supervisor running.
 
+An ordinary CUDA launch uses the [in-process automatic worker](../docs/controller-refactor.md#automatic-sharing-inside-a-windows-process). The [explicit supervisor](../docs/controller-refactor.md#explicit-sessions) is for saved profiles. See [where to add an algorithm](../docs/controller-refactor.md#adding-an-algorithm) for the interfaces and checks.
+
 ## Build and test
 
 Use Rust 1.91 or newer. From the repository root run `./check.sh` to build the pinned Lean policy, check proofs and exercise the Rust implementation and reference tests. For a quick local build use `cargo build --locked --manifest-path runtime/Cargo.toml`. Use a [complete kit](../docs/alpha.md#reproduce-the-desktop) for managed launches. The policy and native libraries are resolved relative to the controller executable.
@@ -9,7 +11,9 @@ Use Rust 1.91 or newer. From the repository root run `./check.sh` to build the p
 | Component | Responsibility |
 | --- | --- |
 | [Catalog](src/catalog.rs) and [CLI](src/cli.rs) | Versioned app definitions, XML migration, revision checks, batch previews and redacted status |
-| [Session](src/session.rs) | Per-user command serialization, child ownership and instance-specific stop requests |
+| [Session](src/session.rs) | Consume each permit once, merge reports and publish the session and command receipts |
+| [Router](src/groups.rs), [device slots](src/groups/actor.rs) and [reports](src/groups/report.rs) | Coordinate physical groups, isolate blocking calls and preserve ownership during pending operations |
+| [Selection](src/selection.rs), [proposer](src/proposer.rs) and [scheduler](src/scheduler.rs) | Rank a single queue sample, apply cooldown and check the generation and sequence of the proposed index |
 | [Policy](src/policy.rs) | Ask the compiled Lean process for decisions and replay acknowledged transitions after a policy exit |
 | [Windows](src/windows.rs) and [process creation](src/spawn.rs) | Child-specific control pipes, memory reservations, safe-point handoff, transfer counters and pressure retries |
 | [Linux](src/linux.rs) | Receive counters and driver checkpoints for idle loopback servers |

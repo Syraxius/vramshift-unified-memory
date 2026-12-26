@@ -53,6 +53,11 @@ static int promote_alias(Block *b) {
 /* The gate is held and calls == 0. Inspect the actual table rather than
    relying on a second count of in-progress mappings. */
 static unsigned disposition(const Block *b) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    /* These mappings already occupy host memory. Saving them again would
+       consume a second host copy without making any device memory free. */
+    if (b->in_ram && b->movable) return 2;
+#endif
     int unique = !b->direct || !alias_for(b->ptr, 1);
     unsigned transferable = auto_detach[unique + 2 * !!b->released + 4 * !!b->private_handle +
                                          8 * (b->handle_refs == 1)];

@@ -171,9 +171,10 @@ async def run(args, base, stack, http):
 
     slots = 4 if args.agents in ("serial", "parallel") else 1
     window = args.slot_context
+    chat_flags = ["--reasoning-effort", "low", "--cache-ram", "0"] if args.chat_review else []
     llm = await start("llama", "/health", [
         args.server, "-m", args.model, "--host", "127.0.0.1", "-c", str(slots * window),
-        "-ngl", "999", "-t", "3", "--parallel", str(slots), "--no-warmup"])
+        "-ngl", "999", "-t", "3", "--parallel", str(slots), "--no-warmup", *chat_flags])
 
     async def ask():
         start = time.perf_counter()
@@ -204,6 +205,18 @@ async def run(args, base, stack, http):
             question = prompt(0, 0)
 
         async def group():
+            if args.chat_review:
+                from source_review import finished_chat
+
+                agents["endpoint"] = "/v1/chat/completions"
+                body = dict(messages=[dict(role="user", content=question)], temperature=0, seed=42,
+                            max_tokens=768, reasoning_effort="low", cache_prompt=False)
+                start = time.perf_counter()
+                response = await request(llm + agents["endpoint"], body)
+                elapsed = round(1000 * (time.perf_counter() - start), 2)
+                reply = finished_chat(response)
+                print("Final answer:", response["choices"][0]["message"]["content"], flush=True)
+                return [dict(server=0, task=0, offset=0, total_ms=elapsed, **reply)]
             if args.agents == "single":
                 reply = await asyncio.to_thread(measure, port, question, 128, slot=0, capture_stream=args.qwen_image)
                 return [dict(server=0, task=0, offset=0, **reply)]
@@ -303,7 +316,8 @@ async def run(args, base, stack, http):
                         active = job not in await request(comfy+"/history/"+job)
                         if args.agents:
                             agents.update(in_progress=active)
-                        if not (args.native_driver and args.agents):
+                        # Natural chat answers can outlast a render in either mode.
+                        if not args.chat_review and not (args.native_driver and args.agents):
                             assert active
                         if args.controller:
                             assert turns()[0] > before[0]
@@ -390,6 +404,8 @@ async def main():
     parser.add_argument("--result", type=Path, help="Write results or a direct workflow failure to a new JSON file.")
     parser.add_argument("--agents", choices=("single", "serial", "parallel"),
                         help="Send one or four coding requests while sampling.")
+    parser.add_argument("--chat-review", action="store_true",
+                        help="Use llama.cpp chat for a full visible review. Print the final answer locally.")
     parser.add_argument("--review-sources", action="store_true",
                         help="Review three complete public benchmark sources in one coding request.")
     parser.add_argument("--slot-context", type=int, choices=(2048, 8192, 131072), default=2048)
@@ -402,6 +418,10 @@ async def main():
     parser.add_argument("--probe-split", type=Path, metavar="DIRECT_TRACE",
                         help="Diagnostic only. Split guidance batches on steps observed in a direct probe.")
     args = parser.parse_args()
+    if args.chat_review:
+        if not args.qwen_image:
+            parser.error("--chat-review requires --qwen-image")
+        args.review_sources = True
     if args.pressure_mib and (os.name != "nt" or not 1 <= args.pressure_mib <= 1024 or args.probe_wan):
         parser.error("--pressure-mib requires Windows, 1–1024 MiB and a full comparison")
     if args.qwen_image and (os.name != "nt" or args.wan_480p or args.probe_wan or args.probe_split

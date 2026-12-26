@@ -58,5 +58,6 @@ if __name__ == "__main__":
         args = [f"a{i}" for i in range(len(types))]
         decl = ", ".join(f"{t} {a}" for t, a in zip(types, args)) or "void"
         macro = {"cuMemAlloc": "SIZED_API", "cuMemAlloc_v2": "SIZED_API",
+                 "cuMemGetInfo_v2": "INFO_API",
                  "cuMemCreate": "VMM_API"}.get(name, "API")
         print(f"{macro}({name}, ({decl}), ({', '.join(args)}))")

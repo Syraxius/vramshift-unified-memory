@@ -9,7 +9,7 @@ static int window_order(const void *a, const void *b) {
 
 static void window_keep(void) {
     U64 limit = window_limit(CAP), mine = window_mib(window_peak);
-    if (!window_large(limit, mine) || !count || held || seat || solo || after_growth ||
+    if (!window_large(limit, mine) || !count || held || admission.seat || admission.solo || admission.after_growth ||
         !ordinary_waiter() || charge < (limit << 19)) return;
     U64 room = window_keep_limit(window_room(limit, mine, window_peer(limit)));
     if (!room) return;
@@ -103,7 +103,7 @@ static void window_pin(void) {
     /* A large exclusive writer can prepare its dense backing on its
      * first save. Delay no later return for a first host registration.
      * This borrows host storage only and grants no VRAM reservation. */
-    if (!retained && (seat || solo || after_growth || held ||
+    if (!retained && (admission.seat || admission.solo || admission.after_growth || held ||
                       !window_large(window_limit(CAP), window_mib(window_peak)))) return;
     if (!host_stage && quantum == auto_quantum[2]) {
         U64 need = 0;

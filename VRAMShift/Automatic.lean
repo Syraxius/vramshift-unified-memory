@@ -1,4 +1,6 @@
 import VRAMShift.Pacing
+import VRAMShift.SmallAlloc
+import VRAMShift.Pressure
 
 /- OS locks supply mutual exclusion. Both workers use the tables emitted from
    this module. The driver must attest to parking and restoration. -/

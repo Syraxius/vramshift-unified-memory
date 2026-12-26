@@ -21,6 +21,16 @@ int cuInit(unsigned flags) {
     return 0;
 }
 int cuMemAlloc_v2(uint64_t *ptr, size_t bytes) { *ptr = bytes; return 0; }
+static int queries;
+int test_queries(void) { return queries; }
+int cuMemGetInfo_v2(size_t *available, size_t *total) {
+    ++queries;
+    if (!available || !total) return 1;
+    if (queries == 3 && getenv("TEST_WARM_ERROR")) return 2;
+    *total = 8ull << 30;
+    *available = queries == 2 ? 128ull << 20 : 3ull << 30;
+    return 0;
+}
 int cuMemCreate(uint64_t *h, size_t n, void *p, uint64_t flags) {
     *h = n; return !p || flags;
 }

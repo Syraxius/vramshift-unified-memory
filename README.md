@@ -73,6 +73,12 @@ On a 24 GB Windows GPU, VRAMShift tracked **34.2 GiB across llama.cpp and ComfyU
 
 [Windows alpha.5 memory samples](docs/experiments/54-alpha5.md#the-full-wan-workflow) · [Three apps sharing one GPU](docs/experiments/24-three-performance.md) · [Compare with unloading and llama-swap](docs/benchmarks.md#three-replies-and-one-image) · [All benchmarks](docs/benchmarks.md)
 
+### Can the agent still see images after a long session?
+
+**Windows development build** · On a 24 GiB RTX 4090, Muse Glimmer processed a **117,645-token prompt** in Basalt. During a ComfyUI render, it identified the color in three test images. The same job finished with a tensor that matched the standalone run byte for byte. With another 3 GiB of GPU allocations held open, Glimmer read three more images in **9.64 seconds**.
+
+The previous worker ran out of room before the image encoder could start. The new worker can move eligible buffers from the active app into GPU-accessible RAM, then ask CUDA how much space it actually recovered. [Five renders, a single allocation larger than VRAM and direct llama.cpp comparisons](docs/experiments/56-execution.md) · [What Lean proves](docs/execution.md)
+
 ## Will it work on my GPU?
 
 **Start here if each model runs well alone but the second one causes a CUDA out of memory error or stalls the first.** Allow system RAM for parked data. If both already fit, [compare your own workload](docs/automatic.md#verify-your-apps) before enabling sharing everywhere.
@@ -89,10 +95,11 @@ In this alpha, some CUDA operations require the app to stay resident. [Tested ap
 ## How VRAMShift shares GPU memory
 
 - **Oversubscribe VRAM at the CUDA layer.** VRAMShift intercepts supported calls and schedules GPU work by priority. Apps keep their own APIs, model formats and optimizations. Your agent keeps using the same tools. [How it compares](docs/choosing.md)
+- **Check capacity before allocation.** Some engines check free VRAM before loading a model component. The [Windows development build](docs/automatic.md#windows-comfyui) handles that check and backs eligible private allocations across VRAM and RAM at the same CUDA address.
 - **Move less data.** Compatible processes can stay active together. Under pressure, the Windows worker can [keep part of a paused model in VRAM](docs/experiments/55-return-window.md#how-the-worker-makes-room) and reclaim it if another app needs space. Linux uses [driver checkpoints](docs/linux.md#automatic-sharing).
 - **Resume the same job.** The worker waits for a safe boundary before switching. On Windows a busy, high-priority process can get up to two extra seconds based on its measured restore time. [Lean proofs](docs/verification.md#partial-parking-on-windows) cover memory and scheduling bounds. [Hardware tests](docs/qualification.md) check outputs and process continuity.
 
-[Desktop guide](tray/README.md) · [Engineering notes](docs/optimizer.md) · [Rust controller](runtime/) · [Agent skills](docs/agents.md) · [Full documentation](docs/README.md)
+[Desktop guide](tray/README.md) · [Engineering notes](docs/optimizer.md) · [Controller architecture](docs/controller-refactor.md#automatic-sharing-inside-a-windows-process) · [Agent skills](docs/agents.md) · [Full documentation](docs/README.md)
 
 ## Evaluate or contribute
 

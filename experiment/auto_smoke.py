@@ -82,6 +82,23 @@ def worker(allocator="sync"):
             check(d.cuMemAllocManaged, c.byref(managed), c.c_size_t(4096), 1)
     else:
         check(d.cuMemAlloc_v2, c.byref(ptr), c.c_size_t(size))
+    if allocator == "small":
+        # Reproduce the number of live small buffers at the vision preflight.
+        # Even 2 KiB requests previously took a separate 2 MiB mapping here.
+        check(d.cuMemGetInfo_v2, c.byref(free), c.byref(total))
+        before = free.value
+        small = []
+        for i in range(658):
+            buf = c.c_uint64()
+            check(d.cuMemAlloc_v2, c.byref(buf), c.c_size_t(2048))
+            check(d.cuMemsetD8_v2, buf, i % 251, c.c_size_t(2048))
+            small.append(buf)
+        check(d.cuCtxSynchronize)
+        assert len({buf.value for buf in small}) == len(small)
+        check(d.cuMemGetInfo_v2, c.byref(free), c.byref(total))
+        print("658 buffers, free MiB before/after", before >> 20, free.value >> 20,
+              file=sys.stderr, flush=True)
+        assert before <= free.value + (256 << 20), "unexpected small allocation cost on an idle GPU"
     value = os.getpid() % 251
     check(d.cuMemsetD8_v2, ptr, value, c.c_size_t(size))
     params = (c.c_void_p * 1)(c.addressof(ptr))
@@ -113,7 +130,19 @@ def worker(allocator="sync"):
         value ^= 255
         if result.raw != bytes([value]) * size:
             raise RuntimeError("data changed across GPU handoff")
+        if allocator == "small":
+            sample = c.create_string_buffer(2048)
+            for i, buf in enumerate(small):
+                check(d.cuMemcpyDtoH_v2, sample, buf, c.c_size_t(2048))
+                assert sample.raw == bytes([i % 251]) * 2048
         print("verified", flush=True)
+    if allocator == "small":
+        for i, buf in enumerate(small):
+            if i % 2:
+                check(d.cuMemFreeAsync, buf, None)
+            else:
+                check(d.cuMemFree_v2, buf)
+        check(d.cuCtxSynchronize)
     if allocator == "vmm":
         check(d.cuMemUnmap, ptr, c.c_size_t(size))
         check(d.cuMemRelease, handle)
@@ -150,7 +179,7 @@ def read_status(root, p):
                 return []
             with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), encoding="utf-8") as f:
                 return f.readline().strip().split("\t")
-        return path.read_text(encoding="utf-8").strip().split("\t")
+        return path.read_text(encoding="utf-8").partition("\n")[0].split("\t")
     except OSError:
         return []
 
@@ -254,6 +283,8 @@ def test(base, library, controller, contend=False, allocator="sync"):
         assert status(a)[0] == "parked"
         if allocator == "async":
             assert int(status(a)[3]) == 16, "pending frees remained in the parked snapshot"
+        if allocator == "small":
+            assert int(status(a)[3]) == 16, "native buffers inflated the parked snapshot"
         if contend:
             c = start()
             wait_for(c, "active", 1)
@@ -328,7 +359,7 @@ if __name__ == "__main__":
     group.add_argument("--library", type=Path)
     group.add_argument("--controller", type=Path)
     parser.add_argument("--contend", action="store_true")
-    parser.add_argument("--allocator", choices=("sync", "async", "vmm", "opaque", "custom"), default="sync")
+    parser.add_argument("--allocator", choices=("sync", "async", "vmm", "opaque", "custom", "small"), default="sync")
     args = parser.parse_args()
     if args.allocator != "sync" and (os.name != "nt" or args.contend):
         parser.error("allocator checks require the Windows automatic worker")

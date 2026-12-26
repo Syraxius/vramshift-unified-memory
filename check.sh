@@ -16,8 +16,15 @@ lake env lean -DwarningAsError=true tests/Policy.lean
 lake env lean -DwarningAsError=true --run tray/Generate.lean | diff -u tray/Policy.g.cs -
 lake env lean -DwarningAsError=true --run experiment/Eligibility.lean | diff -u experiment/eligible.h -
 lake env lean -DwarningAsError=true --run experiment/Automatic.lean | diff -u experiment/automatic.h -
+trace_dir=$(mktemp -d)
+trap 'rm -f "$trace_dir/step" "$trace_dir/actual" && rmdir "$trace_dir"' EXIT
+if command -v cc >/dev/null; then cc=(cc); else cc=(zig cc); fi
+"${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/handoff_stub.c -o "$trace_dir/step"
+"$trace_dir/step" > "$trace_dir/actual"
+lake env lean -DwarningAsError=true --run tests/Handoff.lean | diff -u - "$trace_dir/actual"
 cargo fmt --manifest-path runtime/Cargo.toml --check
 VRAMSHIFT_TEST_LEAN=1 cargo test --locked --manifest-path runtime/Cargo.toml
+cargo run --quiet --locked --manifest-path runtime/Cargo.toml --example replay_execution
 python3 -B tests/protocol.py
 python3 -B tools/three_way_chart.py | diff -u docs/media/three-way.svg -
 python3 -B tools/benchmark_charts.py --check

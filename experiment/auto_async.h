@@ -79,7 +79,7 @@ static CUresult async_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected
         retire_ready();
         int enabled = n >= auto_async_min && !incompatible && !captures;
         if (auto_async_mapping[enabled + 2 * ordinary + 4 * same + 8 * outside]) {
-            rc = allocate(out, n);
+            rc = allocate(out, n, 0);
             managed = rc != CUDA_ERROR_NOT_SUPPORTED && rc != CUDA_ERROR_OUT_OF_MEMORY;
 #ifdef VRAMSHIFT_RETURN_WINDOW
             if (rc == CUDA_SUCCESS) window_observe();
@@ -128,6 +128,7 @@ static CUresult async_free(CUdeviceptr ptr, CUstream stream, int thread) {
     retire_ready();
     size_t i = find_mapping(ptr);
     if (!ptr || i == count) {
+        if (ptr && automatic) small_forget(&small_ledger, ptr, 0);
         ReleaseSRWLockExclusive(&heap);
         ReleaseSRWLockExclusive(&capture_guard);
         PFN_cuMemFreeAsync fn = thread ? thread_MemFreeAsync : original_MemFreeAsync;

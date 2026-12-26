@@ -4,6 +4,7 @@ Start with the [current test report](../qualification.md) for package results. E
 
 | Report | Question |
 | --- | --- |
+| [56 · Admission and memory pressure](56-execution.md) | Can the image encoder still run after a long prompt and a render? How much does the worker cost when everything fits? |
 | [55 · Partial parking on Windows](55-return-window.md) | Can keeping some allocations resident reduce both the wait for an answer and time to finish a ComfyUI render? |
 | [54 · Windows alpha.5](54-alpha5.md) | Can a local LLM review three source files while ComfyUI renders a 480p video on one GPU? |
 | [53 · A Windows code review](53-windows-followup.md) | How quickly can a 30B model answer while a 14B video model is sampling? |

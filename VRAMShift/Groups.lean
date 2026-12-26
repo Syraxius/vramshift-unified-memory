@@ -168,3 +168,64 @@ theorem all_contexts_drained {events : List Bool} {start now : Nat} {clean : Boo
   exact ⟨h.1.2, h.2, completion_each events h.1.1⟩
 
 end VRAMShift.Groups
+
+namespace VRAMShift.Groups
+
+/-- An explicit device slot has one private reply channel per lifetime.
+    A pending effect reserves the physical set even before first ownership. -/
+structure DeviceSlot where
+  mask : Nat
+  serial : Nat
+  pending : Bool
+  held : Bool
+  deriving DecidableEq
+
+def DeviceSlot.reserve (s : DeviceSlot) (others : List Nat) :=
+  if s.pending || s.held then s.mask :: others else others
+
+def DeviceSlot.submit (s : DeviceSlot) : Option DeviceSlot :=
+  if s.pending then none else some { s with pending := true, serial := s.serial + 1 }
+
+/-- A disconnect supplies no receipt. Only the matching completion
+    can report a changed reservation. -/
+def DeviceSlot.finish (s : DeviceSlot) (receipt : Option (Nat × Bool)) : DeviceSlot :=
+  match receipt with
+  | none => s
+  | some (i, held) =>
+    if s.pending && i == s.serial then { s with pending := false, held } else s
+
+theorem one_outstanding {s t : DeviceSlot} (h : s.submit = some t) :
+    t.submit = none ∧ t.mask = s.mask ∧ t.serial = s.serial + 1 := by
+  unfold DeviceSlot.submit at h
+  split at h <;> simp at h
+  subst t
+  simp [DeviceSlot.submit]
+
+theorem pending_conflict {s t : DeviceSlot} (h : s.submit = some t)
+    (receipt : Option (Nat × Bool)) (unconfirmed : ∀ x ∈ receipt, x.1 ≠ t.serial)
+    (others : List Nat) {requested i : Nat}
+    (busy : s.mask.testBit i = true) (needs : requested.testBit i = true) :
+    grantGroup requested (occupied ((t.finish receipt).reserve others)) = 0 := by
+  have pending : t.pending = true := by
+    unfold DeviceSlot.submit at h
+    split at h <;> simp at h
+    subst t
+    rfl
+  have same : t.finish receipt = t := by
+    cases receipt with
+    | none => rfl
+    | some x =>
+      have ne := unconfirmed x (by simp)
+      simp [DeviceSlot.finish, ne]
+  apply one_busy_card_blocks _ busy needs
+  simp [same, DeviceSlot.reserve, pending, (one_outstanding h).2.1]
+
+theorem completion_once {s : DeviceSlot} (active : s.pending = true)
+    (held next : Bool) :
+    let t := s.finish (some (s.serial, held))
+    t.held = held ∧ t.pending = false ∧
+    t.finish (some (s.serial, next)) = t ∧
+    ∀ u, t.submit = some u → u.finish (some (s.serial, next)) = u := by
+  simp [DeviceSlot.finish, DeviceSlot.submit, active]
+
+end VRAMShift.Groups

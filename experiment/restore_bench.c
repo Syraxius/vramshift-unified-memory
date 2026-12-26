@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
         CUdeviceptr ptr;
         /* Non-aligned sizes exercise every chunk tail. Keep rounded sizes in budget. */
         size_t n = ((pages / nblocks + (i < pages % nblocks)) << 21) - 1 - (i * 119 % 4096);
-        CUDA(allocate(&ptr, n));
+        CUDA(allocate(&ptr, n, 1));
         CUDA(real_MemsetD8(ptr, (unsigned char)(1 + i % 251), n));
     }
     CUDA(real_CtxSynchronize());

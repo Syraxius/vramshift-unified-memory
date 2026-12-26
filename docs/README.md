@@ -8,6 +8,7 @@
 
 | Goal | Guide |
 | --- | --- |
+| Trace an automatic CUDA call from admission to handoff | [Execution model and platform interfaces](execution.md) · [Controller loops and extension points](controller-refactor.md) · [Windows capacity and performance](experiments/56-execution.md) |
 | Let a local LLM orchestrate image and video generation on one GPU | [Local agent workflow](local-agent.md) |
 | Check automatic sharing on a real workload | [Glimmer during image and video generation](experiments/55-return-window.md#alpha6-source-build) · [Windows alpha.5 with Glimmer and Wan](experiments/54-alpha5.md) · [Qwen and Wan on an 8 GB Linux laptop](experiments/52-agent-render.md) |
 | Explore automatic sharing experiments | [One server, two servers and a video interrupted by an LLM](experiments/38-automatic.md) · [Fixed-input experiment on Windows](experiments/39-fixed-input.md) |

@@ -1,6 +1,8 @@
 import VRAMShift.Pool
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow
+import VRAMShift.Admission
+import VRAMShift.Handoff
 
 /- VRAMShift, experiment 01. One physical slot, one outstanding request
    per class. A payload represents the entire movable buffer of a client. -/

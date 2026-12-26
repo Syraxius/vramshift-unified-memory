@@ -15,8 +15,8 @@ typedef int AutoFile;
 #define ERROR_LOCK_VIOLATION 33
 #define CAP (24564ull<<20)
 static struct { int kind; DWORD start, end; } files[64];
-static struct { int proven; } warm;
-static int turns, seat, solo, automatic=1;
+static struct { struct { int proven; } warm; int seat, solo; } admission;
+static int turns, automatic=1;
 static size_t charge;
 static int error, fail_query, opens, signal, ack, pulses;
 static int AUTO_OPEN(const char *name) {
@@ -100,7 +100,7 @@ int main(void) {
     assert(!window_allowance && !window_fast && !ack && !signal);
     /* A shared seat cancels even a valid announcement. */
     window_announce();
-    seat=1;
+    admission.seat=1;
     window_admit(0);
     assert(!window_hint && !window_allowance && !window_fast);
     for (int fd=1;fd<=opens;++fd) assert(!files[fd].kind);

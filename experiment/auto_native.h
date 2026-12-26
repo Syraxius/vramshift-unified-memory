@@ -8,8 +8,13 @@
 #include <string.h>
 #include <stdint.h>
 #include "automatic.h"
+#include "auto_status.h"
+#ifndef _WIN32
+#include <time.h>
+#endif
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
 #include "auto_pair.h"
+#include "execution.h"
 #endif
 
 static char program[1024], priority[8] = "normal";
@@ -126,11 +131,18 @@ static AutoFile lease = -1, demand = -1, row = -1, waiters = -1;
 #endif
 
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+/* A failed reader rollback or lease probe is still a held lock. */
+static int pending_unlock;
+
 /* Queue holders use a shared signal lock. Another scheduler may briefly
  * hold the exclusive probe lock. A failed exclusive probe alone cannot
  * distinguish those two cases. Never block while observing a peer. */
 static unsigned probe_lock(AutoFile file, int exclusive) {
-    if (acquire(file, exclusive, 0)) return release_file(file) ? 0 : 2;
+    if (acquire(file, exclusive, 0)) {
+        if (release_file(file)) return 0;
+        if (file == lease) pending_unlock = 1;
+        return 2;
+    }
 #ifdef _WIN32
     return GetLastError() == ERROR_LOCK_VIOLATION ? 1 : 2;
 #else
@@ -147,20 +159,26 @@ static int demand_present(AutoFile file) {
     return auto_poll[first + 3 * shared + 9 * retry];
 }
 
-static WarmSample warm;
-static IdleProbe initial_idle;
-static ActiveProbe active_probe;
-static int seat, solo, both;
-static uint64_t scratch_left;
+/* Written behind the gate, or by the sole controller during restore.
+ * Seat numbers identify locks, never amounts of available memory. */
+typedef struct {
+    WarmSample warm;
+    IdleProbe initial_idle;
+    ActiveProbe active_probe;
+    int seat, solo, both, capture_held;
+    int after_growth, writer_grew;
+    uint64_t scratch_left;
+} AutoAdmission;
+static AutoAdmission admission;
 /* Once a shared working set grows, require two fresh writer grants
  * with no growth. Allocator churn must not oscillate into sharing. */
-static int after_growth, writer_grew;
+
 static int may_sample(void) {
-    return auto_sample[((seat == 0 || both) && !solo) + 2 * after_growth + 4 * writer_grew];
+    return auto_sample[((admission.seat == 0 || admission.both) && !admission.solo) + 2 * admission.after_growth + 4 * admission.writer_grew];
 }
 /* The two fresh writer grants after shared growth are never shortened. */
 static int first_writer(void) {
-    return turns == 1 && !warm.peak && !after_growth && may_sample();
+    return turns == 1 && !admission.warm.peak && !admission.after_growth && may_sample();
 }
 #ifdef _WIN32
 static AutoFile seats[2], pressure, restoring, capture_file, offer, join_signal;
@@ -172,9 +190,22 @@ static AutoFile interest = (AutoFile)-1;
 /* Announce actual waiting separately from interest while asleep. Both
  * handles are closed on fork and detach as well as ordinary cancellation. */
 static AutoFile pulse = (AutoFile)-1, request_signal = (AutoFile)-1;
-static int capture_held;
+
+
+/* A peer can occupy memory needed by a pre-allocation query. Only
+ * another seat holder can be asked to yield. Never close a capture. */
+static inline int preflight_shared(int safe) {
+    return safe && !admission.capture_held && (admission.seat == 1 || admission.seat == 2);
+}
 #ifdef _WIN32
-static int restore_fits(void);
+typedef struct { uint64_t available, total; } RestoreSample;
+static int observe_restore(RestoreSample *out);
+static inline int fund_restore(RestoreSample s) {
+    if (!warm_fits(&admission.warm, s.total, s.available)) return 0;
+    uint64_t spare = s.available - admission.warm.peak - auto_margin / 2;
+    if (admission.scratch_left > spare) admission.scratch_left = spare;
+    return 1;
+}
 #endif
 
 static void finish_admission(void) {
@@ -197,7 +228,7 @@ static int ordinary_waiter(void) {
 /* An offer is only an invitation to try. It never authorizes a CUDA
  * submission. The joiner must still obtain the lease and a free slot. */
 static int joining(void) {
-    return both && FILE_OK(join_signal) && probe_lock(join_signal, 0) == 1;
+    return admission.both && FILE_OK(join_signal) && probe_lock(join_signal, 0) == 1;
 }
 
 /* A measured, successfully parked writer can signal interest during
@@ -211,16 +242,16 @@ static void withdraw_interest(void) {
 
 static void signal_interest(const WarmSample *sample) {
     if (FILE_OK(interest)) return;
-    if (sample->proven && turns == 1 && !seat && !solo && !after_growth) {
+    if (sample->proven && turns == 1 && !admission.seat && !admission.solo && !admission.after_growth) {
         interest = AUTO_OPEN("joining");
         if (FILE_OK(interest) && !acquire(interest, 1, 0)) withdraw_interest();
     }
 }
 
 static int active_request(int regular, int interested) {
-    if (regular || !interested || !both || !FILE_OK(request_signal)) return 0;
+    if (regular || !interested || !admission.both || !FILE_OK(request_signal)) return 0;
     int live = probe_lock(request_signal, 0) == 1;
-    return auto_active_request[!!regular + 2 * (seat == 3 && first_writer() && !capture_held) +
+    return auto_active_request[!!regular + 2 * (admission.seat == 3 && first_writer() && !admission.capture_held) +
                                4 * !!interested + 8 * live];
 }
 
@@ -228,10 +259,10 @@ static int active_request(int regular, int interested) {
  * A vanished requester must not leave a sample for a future attempt. */
 static int active_due(int regular, int interested, int idle, uint64_t now) {
     if (!active_request(regular, interested)) {
-        active_probe = (ActiveProbe){0};
+        admission.active_probe = (ActiveProbe){0};
         return 0;
     }
-    return active_probe.sample.peak ? active_spaced(&active_probe, now) : !idle;
+    return admission.active_probe.sample.peak ? active_spaced(&admission.active_probe, now) : !idle;
 }
 
 static int still_requested(void) {
@@ -248,37 +279,38 @@ static void decline_offer(void) {
     if (FILE_OK(join_signal)) AUTO_CLOSE(join_signal);
     if (FILE_OK(request_signal)) AUTO_CLOSE(request_signal);
     offer = join_signal = request_signal = (AutoFile)-1;
-    active_probe = (ActiveProbe){0};
+    admission.active_probe = (ActiveProbe){0};
 }
 
 static void end_offer(void) {
     decline_offer();
-    both = 0;
+    admission.both = 0;
 }
 
 /* The caller holds the closed submission gate at a verified safe point.
  * A failed unlock leaves the original owner responsible for both slots. */
 static int share_here(const WarmSample *sample) {
-    if (!both || !sample->proven) return 0;
-    int dual = seat == 3 && first_writer() && !capture_held;
+    if (!admission.both || !sample->proven) return 0;
+    int dual = admission.seat == 3 && first_writer() && !admission.capture_held;
     if (!auto_share_here[dual + 2 * !!sample->proven + 4 * joining() + 8 * !ordinary_waiter()])
         return 0;
     if (!release_file(seats[1])) return 0;
-    seat = 1;
-    scratch_left = scratch_limit(sample);
+    admission.seat = 1;
+    admission.scratch_left = scratch_limit(sample);
     end_offer();
     return 1;
 }
 
 static void reserve_seat(int cold) {
-    if (solo || (!cold && !warm.proven)) return;
+    if (admission.solo || (!cold && !admission.warm.proven)) return;
     /* Only one warm restore can spend the current free-memory sample.
        A concurrent applicant falls back to the ordinary exclusive queue. */
     restoring = AUTO_OPEN("restoring");
     if (!FILE_OK(restoring) || !acquire(restoring, 1, 0)) return;
-    if (!cold && turns == 1 && !after_growth) scratch_left = scratch_limit(&warm);
+    if (!cold && turns == 1 && !admission.after_growth) admission.scratch_left = scratch_limit(&admission.warm);
 #ifdef _WIN32
-    if (!cold && !restore_fits()) return;
+    RestoreSample sample;
+    if (!cold && (!observe_restore(&sample) || !fund_restore(sample))) return;
 #endif
     capture_file = AUTO_OPEN("capture");
     if (!FILE_OK(capture_file)) return;
@@ -291,14 +323,14 @@ static void reserve_seat(int cold) {
         request_signal = AUTO_OPEN("pair-request");
         offer = AUTO_OPEN("pair-offer");
         if (!FILE_OK(join_signal) || !FILE_OK(offer) || !acquire(offer, 1, 0)) return;
-        both = 1;
-        seat = 3;
+        admission.both = 1;
+        admission.seat = 3;
         finish_admission();
         return;
     }
     for (int i = 0; i < 2; ++i) {
         if (FILE_OK(seats[i]) && acquire(seats[i], 1, 0)) {
-            seat = i+1;
+            admission.seat = i+1;
             return;
         }
     }
@@ -311,37 +343,37 @@ static void clear_pressure(void) {
  * their allocators need room. Serialize only those regions. A waiter
  * has not entered CUDA and can be parked by the ordinary controller. */
 static int can_capture(void) {
-    if (!seat || seat == 3 || capture_held) return 1;
-    capture_held = acquire(capture_file, 1, 0);
-    return capture_held;
+    if (!admission.seat || admission.seat == 3 || admission.capture_held) return 1;
+    admission.capture_held = acquire(capture_file, 1, 0);
+    return admission.capture_held;
 }
 static void release_capture(void) {
-    if (capture_held && release_file(capture_file)) capture_held = 0;
+    if (admission.capture_held && release_file(capture_file)) admission.capture_held = 0;
 }
 
 static void drop_seat(void) {
 #ifdef VRAMSHIFT_GRAPH_PACING
     pace_close();
 #endif
-    scratch_left = 0;
+    admission.scratch_left = 0;
     finish_admission();
     end_offer();
     if (FILE_OK(capture_file)) AUTO_CLOSE(capture_file);
     capture_file = (AutoFile)-1;
-    capture_held = 0;
+    admission.capture_held = 0;
     for (int i = 0; i < 2; ++i) {
         if (FILE_OK(seats[i])) AUTO_CLOSE(seats[i]);
         seats[i] = (AutoFile)-1;
     }
     clear_pressure();
-    seat = 0;
+    admission.seat = 0;
 }
 
 /* Only a known-size ordinary allocation can consume a reservation.
  * Admission changes and debits are serialized by the submission gate. */
 static inline int use_scratch(uint64_t n, uint64_t quantum) {
-    return scratch_left && (seat == 1 || seat == 2) && !capture_held && !solo &&
-        debit_scratch(&scratch_left, n, quantum);
+    return admission.scratch_left && (admission.seat == 1 || admission.seat == 2) && !admission.capture_held && !admission.solo &&
+        debit_scratch(&admission.scratch_left, n, quantum);
 }
 
 /* Called under the submission gate when active, or by its sole owner
@@ -349,22 +381,22 @@ static inline int use_scratch(uint64_t n, uint64_t quantum) {
  * slots or be parked and re-enter as a writer. A second requester can
  * independently park, even if both applications ask at the same time. */
 static int room_for_growth(void) {
-    if (!seat) {
-        if (after_growth) writer_grew = 1;
+    if (!admission.seat) {
+        if (admission.after_growth) admission.writer_grew = 1;
         return 1;
     }
-    if (seat == 3) {
-        if (active_probe.sample.peak) active_probe.changed = 1;
+    if (admission.seat == 3) {
+        if (admission.active_probe.sample.peak) admission.active_probe.changed = 1;
         return 1;
     }
 #ifdef VRAMSHIFT_GRAPH_PACING
     pace_close();
 #endif
-    scratch_left = 0;
-    solo = 1;
-    AutoFile other = seats[2-seat];
+    admission.scratch_left = 0;
+    admission.solo = 1;
+    AutoFile other = seats[2-admission.seat];
     if (FILE_OK(other) && acquire(other, 1, 0)) {
-        seat = 3;
+        admission.seat = 3;
         clear_pressure();
         return 1;
     }
@@ -377,6 +409,25 @@ static int room_for_growth(void) {
         if (FILE_OK(pressure) && !acquire(pressure, 0, 0)) clear_pressure();
     }
     return 0;
+}
+
+/* The local admission gate serializes debits. A preflight never spends
+ * scratch reserved for an allocation with a known size. */
+static inline int admit_growth(int growth, int recheck, int safe,
+                               uint64_t bytes, uint64_t granularity) {
+    int paid = growth && bytes && safe && use_scratch(bytes, granularity);
+    return !needs_funding(growth, recheck, preflight_shared(safe), paid) || room_for_growth();
+}
+
+static inline int handoff_due(int regular, int interested, int idle, uint64_t now,
+                              int elapsed, int draining, int *probe) {
+    *probe = admission.both && active_due(regular, interested, idle, now);
+    /* An early idle yield may finish a short, two-sample qualification.
+       Never start or extend it past the writer's demand deadline. */
+    if (!elapsed && !draining && !*probe && admission.initial_idle.sample.peak &&
+        now >= admission.initial_idle.at && now - admission.initial_idle.at < auto_quiet_ms) return 0;
+    return switch_due(regular, interested, elapsed, idle, *probe,
+                      !!admission.active_probe.sample.peak, draining);
 }
 #endif
 
@@ -397,10 +448,30 @@ static void detach_files(void) {
 #endif
 }
 
-static void show_state(const char *state, size_t mib) {
-    char text[1280];
-    int size = snprintf(text, sizeof text, "%s\t%s\t%u\t%zu\t%s\n",
-        state, priority, turns, mib, program);
+static uint64_t status_clock(void) {
+#ifdef _WIN32
+    return GetTickCount64();
+#else
+    struct timespec t = {0};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+#endif
+}
+
+/* Preserve the first five fields for older readers. Time only changes
+ * on a new operation or reason, including when tracked bytes change. */
+static void publish_state(const char *state, size_t mib, const char *reason) {
+    static const char *last_state, *last_reason;
+    static uint64_t since;
+    if (!last_state || strcmp(last_state, state) || strcmp(last_reason, reason)) {
+        since = status_clock();
+        last_state = state;
+        last_reason = reason;
+    }
+    char text[1408];
+    int size = snprintf(text, sizeof text, "%s\t%s\t%u\t%zu\t%s\ndetail1 %s %llu %s\n",
+        state, priority, turns, mib, program, reason, (unsigned long long)since,
+        recovery_label(recovery_result()));
     if (size < 1 || size >= (int)sizeof text) return;
 #ifdef _WIN32
     DWORD n;
@@ -409,6 +480,10 @@ static void show_state(const char *state, size_t mib) {
 #else
     if (pwrite(row, text, size, 0) == size && ftruncate(row, size)) return;
 #endif
+}
+static void show_state(const char *state, size_t mib) {
+    publish_state(state, mib, !strcmp(state, "waiting") ? "lease" :
+        !strcmp(state, "retrying") ? "restore" : "-");
 }
 static int registration(void) {
     char enabled[4096], path[4096], rules[16384];
@@ -434,6 +509,15 @@ static int registration(void) {
     wchar_t file[64];
     swprintf(file, 64, L"app-%lu", GetCurrentProcessId());
     row = open_auto_file(file, 2);
+    /* A stale PID row is never permission to overwrite a file or to
+       silently bypass admission. Name this lifetime independently. */
+    if (!FILE_OK(row) && GetLastError() == ERROR_FILE_EXISTS) {
+        FILETIME started, exited, kernel, user;
+        if (!GetProcessTimes(GetCurrentProcess(), &started, &exited, &kernel, &user)) return 0;
+        uint64_t birth = ((uint64_t)started.dwHighDateTime << 32) | started.dwLowDateTime;
+        swprintf(file, 64, L"app-%lu-%llu", GetCurrentProcessId(), (unsigned long long)birth);
+        row = open_auto_file(file, 2);
+    }
 #else
     demand = AUTO_OPEN("high-demand");
     waiters = AUTO_OPEN("waiters");
@@ -497,7 +581,7 @@ static void request_slot(void) {
     AutoFile owner = AUTO_OPEN("pair-offer");
     if (!FILE_OK(owner)) return;
     if (probe_lock(owner, 0) == 1) {
-        signal_interest(&warm);
+        signal_interest(&admission.warm);
         if (FILE_OK(interest)) {
             pulse = AUTO_OPEN("pair-request");
             if (FILE_OK(pulse) && !acquire(pulse, 1, 0)) {
@@ -520,13 +604,18 @@ static void request_slot(void) {
 
 static int take_turn(void) {
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+    if (pending_unlock) {
+        if (!release_file(lease)) return 0;
+        pending_unlock = 0;
+    }
     /* Never wait for a lease while occupying a slot. A writer queued
        ahead of that reader might be waiting for the slot to drain. */
     /* Only a cold start behind an existing writer can use this route.
        The shared lease excludes writers and owning BOTH slots excludes
        readers. No lock is converted while any mapping is live. */
-    int cold = !turns && !warm.proven && probe_lock(lease, 0) == 1;
-    if (cold || (warm.proven && !solo)) {
+    int cold = !turns && !admission.warm.proven && probe_lock(lease, 0) == 1;
+    if (pending_unlock) return 0;
+    if (cold || (admission.warm.proven && !admission.solo)) {
         if (cold) {
             if (!queued_turn(0)) return 0;
         } else {
@@ -537,21 +626,24 @@ static int take_turn(void) {
             }
         }
         reserve_seat(cold);
-        if (seat) return 1;
+        if (admission.seat) return 1;
         drop_seat();
-        if (!release_file(lease)) return 0;
+        if (!release_file(lease)) {
+            pending_unlock = 1;
+            return 0;
+        }
     }
 #endif
     if (!queued_turn(1)) return 0;
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
-    if (solo) {
+    if (admission.solo) {
         /* Discard both historical observations only after reacquiring
            the writer lock. Every later growth restarts qualification. */
-        warm = (WarmSample){0};
-        after_growth = 1;
-        solo = 0;
+        admission.warm = (WarmSample){0};
+        admission.after_growth = 1;
+        admission.solo = 0;
     }
-    writer_grew = 0;
+    admission.writer_grew = 0;
 #endif
     return 1;
 }
@@ -572,7 +664,6 @@ static inline int leave_managed_turn(int owns, int active, int opaque, int recov
     if (!auto_native_exit[!!owns + 2 * !!active + 4 * !!opaque + 8 * !!recovery]) return 0;
     withdraw_interest();
     if (!end_turn()) return 0;
-    show_state("bypassed", 0);
     return 1;
 }
 #endif

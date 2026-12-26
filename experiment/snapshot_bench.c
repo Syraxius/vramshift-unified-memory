@@ -160,7 +160,7 @@ int wmain(int argc, wchar_t **argv) {
         info.ullAvailPageFile < (size_t)(4 * mib + 4096) << 20) return 3;
     CUdeviceptr ptr;
     pin_limit = CAP;
-    CUDA(allocate(&ptr, (size_t)mib << 20));
+    CUDA(allocate(&ptr, (size_t)mib << 20, 1));
     backing = blocks[0];
     if (!backing.pinned || !pool_init()) fault("pin", -1);
     open_source(argv[1]);

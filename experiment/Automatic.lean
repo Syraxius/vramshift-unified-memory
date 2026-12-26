@@ -1,5 +1,7 @@
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow
+import VRAMShift.Execution
+import VRAMShift.Handoff
 open VRAMShift.Automatic
 
 def main : IO Unit := do
@@ -24,6 +26,9 @@ def main : IO Unit := do
   IO.println s!"#define auto_scratch_quantum {scratchQuantum}ull"
   IO.println s!"#define auto_drift {sampleDrift}ull"
   IO.println s!"#define auto_async_min {asyncMin}u"
+  IO.println s!"#define auto_small_bytes {VRAMShift.SmallAlloc.slotBytes}u"
+  IO.println s!"#define auto_small_slots {VRAMShift.SmallAlloc.slots}u"
+  IO.println s!"#define auto_small_ratio {VRAMShift.SmallAlloc.ratio}u"
   IO.println s!"#define auto_retry_limit {retryLimit}u"
   IO.println s!"#define auto_retry_ms {retryMs}u"
   IO.println "#ifdef VRAMSHIFT_GRAPH_PACING"
@@ -42,8 +47,18 @@ def main : IO Unit := do
                          ("idle_prior", fourFlags idlePrior), ("poll", pollTable), ("sample", sampleTable), ("pair_ok", pairTable), ("idle_ms", idleTable), ("trim", trimTable), ("quantum", (List.range 3).map quantum), ("due", dueTable), ("close", closeTable),
                          ("native_exit", fourFlags nativeExit), ("async_mapping", fourFlags asyncMapping),
                          ("pool_local", fourFlags poolLocal), ("retry_pool", fourFlags retryPool),
+                         ("small_route", fourFlags VRAMShift.SmallAlloc.route),
+                         ("pressure_fence", fourFlags VRAMShift.Pressure.fenced),
+                         ("pressure_replace", fourFlags VRAMShift.Pressure.replace),
+                         ("pressure_move", fourFlags VRAMShift.Execution.moveOK),
+                         ("fund", fourFlags VRAMShift.Execution.fund),
+                         ("preflight", VRAMShift.Execution.planTable),
+                         ("authority", VRAMShift.Execution.authorityTable),
+                         ("operations", VRAMShift.Handoff.operations),
+                         ("transitions", VRAMShift.Handoff.transitions),
+                         ("switch_due", fourFlags VRAMShift.Execution.switchDue),
                          ("detach", fourFlags detach),
                          ("recall_query", fourFlags VRAMShift.ReturnWindow.recallQuery),
-                         ("retire_async", fourFlags retireAsync), ("release", gate releaseOK), ("open", gate openOK)] do
+                         ("retire_async", fourFlags retireAsync)] do
     IO.println ("static const unsigned auto_" ++ name ++ "[] = {" ++
       String.intercalate ", " (values.map toString) ++ "};")

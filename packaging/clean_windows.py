@@ -8,6 +8,18 @@ import subprocess
 import sys
 
 
+def registration():
+    import winreg
+    path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VRAMShift"
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path)
+    except FileNotFoundError:
+        return None
+    with key:
+        return {name: winreg.QueryValueEx(key, name)[0] for name in (
+            "DisplayName", "DisplayVersion", "InstallLocation", "UninstallString", "QuietUninstallString")}
+
+
 def exercise(kit):
     if (os.name != "nt" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
             or os.environ.get("GITHUB_ACTIONS") != "true"):
@@ -19,7 +31,9 @@ def exercise(kit):
     link = Path(programs.value) / "VRAMShift Unified Memory Preview.lnk"
     catalog = home / "apps.v1.json"
     target = home / "versions" / hashlib.sha256((kit / "manifest.json").read_bytes()).hexdigest()[:16]
-    if any(p.exists() for p in (home.parent / "NVSwitchboard", target.parent, catalog, home / "apps.xml", link)):
+    helper = home / "setup" / "Uninstall.exe"
+    if registration() or any(p.exists() for p in (home.parent / "NVSwitchboard", target.parent, catalog,
+                                                  home / "apps.xml", link, helper)):
         raise RuntimeError("Expected a fresh Windows profile")
 
     def cli(*args, data=None):
@@ -28,6 +42,12 @@ def exercise(kit):
 
     subprocess.run([kit / "Setup.exe", "--install"], check=True, timeout=60)
     try:
+        expected = dict(DisplayName="VRAMShift Unified Memory",
+                        DisplayVersion=json.loads((kit / "manifest.json").read_bytes())["version"],
+                        InstallLocation=str(target), UninstallString=f'"{helper}" --uninstall',
+                        QuietUninstallString=f'"{helper}" --uninstall-quiet')
+        if registration() != expected or helper.read_bytes() != (kit / "Setup.exe").read_bytes():
+            raise RuntimeError("Missing or incorrect Installed apps registration")
         if not link.is_file() or not cli("check")["passed"]:
             raise RuntimeError("Missing shortcut or invalid installation")
         state = cli("status")
@@ -37,11 +57,18 @@ def exercise(kit):
             File=sys.executable, Folder=str(kit), Standalone="true"))
         original = catalog.read_bytes()
         subprocess.run([target / "VRAMShift.exe", "--check-controller"], check=True, timeout=30)
+        # Exercise the installed copy independently of the downloaded installer.
+        subprocess.run([helper, "--uninstall-quiet"], check=True, timeout=60)
+        if registration() or link.exists() or target.exists() or helper.exists() or catalog.read_bytes() != original:
+            raise RuntimeError("Installed apps removal failed or changed the catalog")
+        subprocess.run([kit / "Setup.exe", "--install"], check=True, timeout=60)
+        if registration() != expected:
+            raise RuntimeError("Reinstall did not restore Installed apps")
     finally:
         subprocess.run([kit / "Setup.exe", "--remove"], check=True, timeout=60)
-    if link.exists() or target.exists() or catalog.read_bytes() != original:
+    if registration() or link.exists() or target.exists() or helper.exists() or catalog.read_bytes() != original:
         raise RuntimeError("Removal failed or did not preserve the catalog")
-    print("PASS clean Windows account, unattended Setup, shortcut, CLI, desktop and removal")
+    print("PASS clean Windows account, Installed apps, shortcut, CLI, desktop, removal and reinstall")
 
 
 if __name__ == "__main__":

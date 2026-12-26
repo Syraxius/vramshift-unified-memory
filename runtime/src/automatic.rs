@@ -513,13 +513,27 @@ fn change(dir: &Path, lib: &str, action: &str, inherited: Option<&str>) -> Resul
     Ok(())
 }
 
+// Windows may retain a status file after a crash and recycle its PID.
+// Use times from the open handle, in the same FILETIME units as started().
+#[cfg(any(windows, test))]
+fn row_can_belong_to(start: u64, created: u64, written: u64) -> bool {
+    created.max(written) >= start
+}
+
+#[cfg(any(windows, test))]
+fn windows_row(key: &str) -> Option<(u32, Option<u64>)> {
+    match key.split_once('-') {
+        Some((pid, birth)) => Some((pid.parse().ok()?, Some(birth.parse().ok()?))),
+        None => Some((key.parse().ok()?, None)),
+    }
+}
+
 fn live(path: &Path) -> Option<V> {
-    let pid: u32 = path
-        .file_name()?
-        .to_str()?
-        .strip_prefix("app-")?
-        .parse()
-        .ok()?;
+    let key = path.file_name()?.to_str()?.strip_prefix("app-")?;
+    #[cfg(windows)]
+    let (pid, birth) = windows_row(key)?;
+    #[cfg(unix)]
+    let pid: u32 = key.parse().ok()?;
     if path.is_symlink() || !path.is_file() {
         return None;
     }
@@ -536,8 +550,44 @@ fn live(path: &Path) -> Option<V> {
         Err(fs::TryLockError::WouldBlock) => (),
         _ => return None,
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let m = f.metadata().ok()?;
+        let start = host::started(pid)?;
+        let matches = match birth {
+            Some(id) => start == id,
+            None => row_can_belong_to(start, m.creation_time(), m.last_write_time()),
+        };
+        if !matches {
+            return None;
+        }
+    }
+    #[cfg(unix)]
     host::started(pid)?;
     let line = String::from_utf8(bounded(f).ok()?).ok()?;
+    parse_row(&line, pid, uptime_ms())
+}
+
+#[cfg(windows)]
+fn uptime_ms() -> u64 {
+    unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() }
+}
+#[cfg(unix)]
+fn uptime_ms() -> u64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) } != 0 {
+        return 0;
+    }
+    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+}
+
+// Old workers have only the first line. Keep their inventory visible
+// even when a new detail line is incomplete or from a newer version.
+fn parse_row(line: &str, pid: u32, now: u64) -> Option<V> {
     let mut fields = line.lines().next()?.split('\t');
     let state = fields.next()?;
     let priority = fields.next()?;
@@ -561,10 +611,92 @@ fn live(path: &Path) -> Option<V> {
     {
         return None;
     }
-    Some(
-        json!({"pid":pid,"name":name,"state":state,"priority":priority,"turns":turns,
-        "tracked_mib":cfg!(windows).then_some(tracked)}),
-    )
+    let mut row = json!({"pid":pid,"name":name,"state":state,"priority":priority,"turns":turns,
+        "tracked_mib":cfg!(windows).then_some(tracked)});
+    if let Some(details) = line.lines().nth(1) {
+        let words: Vec<_> = details.split_ascii_whitespace().collect();
+        if let ["detail1", reason, since, memory] = words.as_slice() {
+            if let Some(elapsed) = since.parse::<u64>().ok().and_then(|v| now.checked_sub(v)) {
+                row["elapsed_ms"] = json!(elapsed);
+                row["operation"] = json!(state);
+                if matches!(
+                    *reason,
+                    "lease" | "restore" | "unlock" | "acquire" | "fence" | "host_memory" | "driver"
+                ) {
+                    row["wait_reason"] = json!(reason);
+                    row["recovery_stage"] = json!(match *reason {
+                        "restore" => "restoring",
+                        "unlock" => "releasing",
+                        "acquire" | "lease" => "admission",
+                        "fence" => "draining",
+                        "host_memory" => "snapshot",
+                        _ => "driver",
+                    });
+                }
+                if matches!(
+                    *memory,
+                    "recovered"
+                        | "contention"
+                        | "unsafe_mapping"
+                        | "incomplete_fence"
+                        | "unsupported"
+                        | "budget_exhausted"
+                        | "capacity"
+                        | "no_candidate"
+                        | "scratch"
+                        | "move_failed"
+                        | "rolled_back"
+                        | "driver_error"
+                        | "below_target"
+                ) {
+                    row["last_memory_outcome"] = json!(memory);
+                }
+            }
+        }
+    }
+    Some(row)
+}
+
+// Only validated vocabulary and counters leave the process inventory.
+pub fn sanitized(apps: &V) -> Vec<V> {
+    apps.as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| {
+            let mut copy = json!({});
+            for key in [
+                "state",
+                "turns",
+                "tracked_mib",
+                "operation",
+                "elapsed_ms",
+                "wait_reason",
+                "recovery_stage",
+                "last_memory_outcome",
+            ] {
+                if !row[key].is_null() {
+                    copy[key] = row[key].clone();
+                }
+            }
+            copy
+        })
+        .collect()
+}
+
+#[test]
+fn legacy_and_versioned_live_rows() {
+    let raw = "retrying\thigh\t2\t4000\tprivate.exe\n";
+    let row = |suffix: &str| parse_row(&format!("{raw}{suffix}"), 123456, 3500).unwrap();
+    assert!(row("")["wait_reason"].is_null());
+    assert!(row("detail1 unlock 4000 recovered")["elapsed_ms"].is_null());
+    assert!(row("detail1 unknown 3000 secret")["last_memory_outcome"].is_null());
+    let r = row("detail1 restore 3000 rolled_back\n");
+    assert_eq!(r["elapsed_ms"], 500);
+    assert_eq!(r["wait_reason"], "restore");
+    assert_eq!(r["recovery_stage"], "restoring");
+    let output = sanitized(&json!([r]));
+    assert_eq!(output[0]["last_memory_outcome"], "rolled_back");
+    assert!(output[0]["name"].is_null() && output[0]["pid"].is_null());
 }
 
 pub fn status() -> Result<V> {
@@ -685,6 +817,18 @@ pub fn run(args: &[String], inherited: Option<&str>) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recycled_pid_does_not_resurrect_an_old_memory_owner() {
+        assert_eq!(windows_row("400"), Some((400, None)));
+        assert_eq!(windows_row("400-3217"), Some((400, Some(3217))));
+        assert_eq!(windows_row("400-3217-1"), None);
+        assert_eq!(windows_row("400-"), None);
+        assert!(!row_can_belong_to(300, 1, 100));
+        assert!(row_can_belong_to(300, 300, 300));
+        assert!(row_can_belong_to(300, 301, 0));
+        assert!(row_can_belong_to(300, 1, 301));
+    }
 
     #[test]
     fn account_registration_does_not_imply_this_launcher_matches() {

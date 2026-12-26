@@ -1,5 +1,7 @@
 # Verification and development
 
+See [the controller review](controller-refactor.md#verification) for the handoff trace, fault tests and Windows results. The development build checks [Handoff](../VRAMShift/Handoff.lean) against the native transition table and [Groups](../VRAMShift/Groups.lean) for reservations held across delayed replies. The two proofs apply to different protocols.
+
 ## Run the checks
 
 Run from the repository root in Ubuntu or WSL2. The default command needs Lean and Lake at the version in [lean-toolchain](../lean-toolchain), Python 3.10 or later, and either a system C compiler with development headers or Zig. It runs without CUDA or a GPU.
@@ -36,6 +38,8 @@ The live experiment uses separate processes and a dedicated control channel. Run
 WSL2 uses `LD_PRELOAD` with process-global driver symbols. `--windows` selects an explicit DLL. `--transparent` uses CUDA's per-launch tooling mechanism for the supplied Windows programs. The SDK sample yields before kernel launch and uses the same allocator as the Python fixtures. These synthetic fixtures use a single application thread and one context per client. Experiment 04 adds a control thread and a gate around selected submissions.
 
 ## What Lean verifies
+
+Start with the [automatic execution model](execution.md) for the proof dependencies, driver assumptions and platform interfaces. The [Windows study](experiments/56-execution.md) separates the physical capacity test, image-encoder regression and inference timings.
 
 | Guarantee | Where to look |
 |---|---|
@@ -152,6 +156,10 @@ Use an idle GPU and isolated servers on unused loopback ports. On Windows, check
 4. Record failures separately. A startup rejection before ComfyUI starts is distinct from a rejected vision request during a handoff. A correct answer after the render ends passes the output check but fails the interruption check. Stop only the disposable servers.
 
 The original regression involved Muse Glimmer on Basalt, a 131,072-token context, 1,536 MiB of reserve, and ComfyUI with dynamic VRAM and PyTorch's default asynchronous allocator. During vision preflight the server checked for another 539 MiB alongside its reserve. A text-only probe or a test that checks just the parked state misses this failure.
+
+For the [long-context case](experiments/56-execution.md), first fill over 100,000 tokens. In one session skip the interruption so the first image request comes straight after rendering. Hold three touched 1 GiB CUDA buffers in another context during that request, then release them. Check a text reply too. Record memory-query rejections separately from actual allocation errors. In a separate idle session test a single allocation larger than the card with the [Rust pressure test](../runtime/examples/pressure.rs).
+
+The [offline regression](../tests/pressure_stub.c) runs the production relocation loop with initial free readings of 0, 979, 1,061, 1,077, 1,794, 1,969 and 1,997 MiB. The first release is invisible to the simulated driver. Each case checks the full rounded size bucket and the byte budget. A second zero-free case has only 2 GiB of eligible mappings. It must report the remaining shortfall.
 
 ### Linux startup without a desktop
 

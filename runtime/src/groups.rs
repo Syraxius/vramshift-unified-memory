@@ -7,8 +7,14 @@ use crate::linux::Engine;
 use crate::windows::Engine;
 use catalog::App;
 use std::collections::BTreeMap;
+mod actor;
 mod lanes;
+mod report;
+mod service;
+use actor::{Answer, Slot, Work};
 pub(crate) use lanes::{lane, LANE};
+pub use report::{info, Notice, Operation, Pending, RoutingReport, WorkerReport};
+pub use service::{Change, Service};
 
 pub fn uuid(s: &str) -> Result<String> {
     let raw = s
@@ -309,7 +315,8 @@ pub struct Router {
     all: Vec<String>,
     adaptive: Adaptive,
     lanes: BTreeMap<String, lanes::Member>,
-    engines: BTreeMap<u64, Engine>,
+    engines: BTreeMap<u64, Slot>,
+    output: Option<service::Output>,
     retry: BTreeMap<u64, Instant>,
 }
 impl Router {
@@ -330,7 +337,12 @@ impl Router {
             .map(|(k, _)| *k)
             .collect()
     }
-    fn acquire(&mut self, mask: u64, req: Option<&Request>, state: &mut V) -> Result<()> {
+    fn acquire(
+        &mut self,
+        mask: u64,
+        req: Option<&Request>,
+        state: &mut RoutingReport,
+    ) -> Result<()> {
         if self.adaptive.concurrent {
             // Each private engine has already been admitted by the joint
             // budget rule. An exclusive grant cannot admit this overlap.
@@ -340,26 +352,31 @@ impl Router {
             );
             return Ok(());
         }
+        // Drain only overlapping pending effects before deciding whether
+        // the next group needs to negotiate a yield.
+        let home = self.physical(mask);
+        for k in self.conflicts(mask) {
+            if self.engines[&k].busy() {
+                self.finish(k, home, state)?;
+            }
+        }
         let conflicts = self.conflicts(mask);
         for k in &conflicts {
-            self.engines.get_mut(k).unwrap().can_yield(req, state)?;
+            self.call_for(*k, Work::Check(req.cloned()), home, state)?;
         }
         for k in conflicts {
-            self.engines.get_mut(&k).unwrap().yield_group(req, state)?;
+            self.call_for(k, Work::Yield(req.cloned()), home, state)?;
         }
         let occupied = self
             .engines
             .iter()
             .filter(|(k, e)| **k != mask && e.occupied())
             .fold(0, |m, (k, _)| m | self.physical(*k));
-        let home = self.physical(mask);
         ensure!(home & occupied == 0, "GPU group is still busy.");
-        self.engines
-            .get_mut(&mask)
-            .unwrap()
-            .authorize(home, occupied)
+        self.call(mask, Work::Authorize(home, occupied), state)?;
+        Ok(())
     }
-    fn sync(&mut self, state: &mut V) {
+    fn sync(&mut self, state: &mut RoutingReport) {
         self.engines.retain(|_, e| !e.empty());
         self.retry.retain(|mask, _| self.engines.contains_key(mask));
         self.lanes
@@ -374,7 +391,7 @@ impl Router {
         self.adaptive
             .peaks
             .retain(|key, _| self.engines.values().any(|e| e.contains(key)));
-        state["adaptive"] = if self.adaptive.peaks.is_empty() {
+        state.adaptive = if self.adaptive.peaks.is_empty() {
             V::Null
         } else {
             let mode = if self.adaptive.concurrent {
@@ -387,20 +404,9 @@ impl Router {
             json!({"mode": mode, "low_samples": self.adaptive.pressure})
         };
         if let Some((count, budget)) = self.lane_status() {
-            state["adaptive"]["lanes"] = json!(count);
-            state["adaptive"]["reserved_mib"] = json!(budget);
+            state.adaptive["lanes"] = json!(count);
+            state.adaptive["reserved_mib"] = json!(budget);
         }
-        let owners: Vec<_> = self
-            .engines
-            .values()
-            .filter_map(|e| e.owner.as_ref())
-            .collect();
-        state["owner"] = if owners.len() == 1 {
-            json!(owners[0])
-        } else {
-            V::Null
-        };
-        state["owners"] = json!(owners);
         if self.engines.is_empty() {
             self.all.clear();
             self.adaptive = Adaptive::default();
@@ -409,7 +415,7 @@ impl Router {
     pub fn start(
         &mut self,
         a: &App,
-        state: &mut V,
+        state: &mut RoutingReport,
         study: Option<&concurrent::Study>,
     ) -> Result<V> {
         let hw = host::hardware()?;
@@ -426,12 +432,7 @@ impl Router {
             self.adaptive.initial = hw["free"].as_u64().context("Missing initial headroom")?;
         }
         let mut mask = plan.mask;
-        let instances = state["instances"]
-            .as_object()
-            .unwrap()
-            .values()
-            .filter(|i| i["adapter"] != "standalone")
-            .count();
+        let instances = state.workers.rows.len();
         ensure!(instances < 32, "At most 32 shared apps.");
         let vars = catalog::env_vars(a, false)?;
         if let Some(spec) = vars.get(LANE) {
@@ -463,7 +464,7 @@ impl Router {
         #[cfg(windows)]
         for (k, e) in &self.engines {
             if *k != mask {
-                let (cap, pins) = e.reserved();
+                let (cap, pins) = e.reserved;
                 plan.reserved.0 += cap;
                 plan.reserved.1 += pins;
             }
@@ -487,11 +488,14 @@ impl Router {
                 };
                 self.acquire(mask, Some(&request), state)?;
             }
-            let engine = self.engines.get_mut(&mask).unwrap();
             if mask == COMPANION {
-                engine.authorize_shared()?;
+                self.call(mask, Work::Share(false), state)?;
             }
-            let mut v = engine.start(a, state, &plan)?;
+            let Answer::Started(mut v) =
+                self.call(mask, Work::Start(a.clone(), plan.clone()), state)?
+            else {
+                bail!("Invalid launch completion.")
+            };
             if let Some(peak) = peak {
                 self.adaptive
                     .peaks
@@ -511,17 +515,21 @@ impl Router {
         self.sync(state);
         result
     }
-    pub fn stop(&mut self, key: &str, state: &mut V) -> Result<()> {
-        let engine = self
+    pub fn stop(&mut self, key: &str, state: &mut RoutingReport) -> Result<()> {
+        let mask = self
             .engines
-            .values_mut()
-            .find(|e| e.contains(key))
+            .iter()
+            .find(|(_, e)| e.contains(key))
+            .map(|(id, _)| *id)
             .context("No matching worker.")?;
-        let result = engine.stop(key, state);
+        let result = self.call(mask, Work::Stop(key.into()), state).map(|_| ());
         self.sync(state);
         result
     }
-    fn step(&mut self, mask: u64, state: &mut V) -> Result<()> {
+    fn step(&mut self, mask: u64, state: &mut RoutingReport) -> Result<()> {
+        if self.engines[&mask].busy() || self.engines[&mask].empty() {
+            return Ok(());
+        }
         if !self.adaptive.concurrent && !self.engines[&mask].occupied() {
             if self.conflicts(mask).is_empty() {
                 self.acquire(mask, None, state)?;
@@ -529,7 +537,7 @@ impl Router {
                 if self.retry.get(&mask).is_some_and(|t| *t > Instant::now()) {
                     return Ok(());
                 }
-                let Some(req) = self.engines.get_mut(&mask).unwrap().interest(state)? else {
+                let Answer::Interest(Some(req)) = self.call(mask, Work::Interest, state)? else {
                     return Ok(());
                 };
                 self.retry
@@ -537,7 +545,10 @@ impl Router {
                 self.acquire(mask, Some(&req), state)?;
             }
         }
-        self.engines.get_mut(&mask).unwrap().tick(state)
+        self.engines
+            .get_mut(&mask)
+            .unwrap()
+            .submit(Work::Tick, state)
     }
     fn draining(&self) -> bool {
         !self.adaptive.concurrent
@@ -550,7 +561,13 @@ impl Router {
                 .count()
                 == 2
     }
-    pub fn tick(&mut self, state: &mut V) -> Result<()> {
+    pub fn tick(&mut self, state: &mut RoutingReport) -> Result<()> {
+        for e in self.engines.values_mut() {
+            if let Err(err) = e.poll(state) {
+                state.workers.warning = Some(err.to_string());
+            }
+        }
+        self.sync(state);
         let mut failure = self.adaptive.sample(&self.all);
         if failure.is_err() {
             // A lost memory reading cannot authorize a new concurrent grant.
@@ -568,16 +585,24 @@ impl Router {
                 self.engines[slot]
                     .owner
                     .as_ref()
-                    .and_then(|k| state["instances"][k]["rank"].as_u64())
+                    .and_then(|k| state.workers.rows[k]["rank"].as_u64())
                     .unwrap_or(4)
             });
             for slot in slots {
-                let engine = self.engines.get_mut(&slot).unwrap();
-                if engine.can_yield(None, state).is_ok() {
-                    failure = engine.yield_group(None, state);
+                if self.engines[&slot].busy() || self.engines[&slot].owner.is_none() {
+                    continue;
+                }
+                if self.call(slot, Work::Check(None), state).is_ok() {
+                    failure = self.call(slot, Work::Yield(None), state).map(|_| ());
                     break;
                 }
             }
+        }
+        // Once concurrent grants are revoked, never enqueue another
+        // scheduling tick over the same physical card until drained.
+        if self.draining() {
+            self.sync(state);
+            return failure;
         }
         for mask in self.engines.keys().copied().collect::<Vec<_>>() {
             if let Err(e) = self.step(mask, state) {

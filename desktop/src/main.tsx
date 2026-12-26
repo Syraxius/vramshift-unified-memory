@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./style.css";
-import { Automatic, states, type AutoState } from "./automatic";
+import { Automatic, WorkerDetails, states, type AutoState } from "./automatic";
 import { RecoveryLog, type Recovery } from "./recovery";
 import { Hardware, gib } from "./hardware";
 
@@ -24,6 +24,8 @@ type Card = {
 };
 export type Board = {
   automatic?: AutoState;
+  pending_operations?:
+    { slot: number; operation: string; elapsed_ms: number }[] | null;
   gpu_check?: GpuCheck | null;
   lab?: { state: string };
   platform: string;
@@ -140,6 +142,13 @@ function Diagnostics({
         )}
       </div>
       <Hardware board={board} checking={busy} />
+      <WorkerDetails apps={board.automatic?.apps ?? []} />
+      {board.pending_operations?.map((p) => (
+        <p key={p.slot}>
+          GPU group {p.slot} · {p.operation.replaceAll("_", " ")} ·{" "}
+          {(p.elapsed_ms / 1000).toFixed(1)} s
+        </p>
+      ))}
       <ol>
         {steps.map((label, i) => {
           const state =

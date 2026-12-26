@@ -202,6 +202,9 @@ fn list(rows: &[App], state: &V, desktop: bool) -> Result<V> {
             v[key] = state[key].clone();
         }
     }
+    if let Some(p) = state["pending_operations"].as_array() {
+        v["pending_operations"] = json!(p);
+    }
     if desktop {
         v["automatic"] = automatic::status().unwrap_or_else(|e| json!({"error":e.to_string()}));
         v["events"] = V::Array(events);
@@ -270,7 +273,7 @@ fn dashboard() -> Result<V> {
         "platform":host::OS, "device":device, "automatic":automatic,
         "gpu_check":diagnostics::recent(&device), "lab":host::lab(), "active_pids":pids,
         "events":events, "warning":state["warning"].as_str().unwrap_or_default(),
-        "recovery":state["recovery"]
+        "pending_operations":state["pending_operations"],"recovery":state["recovery"]
     }))
 }
 

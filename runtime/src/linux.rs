@@ -5,6 +5,7 @@ use crate::{
     session::Owned,
     *,
 };
+use groups::WorkerReport;
 use std::{
     collections::BTreeMap,
     os::{
@@ -435,15 +436,15 @@ pub struct Engine {
     since: Option<Instant>,
     retry: Option<Instant>,
 }
-fn record(state: &mut V, key: &str, action: &str, epoch: u64, t: Instant) {
-    let id = state["instances"][key]["row"].clone();
-    let managed = state["instances"][key]["managed_memory"] == true;
+fn record(state: &mut WorkerReport, key: &str, action: &str, epoch: u64, t: Instant) {
+    let id = state.rows[key]["row"].clone();
+    let managed = state.rows[key]["managed_memory"] == true;
     let mut event =
         json!({"row":id,"action":action,"epoch":epoch,"ms":t.elapsed().as_millis() as u64});
     if managed {
         event["managed_memory"] = json!(true);
     }
-    session::record_transfer(state, event);
+    state.transfer(event);
 }
 fn freeze_mode(
     gate: &Gate,
@@ -497,7 +498,7 @@ fn demand(owner: bool, resume: bool, baseline: u32, count: u32) -> bool {
 }
 
 impl Engine {
-    fn park(&mut self, state: &mut V, request: Option<u8>) -> Result<()> {
+    fn park(&mut self, state: &mut WorkerReport, request: Option<u8>) -> Result<()> {
         let Some(key) = self.owner.clone() else {
             return Ok(());
         };
@@ -528,7 +529,7 @@ impl Engine {
             Ok(p.call(&format!("park-budget {required} {free} {peak} {available}"))? == "ok")
         };
         if check_locked && !fits(p, &hw, ram)? {
-            recovery::worker(state, &key, "memory_pressure", "waiting");
+            state.worker(&key, "memory_pressure", "waiting");
             bail!("Insufficient available RAM for checkpoint.");
         }
         p.permit("pause", w.rank)?;
@@ -536,7 +537,7 @@ impl Engine {
         let busy = !w.server.idle()?;
         if busy {
             let Some(rank) = request else {
-                recovery::worker(state, &key, "safe_point", "waiting");
+                state.worker(&key, "safe_point", "waiting");
                 bail!("Waiting for an idle server before switching.");
             };
             if p.call(&format!(
@@ -547,7 +548,7 @@ impl Engine {
                 u8::from(w.preempt)
             ))? != "ok"
             {
-                recovery::worker(state, &key, "safe_point", "waiting");
+                state.worker(&key, "safe_point", "waiting");
                 bail!("Waiting for an idle server before switching.");
             }
         }
@@ -596,24 +597,23 @@ impl Engine {
             if w.storage.as_ref().is_some_and(|s| s.borrow().incomplete())
                 || d.expect(w, RUNNING).is_err()
             {
-                recovery::worker(state, &key, "checkpoint_unconfirmed", "intervention");
+                state.worker(&key, "checkpoint_unconfirmed", "intervention");
                 self.uncertain = Some(key.clone());
                 self.pending_rollback = false;
             } else if pressure {
-                recovery::worker(state, &key, "memory_pressure", "waiting");
+                state.worker(&key, "memory_pressure", "waiting");
             } else {
-                recovery::worker(state, &key, "safe_point", "waiting");
+                state.worker(&key, "safe_point", "waiting");
             }
             return Err(e);
         }
-        recovery::cleared(state, &key, "parked");
+        state.cleared(&key, "parked");
         w.resume = busy;
-        state["instances"][&key]["resume_pending"] = json!(busy);
+        state.rows.get_mut(&key).expect("live worker row")["resume_pending"] = json!(busy);
         for op in ["pause", "drained", "copied", "parked"] {
             p.ack(op, w.rank)?
         }
-        state["instances"][&key]["gpu"] = json!("Parked");
-        state["owner"] = V::Null;
+        state.rows.get_mut(&key).expect("live worker row")["gpu"] = json!("Parked");
         self.owner = None;
         record(state, &key, "Saved", p.epoch, t);
         Ok(())
@@ -622,7 +622,7 @@ impl Engine {
         &mut self,
         key: &str,
         app: Option<(&App, &groups::Placement)>,
-        state: &mut V,
+        state: &mut WorkerReport,
     ) -> Result<()> {
         ensure!(self.owner.is_none(), "Lease still held.");
         let t = Instant::now();
@@ -638,12 +638,15 @@ impl Engine {
             if let Some((a, plan)) = app {
                 let w = Worker::spawn(a, plan)?;
                 d.expect(&w, RUNNING)?;
-                state["instances"][key] = session::info(a, w.pid)?;
-                state["instances"][key]["guardian_pid"] = json!(w.child.id());
-                state["instances"][key]["engine_pid"] = json!(w.engine);
-                state["instances"][key]["engine_created"] = json!(w.created);
+                state.rows.insert(key.into(), groups::info(a, w.pid)?);
+                state.rows.get_mut(key).expect("live worker row")["guardian_pid"] =
+                    json!(w.child.id());
+                state.rows.get_mut(key).expect("live worker row")["engine_pid"] = json!(w.engine);
+                state.rows.get_mut(key).expect("live worker row")["engine_created"] =
+                    json!(w.created);
                 if w.managed {
-                    state["instances"][key]["managed_memory"] = json!(true);
+                    state.rows.get_mut(key).expect("live worker row")["managed_memory"] =
+                        json!(true);
                 }
                 self.workers.insert(key.into(), w);
             } else {
@@ -662,7 +665,7 @@ impl Engine {
         if let Err(e) = prepared {
             // Roll the grant back only when another lease is safe to issue.
             if app.is_none() {
-                recovery::worker(state, key, "restore_deferred", "waiting");
+                state.worker(key, "restore_deferred", "waiting");
                 ensure!(
                     !self.workers[key]
                         .storage
@@ -706,20 +709,19 @@ impl Engine {
         p.opened(rank)?;
         if app.is_none() {
             if w.storage.as_mut().is_some_and(|s| s.get_mut().confirmed()) {
-                recovery::worker(state, key, "verification_repaired", "recovered");
+                state.worker(key, "verification_repaired", "recovered");
             } else {
-                recovery::cleared(state, key, "resumed");
+                state.cleared(key, "resumed");
             }
         }
         w.pending = None;
         w.resume = false;
-        state["instances"][key]["resume_pending"] = json!(false);
+        state.rows.get_mut(key).expect("live worker row")["resume_pending"] = json!(false);
         self.uncertain = None;
         self.owner = Some(key.into());
         self.since = Some(Instant::now());
-        state["instances"][key]["gpu"] = json!("Running");
-        state["owner"] = json!(key);
-        state["warning"] = json!("");
+        state.rows.get_mut(key).expect("live worker row")["gpu"] = json!("Running");
+        state.warning = Some("".into());
         record(
             state,
             key,
@@ -755,7 +757,7 @@ impl Engine {
         }
         self.runtime.as_mut().unwrap().1.authorize(mask, occupied)
     }
-    pub fn interest(&mut self, state: &mut V) -> Result<Option<groups::Request>> {
+    pub fn interest(&mut self, state: &mut WorkerReport) -> Result<Option<groups::Request>> {
         let mut waiting = self.collect(state)?;
         waiting.sort_by_key(|r| r.2);
         let q = waiting.iter().map(|r| (r.1, r.2)).collect::<Vec<_>>();
@@ -774,7 +776,7 @@ impl Engine {
                 }
             }))
     }
-    pub fn can_yield(&mut self, req: Option<&groups::Request>, _: &mut V) -> Result<()> {
+    pub fn can_yield(&mut self, req: Option<&groups::Request>, _: &mut WorkerReport) -> Result<()> {
         let w = &self.workers[self.owner.as_ref().context("Unconfirmed GPU restore.")?];
         let requester = req.filter(|r| r.llama).map(|r| r.rank);
         if let Some(r) = req {
@@ -807,16 +809,25 @@ impl Engine {
         }
         Ok(())
     }
-    pub fn yield_group(&mut self, req: Option<&groups::Request>, state: &mut V) -> Result<()> {
+    pub fn yield_group(
+        &mut self,
+        req: Option<&groups::Request>,
+        state: &mut WorkerReport,
+    ) -> Result<()> {
         self.park(state, req.filter(|r| r.llama).map(|r| r.rank))
     }
-    pub fn start(&mut self, a: &App, state: &mut V, plan: &groups::Placement) -> Result<V> {
+    pub fn start(
+        &mut self,
+        a: &App,
+        state: &mut WorkerReport,
+        plan: &groups::Placement,
+    ) -> Result<V> {
         self.park(state, None)?;
         let key = catalog::binding(a)?;
         self.grant(&key, Some((a, plan)), state)?;
-        Ok(state["instances"][&key].clone())
+        Ok(state.rows[&key].clone())
     }
-    fn retire(&mut self, key: &str, state: &mut V) -> Result<()> {
+    fn retire(&mut self, key: &str, state: &mut WorkerReport) -> Result<()> {
         let w = self.workers.get_mut(key).context("Worker exited.")?;
         w.child.close()?;
         let t = Instant::now();
@@ -829,13 +840,12 @@ impl Engine {
             self.uncertain = None;
             self.pending_rollback = false;
             self.owner = None;
-            state["owner"] = V::Null;
         }
         self.workers.remove(key);
-        state["instances"].as_object_mut().unwrap().remove(key);
+        state.rows.remove(key);
         Ok(())
     }
-    pub fn stop(&mut self, key: &str, state: &mut V) -> Result<()> {
+    pub fn stop(&mut self, key: &str, state: &mut WorkerReport) -> Result<()> {
         ensure!(
             !self.workers[key].resume,
             "An interrupted render is waiting to resume."
@@ -848,12 +858,12 @@ impl Engine {
         }
         self.retire(key, state)
     }
-    fn collect(&mut self, state: &mut V) -> Result<Vec<(String, u8, Instant)>> {
+    fn collect(&mut self, state: &mut WorkerReport) -> Result<Vec<(String, u8, Instant)>> {
         let mut waiting = vec![];
         for key in self.workers.keys().cloned().collect::<Vec<_>>() {
             let w = self.workers.get_mut(&key).unwrap();
             if !w.alive() {
-                recovery::worker(state, &key, "worker_exited", "intervention");
+                state.worker(&key, "worker_exited", "intervention");
                 self.retire(&key, state)?;
                 continue;
             }
@@ -874,11 +884,11 @@ impl Engine {
         }
         Ok(waiting)
     }
-    pub fn tick(&mut self, state: &mut V) -> Result<()> {
+    pub fn tick(&mut self, state: &mut WorkerReport) -> Result<()> {
         if let Some(key) = self.uncertain.clone() {
             let w = &self.workers[&key];
             if !w.alive() {
-                recovery::worker(state, &key, "worker_exited", "intervention");
+                state.worker(&key, "worker_exited", "intervention");
                 return self.retire(&key, state);
             }
             let (d, p) = self.runtime.as_mut().unwrap();
@@ -891,14 +901,13 @@ impl Engine {
                 p.ack("rollback", w.rank)?;
                 self.pending_rollback = false;
                 self.uncertain = None;
-                state["instances"][&key]["gpu"] = json!("Parked");
-                recovery::worker(state, &key, "restore_deferred", "waiting");
+                state.rows.get_mut(&key).expect("live worker row")["gpu"] = json!("Parked");
+                state.worker(&key, "restore_deferred", "waiting");
                 self.retry = Some(Instant::now() + Duration::from_secs(1));
                 return Ok(());
             }
             let saving = self.owner.as_ref() == Some(&key);
-            recovery::worker(
-                state,
+            state.worker(
                 &key,
                 if saving {
                     "checkpoint_unconfirmed"
@@ -907,7 +916,7 @@ impl Engine {
                 },
                 "intervention",
             );
-            state["instances"][&key]["gpu"] = json!(if saving {
+            state.rows.get_mut(&key).expect("live worker row")["gpu"] = json!(if saving {
                 "Checkpoint unconfirmed"
             } else {
                 "Restore unconfirmed"

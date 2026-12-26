@@ -3,7 +3,7 @@
 //! nonce targets one supervisor lifetime and no child action is replayed.
 use super::*;
 use catalog::App;
-use groups::Router as Engine;
+use groups::{Change, Notice, Service};
 use std::collections::BTreeMap;
 use std::process::Child;
 use std::thread::sleep;
@@ -306,19 +306,17 @@ pub fn record_transfer(state: &mut V, mut event: V) {
     events.drain(..events.len().saturating_sub(64));
 }
 
-pub fn info(a: &App, pid: u32) -> Result<V> {
-    let direct = a["Standalone"] == "true";
-    Ok(
-        json!({"row":a["Id"],"binding":catalog::binding(a)?,"pid":pid,"worker_created":host::started(pid),"token":uid(),"rank":a["Rank"].parse::<u8>()?,"adapter":if direct{"standalone"}else{&a["Adapter"]},"gpu":if direct{"Standalone"}else{"Starting"},"url":a["Url"],"copy":a["CopyUrl"]=="true"}),
-    )
-}
 struct Supervisor {
     state: V,
     direct: BTreeMap<String, Owned>,
-    engine: Engine,
+    engine: Service,
+    pending: Option<(String, String, &'static str)>,
+    router_lost: bool,
 }
 impl Supervisor {
-    fn apply(&mut self, q: &V) -> Result<V> {
+    fn apply(&mut self, q: &V) -> Result<Option<V>> {
+        ensure!(self.pending.is_none(), "Another command is pending.");
+        let ticket = q["ticket"].as_str().context("Missing ticket.")?;
         let id = q["id"].as_str().context("Missing row.")?;
         if q["op"] == "stop" {
             let (key, instance) = self.state["instances"]
@@ -336,14 +334,17 @@ impl Supervisor {
                 c.close()?;
                 self.direct.remove(&key);
             } else {
-                self.engine.stop(&key, &mut self.state)?;
+                ensure!(!self.router_lost, "Device router unavailable.");
+                self.engine.submit(ticket, Change::Stop(key))?;
+                self.pending = Some((ticket.into(), id.into(), "stopped"));
+                return Ok(None);
             }
             self.state["instances"]
                 .as_object_mut()
                 .unwrap()
                 .remove(&key);
             recovery::resolved(&mut self.state, &format!("app:{id}"), "stopped");
-            return Ok(json!(true));
+            return Ok(Some(json!(true)));
         }
         ensure!(q["op"] == "start", "Invalid operation.");
         let mut a = {
@@ -367,18 +368,88 @@ impl Supervisor {
         );
         let instance = if a["Standalone"] == "true" {
             let child = Owned(command(&a)?.spawn()?);
-            let v = info(&a, child.0.id())?;
+            let v = groups::info(&a, child.0.id())?;
             self.direct.insert(key.clone(), child);
             v
         } else {
+            ensure!(!self.router_lost, "Device router unavailable.");
             host::ensure_idle_lab()?;
             let study: Option<concurrent::Study> =
                 serde_json::from_value(q["pair"].clone()).context("Invalid pair study.")?;
-            self.engine.start(&a, &mut self.state, study.as_ref())?
+            self.engine
+                .submit(ticket, Change::Start(a, study.map(Box::new)))?;
+            self.pending = Some((ticket.into(), id.into(), "restarted"));
+            return Ok(None);
         };
         self.state["instances"][&key] = instance.clone();
         recovery::resolved(&mut self.state, &format!("app:{id}"), "restarted");
-        Ok(instance)
+        Ok(Some(instance))
+    }
+
+    fn merge(&mut self, r: groups::RoutingReport) {
+        let rows = self.state["instances"].as_object_mut().unwrap();
+        rows.retain(|_, v| v["adapter"] == "standalone");
+        rows.extend(r.workers.rows);
+        self.state["owner"] = match r.owners.as_slice() {
+            [key] => json!(key),
+            _ => V::Null,
+        };
+        self.state["owners"] = json!(r.owners);
+        self.state["adaptive"] = r.adaptive;
+        self.state["pending_operations"] = json!(r.pending);
+        if let Some(message) = r.workers.warning {
+            self.state["warning"] = json!(message);
+        }
+        #[cfg(windows)]
+        {
+            self.state["controller"] = json!(r.workers.controller);
+            self.state["telemetry"] = r.workers.telemetry;
+        }
+        for notice in r.workers.events {
+            match notice {
+                Notice::Transfer(v) => record_transfer(&mut self.state, v),
+                Notice::Recovery {
+                    scope,
+                    code,
+                    phase: Some(phase),
+                } => recovery::event(&mut self.state, &scope, code, phase),
+                Notice::Recovery {
+                    scope,
+                    code,
+                    phase: None,
+                } => recovery::resolved(&mut self.state, &scope, code),
+            }
+        }
+    }
+
+    fn collect(&mut self) -> Result<bool> {
+        let mut changed = false;
+        while let Some(update) = self.engine.poll()? {
+            if let Some((ticket, _)) = &update.receipt {
+                ensure!(
+                    self.pending.as_ref().is_some_and(|p| p.0 == *ticket),
+                    "Unexpected router receipt."
+                );
+            }
+            self.merge(update.report);
+            changed = true;
+            if let Some((ticket, result)) = update.receipt {
+                let (_, id, code) = self.pending.take().unwrap();
+                self.state["receipt"] = match result {
+                    Ok(v) => {
+                        recovery::resolved(&mut self.state, &format!("app:{id}"), code);
+                        json!({"ticket":ticket,"result":v})
+                    }
+                    Err(e) => json!({"ticket":ticket,"error":e.to_string()}),
+                };
+                self.state
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("pending_command");
+                break;
+            }
+        }
+        Ok(changed)
     }
     fn consume(&mut self, q: &V) -> Option<V> {
         if q["session"] != self.state["session"] || !q["ticket"].is_string() {
@@ -394,7 +465,11 @@ impl Supervisor {
         // side effects. A replacement guardian starts with a new nonce.
         self.state["permit"] = json!(uid());
         let reply = match self.apply(q) {
-            Ok(r) => json!({"ticket":q["ticket"],"result":r}),
+            Ok(None) => {
+                self.state["pending_command"] = json!({"operation":q["op"],"row":q["id"]});
+                return None;
+            }
+            Ok(Some(r)) => json!({"ticket":q["ticket"],"result":r}),
             Err(e) => json!({"ticket":q["ticket"],"error":e.to_string()}),
         };
         self.state["receipt"] = reply.clone();
@@ -424,6 +499,8 @@ impl Supervisor {
             scheduler::monitor(&mut self.state, true);
             self.publish()?;
             catalog::atomic(&home.join("reply.json"), &serde_json::to_vec(&reply)?)?;
+        } else if self.pending.is_some() {
+            self.publish()?;
         }
         Ok(true)
     }
@@ -457,7 +534,9 @@ pub fn serve() -> Result<()> {
     let mut s = Supervisor {
         state,
         direct: BTreeMap::new(),
-        engine: Engine::default(),
+        engine: Service::launch()?,
+        pending: None,
+        router_lost: false,
     };
     scheduler::start();
     scheduler::monitor(&mut s.state, true);
@@ -466,7 +545,7 @@ pub fn serve() -> Result<()> {
     let mut blocked = None;
     let mut idle = Instant::now();
     loop {
-        let previous = s.state.clone();
+        let direct = s.direct.len();
         s.direct.retain(|key, c| {
             if matches!(c.0.try_wait(), Ok(Some(_))) {
                 recovery::worker(&mut s.state, key, "worker_exited", "intervention");
@@ -476,15 +555,26 @@ pub fn serve() -> Result<()> {
                 true
             }
         });
-        if let Err(e) = s.engine.tick(&mut s.state) {
-            s.state["warning"] = json!(e.to_string());
+        let pending = s.pending.is_some();
+        let mut changed = s.direct.len() != direct;
+        if !s.router_lost {
+            match s.collect() {
+                Ok(updated) => changed |= updated,
+                Err(e) => {
+                    changed = true;
+                    s.state.as_object_mut().unwrap().remove("pending_command");
+                    s.router_lost = true;
+                    s.state["warning"] = json!(e.to_string());
+                    recovery::event(&mut s.state, "router", "router_lost", "intervention");
+                    if let Some((ticket, _, _)) = s.pending.take() {
+                        s.state["receipt"] = json!({"ticket":ticket,"error":"Unknown device outcome. Check recovery status."});
+                    }
+                }
+            }
         }
-        let changed = previous["instances"] != s.state["instances"]
-            || previous["owners"] != s.state["owners"];
-        scheduler::monitor(&mut s.state, changed);
-        if (previous != s.state || flush.is_some())
-            && flush.is_none_or(|time| Instant::now() >= time)
-        {
+        let completed = pending && s.pending.is_none();
+        changed |= scheduler::monitor(&mut s.state, changed);
+        if (changed || flush.is_some()) && flush.is_none_or(|time| Instant::now() >= time) {
             if s.publish().is_err() {
                 recovery::event(&mut s.state, "storage", "status_unavailable", "recovering");
                 flush = Some(Instant::now() + Duration::from_millis(500));
@@ -492,11 +582,25 @@ pub fn serve() -> Result<()> {
                 let dirty = s.state["recovery"]["active"]["storage"].is_object();
                 recovery::resolved(&mut s.state, "storage", "status_recovered");
                 flush = dirty.then(Instant::now);
+                if completed
+                    && catalog::atomic(
+                        &home.join("reply.json"),
+                        &serde_json::to_vec(&s.state["receipt"])?,
+                    )
+                    .is_err()
+                {
+                    recovery::event(&mut s.state, "mailbox", "mailbox_unavailable", "recovering");
+                    blocked = Some(Instant::now() + Duration::from_millis(500));
+                    flush = Some(Instant::now());
+                }
             }
         }
         // Never let a damaged mailbox unwind live process owners. Stop
         // accepting mutations while the authoritative view cannot be saved.
-        if flush.is_none() && blocked.is_none_or(|time| Instant::now() >= time) {
+        if s.pending.is_none()
+            && flush.is_none()
+            && blocked.is_none_or(|time| Instant::now() >= time)
+        {
             let seq = s.state["recovery"]["sequence"].clone();
             match s.receive(&request, &home) {
                 Ok(true) => {
@@ -521,7 +625,7 @@ pub fn serve() -> Result<()> {
                 flush = Some(Instant::now())
             }
         }
-        if !s.state["instances"].as_object().unwrap().is_empty() {
+        if s.pending.is_some() || !s.state["instances"].as_object().unwrap().is_empty() {
             idle = Instant::now()
         }
         if idle.elapsed() > Duration::from_secs(4) && flush.is_none() && blocked.is_none() {

@@ -115,7 +115,7 @@ impl Router {
     pub(super) fn start_lane(
         &mut self,
         a: &App,
-        state: &mut V,
+        state: &mut RoutingReport,
         hw: &V,
         mut plan: Placement,
         spec: &str,
@@ -169,8 +169,10 @@ impl Router {
         if existing {
             // The layout was screened against the initial snapshot. A
             // live grant always waits for the real post-park observation.
-            let engine = self.engines.get_mut(&slot).unwrap();
-            if engine.occupied() {
+            if self.engines[&slot].busy() {
+                self.finish(slot, 0, state)?;
+            }
+            if self.engines[&slot].occupied() {
                 // A launch never grants permission to interrupt busy Linux work.
                 #[cfg(unix)]
                 let request = None;
@@ -179,8 +181,8 @@ impl Router {
                     rank: member.rank,
                     since: Instant::now(),
                 });
-                engine.can_yield(request.as_ref(), state)?;
-                engine.yield_group(request.as_ref(), state)?;
+                self.call(slot, Work::Check(request.clone()), state)?;
+                self.call(slot, Work::Yield(request), state)?;
             }
         }
         let current = if existing {
@@ -196,19 +198,19 @@ impl Router {
         verify(self.adaptive.policy()?, current)?;
         #[cfg(windows)]
         for (_, engine) in self.engines.iter().filter(|(id, _)| **id != slot) {
-            let (committed, locked) = engine.reserved();
+            let (committed, locked) = engine.reserved;
             plan.reserved.0 += committed;
             plan.reserved.1 += locked;
         }
-        let engine = self.engines.entry(slot).or_default();
+        self.engines.entry(slot).or_default();
         if !existing {
-            engine.authorize_shared()?;
-            #[cfg(windows)]
-            {
-                engine.partitioned = true;
-            }
+            self.call(slot, Work::Share(true), state)?;
         }
-        let mut v = engine.start(a, state, &plan)?;
+        let Answer::Started(mut v) =
+            self.call(slot, Work::Start(a.clone(), plan.clone()), state)?
+        else {
+            bail!("Invalid lane launch completion.")
+        };
         self.lanes.insert(key.clone(), member);
         self.adaptive
             .peaks

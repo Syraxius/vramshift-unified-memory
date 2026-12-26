@@ -35,12 +35,6 @@ pub fn worker(state: &mut V, key: &str, code: &str, phase: &str) {
     }
 }
 
-pub fn cleared(state: &mut V, key: &str, code: &str) {
-    if let Some(id) = state["instances"][key]["row"].as_str().map(str::to_owned) {
-        resolved(state, &format!("app:{id}"), code)
-    }
-}
-
 // A normal idle shutdown releases the profile lock. Keep only the public
 // event journal so a later status call can explain a worker that vanished.
 pub fn history() -> Option<V> {

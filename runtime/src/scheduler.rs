@@ -2,81 +2,8 @@
 //! an index in a single, ordered demand sample. Worker custodians, epochs,
 //! CUDA mappings and the final Lean lease check stay in the guardian.
 use super::*;
-use std::{
-    cell::RefCell,
-    io::{BufRead, BufReader},
-    process::Child,
-    sync::mpsc,
-};
-
-pub struct Pipe {
-    pub child: Child,
-    reply: mpsc::Receiver<String>,
-    write: Option<mpsc::SyncSender<String>>,
-}
-impl Drop for Pipe {
-    fn drop(&mut self) {
-        // Closing the channel closes stdin. Let a responsive scheduler
-        // reap its own Lean child before the supervisor exits. A stalled
-        // child cannot hold up recovery indefinitely.
-        self.write.take();
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(400) {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-impl Pipe {
-    pub fn launch(cmd: &mut Command, limit: u64) -> Result<Self> {
-        let mut child = silent(cmd)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let mut stream = BufReader::new(child.stdout.take().context("Missing scheduler pipe.")?);
-        let (send, reply) = mpsc::sync_channel(1);
-        let mut stdin = child.stdin.take().context("Missing scheduler input.")?;
-        let (write, requests) = mpsc::sync_channel::<String>(1);
-        let pipe = Self {
-            child,
-            reply,
-            write: Some(write),
-        };
-        std::thread::Builder::new()
-            .name("policy replies".into())
-            .spawn(move || {
-                while let Ok(line) = requests.recv() {
-                    if writeln!(stdin, "{line}").is_err() {
-                        break;
-                    }
-                    let mut s = String::new();
-                    if stream.by_ref().take(limit).read_line(&mut s).is_err()
-                        || !s.ends_with('\n')
-                        || send.send(s.trim_end().to_string()).is_err()
-                    {
-                        break;
-                    }
-                }
-            })?;
-        Ok(pipe)
-    }
-    pub fn send(&mut self, line: &str) -> Result<String> {
-        // Bound both halves of the exchange, including a full pipe if a
-        // suspended scheduler never reads a large inventory.
-        self.write
-            .as_ref()
-            .context("Scheduler stopped.")?
-            .try_send(line.to_owned())
-            .map_err(|_| anyhow::anyhow!("Scheduler stopped."))?;
-        self.reply
-            .recv_timeout(Duration::from_secs(5))
-            .context("Decision timed out or disconnected.")
-    }
-}
+use std::sync::Mutex;
+use transport::Pipe;
 
 #[derive(Default)]
 struct Planner {
@@ -88,7 +15,9 @@ struct Planner {
     retry: Option<Instant>,
     inventory: V,
 }
-thread_local! { static PLANNER: RefCell<Option<Planner>>=const { RefCell::new(None) }; }
+// All device workers share this one ordered stream of disposable proposals.
+// A busy or poisoned scheduler must never fall back to an unjournaled grant.
+static PLANNER: Mutex<Option<Planner>> = Mutex::new(None);
 
 fn validate(reply: &V, generation: u64, serial: u64, count: usize) -> Result<usize> {
     ensure!(
@@ -158,119 +87,66 @@ impl Planner {
 }
 
 pub fn start() {
-    PLANNER.with(|p| *p.borrow_mut() = Some(Planner::default()));
+    *PLANNER.lock().unwrap() = Some(Planner::default());
 }
 pub fn shutdown() {
-    PLANNER.with(|p| {
-        p.borrow_mut().take();
-    });
+    PLANNER.lock().unwrap().take();
 }
 
-pub fn monitor(state: &mut V, changed: bool) {
-    PLANNER.with(|p| {
-        let mut slot = p.borrow_mut();
-        let Some(s) = slot.as_mut() else { return };
-        let previous = state["scheduler"]["restarts"].as_u64().unwrap_or(0);
-        let due = s.heartbeat.is_none_or(|t| t.elapsed() >= Duration::from_secs(1));
-        if changed || s.inventory.is_null() || due {
-            let rows = state["instances"].as_object().unwrap().values()
-                .map(|v| json!([v["row"], v["pid"], v["worker_created"], v["gpu"], v["gpu_uuids"], v["resume_pending"]]))
-                .collect::<Vec<_>>();
-            s.inventory = json!({"rows":rows,"owners":state["owners"]});
-            let q = json!({"sync":s.inventory});
-            let _ = s.request(&q, 0);
-            s.heartbeat = Some(Instant::now());
-        }
-        let pid = s.pipe.as_ref().map(|p| p.child.id());
-        if pid.is_none() {
-            recovery::event(state, "scheduler", "scheduler_offline", "recovering");
-        } else if previous < s.restarts {
-            recovery::event(state, "scheduler", "scheduler_restarted", "recovered");
-        }
-        state["scheduler"] = json!({"pid":pid,"generation":s.generation,"restarts":s.restarts,"ready":pid.is_some()});
-    });
+pub fn monitor(state: &mut V, changed: bool) -> bool {
+    let Ok(mut slot) = PLANNER.try_lock() else {
+        return false;
+    };
+    let Some(s) = slot.as_mut() else { return false };
+    let previous = state["scheduler"]["restarts"].as_u64().unwrap_or(0);
+    let due = s
+        .heartbeat
+        .is_none_or(|t| t.elapsed() >= Duration::from_secs(1));
+    if changed || s.inventory.is_null() || due {
+        let rows = state["instances"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|v| {
+                json!([
+                    v["row"],
+                    v["pid"],
+                    v["worker_created"],
+                    v["gpu"],
+                    v["gpu_uuids"],
+                    v["resume_pending"]
+                ])
+            })
+            .collect::<Vec<_>>();
+        s.inventory = json!({"rows":rows,"owners":state["owners"]});
+        let q = json!({"sync":s.inventory});
+        let _ = s.request(&q, 0);
+        s.heartbeat = Some(Instant::now());
+    }
+    let seq = state["recovery"]["sequence"].as_u64();
+    let pid = s.pipe.as_ref().map(|p| p.child.id());
+    if pid.is_none() {
+        recovery::event(state, "scheduler", "scheduler_offline", "recovering");
+    } else if previous < s.restarts {
+        recovery::event(state, "scheduler", "scheduler_restarted", "recovered");
+    }
+    let view =
+        json!({"pid":pid,"generation":s.generation,"restarts":s.restarts,"ready":pid.is_some()});
+    let updated = state["scheduler"] != view || seq != state["recovery"]["sequence"].as_u64();
+    state["scheduler"] = view;
+    updated
 }
 
 // Tests and tools running outside the guardian use their own Lean process.
-pub fn select(
-    rank: u8,
-    elapsed: u128,
-    idle: u64,
-    rapid: u8,
-    waiting: &[(u8, Instant)],
-) -> Option<Result<Option<usize>>> {
-    PLANNER.with(|p| {
-        let mut slot = p.borrow_mut();
-        let s = slot.as_mut()?;
-        let queue = waiting
-            .iter()
-            .map(|(r, t)| (*r, t.elapsed().as_millis() as u64))
-            .collect::<Vec<_>>();
-        let q =
-            json!({"queue":queue,"rank":rank,"elapsed":elapsed as u64,"idle":idle,"rapid":rapid});
-        Some(s.request(&q, queue.len()).map(|i| i.checked_sub(1)))
-    })
-}
-
-pub fn run() -> Result<V> {
-    let mut policy = None;
-    let mut generation = None;
-    let mut last = 0;
-    let mut stdin = std::io::stdin().lock();
-    loop {
-        let mut line = String::new();
-        if stdin.by_ref().take(LIMIT as u64).read_line(&mut line)? == 0 {
-            break;
-        }
-        ensure!(line.ends_with('\n'), "Incomplete scheduling request.");
-        let input: V = serde_json::from_str(&line)?;
-        let g = input["generation"]
-            .as_u64()
-            .context("Missing generation.")?;
-        let serial = input["serial"].as_u64().context("Missing serial.")?;
-        ensure!(
-            serial > last && generation.is_none_or(|id| id == g),
-            "Stale scheduling request."
-        );
-        last = serial;
-        let q = &input["request"];
-        let choice = if let Some(rows) = q["sync"]["rows"].as_array() {
-            let mut ids = std::collections::HashSet::new();
-            ensure!(
-                rows.len() <= 256
-                    && rows
-                        .iter()
-                        .all(|r| r[0].is_string() && r[1].is_u64() && ids.insert(&r[0])),
-                "Invalid live inventory."
-            );
-            generation = Some(g);
-            0
-        } else {
-            ensure!(generation == Some(g), "Scheduler needs reconciliation.");
-            let queue: Vec<(u8, u64)> = serde_json::from_value(q["queue"].clone())?;
-            ensure!(
-                queue.len() <= 32 && queue.iter().all(|(r, _)| (1..=3).contains(r)),
-                "Invalid demand."
-            );
-            let number = |key: &str| q[key].as_u64().context("Invalid scheduling input.");
-            if policy.is_none() {
-                policy = Some(policy::Policy::new()?);
-            }
-            policy.as_mut().unwrap().choose(
-                number("rank")?.try_into()?,
-                number("elapsed")?,
-                number("idle")?,
-                number("rapid")?.try_into()?,
-                &queue,
-            )?
-        };
-        writeln!(
-            std::io::stdout(),
-            "{}",
-            json!({"generation":g,"serial":serial,"choice":choice})
-        )?;
-    }
-    Ok(V::Null)
+pub fn select(sample: &selection::Sample) -> Option<Result<Option<usize>>> {
+    let Ok(mut slot) = PLANNER.lock() else {
+        return Some(Ok(None));
+    };
+    let s = slot.as_mut()?;
+    Some(
+        s.request(&json!(sample), sample.len())
+            .map(|i| i.checked_sub(1)),
+    )
 }
 
 #[test]

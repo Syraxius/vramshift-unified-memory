@@ -41,7 +41,11 @@ $setup = Start-Process -FilePath .\VRAMShift-Setup-x64.exe -ArgumentList '--inst
 if ($setup.ExitCode -ne 0) { throw 'VRAMShift installation failed' }
 ~~~
 
-The Start shortcut points at the installed directory containing `vramshiftctl.exe`. Run the matching installer with `--remove` to remove only its version or use the previous installer to switch back. Close the managed apps and tray before switching versions. The user catalog is preserved.
+### Uninstall on Windows
+
+Finish GPU jobs, close the managed apps and quit VRAMShift from the tray. In **Settings → Apps → Installed apps**, search for **VRAMShift Unified Memory** and choose **… → Uninstall**. The updated installer registers one entry for the active version. Its uninstaller turns off sharing for that version and keeps models, settings and rollback copies.
+
+If you installed the original alpha.6 release or earlier, the entry may be missing. Turn off sharing first, then run the matching installer with `--remove`. The Start shortcut points to the version containing `vramshiftctl.exe`. To switch back, run the installer for the version you want to activate.
 
 ## Linux
 

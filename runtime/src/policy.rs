@@ -1,6 +1,6 @@
 //! Replay Lean decisions after a policy exit. Never replay device operations.
 use super::*;
-use scheduler::Pipe as Engine;
+use transport::Pipe as Engine;
 impl Engine {
     fn open(path: &Path, retired: u64) -> Result<Self> {
         let mut engine = Self::launch(
@@ -26,14 +26,7 @@ pub struct Policy {
     rapid: u8,
     certified: Option<(u64, u64)>,
 }
-pub fn class(rank: u8) -> &'static str {
-    match rank {
-        3 => "llm",
-        2 => "image",
-        1 => "video",
-        _ => unreachable!(),
-    }
-}
+pub use selection::class;
 impl Policy {
     pub fn new() -> Result<Self> {
         let exe = root()?
@@ -104,7 +97,10 @@ impl Policy {
     }
     pub fn claim(&mut self, rank: u8) -> Result<()> {
         let name = class(rank);
-        let next = self.epoch + 1;
+        let next = self
+            .epoch
+            .checked_add(1)
+            .context("Lease epoch exhausted.")?;
         ensure!(
             self.call(&format!("claim {name}"))? == format!("{name} {next}"),
             "Lean refused grant."
@@ -162,47 +158,11 @@ impl Policy {
         if waiting.is_empty() {
             return Ok(None);
         }
-        if let Some(reply) = scheduler::select(rank, elapsed, idle, self.rapid, waiting) {
-            // A temporary outage means no new selection. Keep the current
-            // owner and let the heartbeat reconcile a fresh scheduler.
+        let sample = selection::Sample::capture(rank, elapsed, idle, self.rapid, waiting);
+        if let Some(reply) = scheduler::select(&sample) {
+            // An unavailable scheduler cannot grant a new owner.
             return Ok(reply.unwrap_or(None));
         }
-        let q = waiting
-            .iter()
-            .map(|(r, t)| (*r, t.elapsed().as_millis() as u64))
-            .collect::<Vec<_>>();
-        Ok(self
-            .choose(rank, elapsed as u64, idle, self.rapid, &q)?
-            .checked_sub(1))
-    }
-    pub fn choose(
-        &mut self,
-        rank: u8,
-        elapsed: u64,
-        idle: u64,
-        rapid: u8,
-        waiting: &[(u8, u64)],
-    ) -> Result<usize> {
-        let ages = waiting
-            .iter()
-            .map(|(r, t)| format!("{}/{t}", class(*r)))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let n = self
-            .call(&format!("pick {rank} {elapsed} {idle} {ages}"))?
-            .parse::<usize>()?;
-        ensure!(n <= waiting.len(), "Invalid policy selection.");
-        if n > 0 && rank > 0 && rapid >= 3 {
-            let (requested, age) = waiting[n - 1];
-            match self
-                .call(&format!("cool {rapid} {elapsed} {rank} {requested} {age}"))?
-                .as_str()
-            {
-                "wait" => return Ok(0),
-                "ok" => (),
-                _ => bail!("Invalid cooldown decision."),
-            }
-        }
-        Ok(n)
+        Ok(sample.propose(|q| self.call(q))?.checked_sub(1))
     }
 }

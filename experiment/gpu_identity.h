@@ -46,6 +46,10 @@ static int allowed_device(CUdevice id) {
  * stay independent of the control thread's split and reorder operations. */
 static size_t device_charge[MAX_GPUS];
 static size_t remaining(CUdevice device) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (automatic && gpu_count == 1)
+        return pressure_left(CAP, pressure_left(charge, ram_mapped));
+#endif
     if (gpu_count == 1) return CAP-charge;
     if ((size_t)device >= gpu_count || device_charge[device] >= limits[device]) return 0;
     return limits[device] - device_charge[device];

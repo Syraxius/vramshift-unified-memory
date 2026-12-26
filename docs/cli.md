@@ -60,6 +60,12 @@ On native Linux with [alpha.2](install.md) or a newer verified build, set `{"Lin
 
 On a shared Windows row, `VRAMSHIFT_PINNED_MIB` sets a host snapshot cap in MiB. Use `0` for pageable storage or `auto` for a headroom-based limit. An explicit numeric cap must fit the app’s GPU budget. The legacy spelling `NVSB_PINNED_MIB` is accepted. Supplying both is an error.
 
+### Pending device operations
+
+In the development build, `status` can include `pending_operations` for explicit sessions. A device operation outstanding for at least 250 ms reports its logical `slot`, `operation`, `serial` and `elapsed_ms` in 250 ms increments. A slot can represent a multi-GPU group or a lane. Treat its serial as local to that slot's lifetime. Use the instance ID for Stop. A pending operation retains its reservation until the engine confirms the result. Check the [recovery view](#recover-after-an-unexpected-exit) if the worker disappears.
+
+For ordinary launches, use [automatic status](automatic.md#read-a-wait).
+
 ### Adaptive scheduling on a single GPU
 
 Windows automatically considers standard shared llama.cpp and ComfyUI rows with explicit GPU budgets. It reserves an extra 2 GiB per row for workspace before the Lean headroom check. The budget covers tracked allocations. It cannot limit every allocation inside a third-party app. Unknown budgets, custom transfers, host extensions and multi-card groups skip automatic pairing. Set `Exclusive` to `"true"` for predictable turns, including for profiles with measured peaks. Use `"false"` to clear that preference. The CLI returns `admission_mib` on a running row and the desktop shows the current mode.

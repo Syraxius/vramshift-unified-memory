@@ -62,10 +62,10 @@ static void sample_linux(WarmSample *sample) {
 static void recheck_after_unlock(void) {
     /* Even NVML initialization may call into CUDA. Never enter it while
        CUDA is locked, including the interval between save and restore. */
-    if (!seat || solo) return;
+    if (!admission.seat || admission.solo) return;
     uint64_t total, available;
-    if (!linux_memory(&total, &available) || total != warm.total || available < auto_margin / 2)
+    if (!linux_memory(&total, &available) || total != admission.warm.total || available < auto_margin / 2)
         room_for_growth();
-    else if (scratch_left > available - auto_margin / 2)
-        scratch_left = available - auto_margin / 2;
+    else if (admission.scratch_left > available - auto_margin / 2)
+        admission.scratch_left = available - auto_margin / 2;
 }

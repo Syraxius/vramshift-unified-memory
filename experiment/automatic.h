@@ -19,6 +19,9 @@
 #define auto_scratch_quantum 2097152ull
 #define auto_drift 33554432ull
 #define auto_async_min 2097152u
+#define auto_small_bytes 65536u
+#define auto_small_slots 1024u
+#define auto_small_ratio 32u
 #define auto_retry_limit 48u
 #define auto_retry_ms 64u
 #ifdef VRAMSHIFT_GRAPH_PACING
@@ -50,8 +53,16 @@ static const unsigned auto_native_exit[] = {0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 static const unsigned auto_async_mapping[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 static const unsigned auto_pool_local[] = {0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
 static const unsigned auto_retry_pool[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_small_route[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_pressure_fence[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_pressure_replace[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_pressure_move[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_fund[] = {0, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1};
+static const unsigned auto_preflight[] = {0, 0, 0, 1, 0, 2, 0, 1, 0, 4, 0, 1, 0, 2, 0, 1};
+static const unsigned auto_authority[] = {0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static const unsigned auto_operations[] = {0, 1, 1, 2, 3, 4, 5, 6, 7};
+static const unsigned auto_transitions[] = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 9, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static const unsigned auto_switch_due[] = {0, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1};
 static const unsigned auto_detach[] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1};
 static const unsigned auto_recall_query[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 static const unsigned auto_retire_async[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-static const unsigned auto_release[] = {0, 0, 0, 1};
-static const unsigned auto_open[] = {0, 0, 0, 1};

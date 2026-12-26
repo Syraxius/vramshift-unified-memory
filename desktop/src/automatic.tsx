@@ -14,6 +14,11 @@ export type AutoState = {
     priority: string;
     turns: number;
     tracked_mib: number | null;
+    operation?: string;
+    wait_reason?: string;
+    elapsed_ms?: number;
+    recovery_stage?: string;
+    last_memory_outcome?: string;
   }[];
   rules: Record<string, string>;
 };
@@ -30,6 +35,62 @@ export const states: Record<string, string> = {
   resident: "Stays resident",
   bypassed: "Native CUDA",
 };
+const waits: Record<string, string> = {
+  lease: "Waiting for another app to yield",
+  acquire: "Waiting to acquire the GPU lease",
+  unlock: "Retrying lease release",
+  driver: "Waiting for the driver to confirm state",
+  fence: "Waiting for GPU work to finish",
+  host_memory: "Waiting for system memory to save this app",
+  restore: "Waiting for memory to restore this app",
+};
+
+const memory: Record<string, string> = {
+  recovered: "Reached the free memory target",
+  contention: "Another call was in progress",
+  unsafe_mapping: "The mapping could not move safely",
+  incomplete_fence: "GPU work had not finished",
+  unsupported: "The driver lacks a required operation",
+  budget_exhausted: "Reached the transfer limit",
+  capacity: "Insufficient system memory",
+  no_candidate: "No eligible buffers fit",
+  scratch: "Temporary memory unavailable",
+  move_failed: "Transfer failed",
+  rolled_back: "Restored the original mapping",
+  driver_error: "The driver could not report capacity",
+  below_target: "Free memory remained below target",
+};
+
+export function WorkerDetails({ apps }: { apps: AutoState["apps"] }) {
+  const details = apps.filter((a) => a.wait_reason || a.last_memory_outcome);
+  if (!details.length) return null;
+  return (
+    <div
+      className="worker-details"
+      role="region"
+      aria-label="Worker diagnostics"
+    >
+      <h2>GPU handoffs</h2>
+      {details.map((a) => (
+        <div key={a.pid}>
+          <b>
+            {a.name} · PID {a.pid}
+          </b>
+          {a.wait_reason && (
+            <p>
+              {waits[a.wait_reason]} · {Math.floor((a.elapsed_ms ?? 0) / 1000)}{" "}
+              s
+            </p>
+          )}
+          {a.last_memory_outcome && (
+            <p>Last memory check · {memory[a.last_memory_outcome]}</p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const choices: Record<string, string> = {
   exclude: "Exclude",
   high: "High priority",
@@ -117,6 +178,12 @@ export function Automatic({
             </div>
             <div>
               <b>{states[app.state]}</b>
+              {app.wait_reason && (app.elapsed_ms ?? 0) >= 2000 && (
+                <small>
+                  {waits[app.wait_reason]} ·{" "}
+                  {Math.floor((app.elapsed_ms ?? 0) / 1000)} s
+                </small>
+              )}
               <small>
                 {app.turns} {app.turns === 1 ? "GPU turn" : "GPU turns"}
                 {app.tracked_mib

@@ -36,6 +36,22 @@ Use a trusted workload you already run. Keep existing ports, prompts, arguments 
 
 The [catalog checker](test-your-stack.md#separate-catalog-tests) is a separate tool for explicitly saved launch profiles. Automatic sharing works without it.
 
+## Read a wait
+
+In the development build, open **Diagnostics** or run `vramshiftctl auto status`. Find the worker by PID. The optional `operation` and `elapsed_ms` tell you how long the current phase and wait reason have been unchanged. A long wait alone cannot establish a hang.
+
+| `wait_reason` | What the controller is waiting for |
+| --- | --- |
+| `lease`, `acquire` | Another owner to yield or a lease attempt to succeed |
+| `fence` | Calls to drain before a safe pause |
+| `host_memory` | Space to save a snapshot |
+| `restore`, `driver` | Confirmation that memory is accessible again |
+| `unlock` | The OS to confirm release of the lease |
+
+`recovery_stage` summarizes that wait. `last_memory_outcome` describes the most recent pressure check and can remain visible after the worker resumes. For example, `rolled_back` means the worker reinstalled the original mapping after a failed move. `below_target` means the driver still reported less headroom than the target. An app can reject that reading before it requests any allocation. Older workers can omit these fields.
+
+Compare the next observation with the same PID and check the original job ID before taking action. A timeout grants no permission to retry a job or close a process. For saved CLI profiles, see [pending device operations](cli.md#pending-device-operations).
+
 ## Windows ComfyUI
 
 Start ComfyUI with its ordinary command. In the **source build**, PyTorch can use `cudaMallocAsync` with the Windows automatic worker. No allocator switch, app profile or model-specific launcher is required. [Verify a handoff](#verify-your-apps) on the CUDA process. A Python virtual environment can launch a second interpreter.
@@ -46,7 +62,11 @@ Under pressure the worker checks for completed frees before retrying a private a
 
 Some dynamic memory managers also keep [CUDA virtual memory handles](../experiment/app_vmm.h) open. On a single visible device without multicast support, the Windows worker can restore a private linear allocation at the same address under the same application handle. The allocation needs one complete, accessible mapping and at most one live private reference. Additional views or references keep that backing resident.
 
-**If a vision request reports too little free memory**, check whether the engine rejected the request before allocating. A low CUDA memory query can make VRAMShift release optional parked caches and query the driver again. A parked process can still own VRAM. Its tracked size does not tell you how much is free.
+**If an image encoder reports too little free memory**, the engine may have rejected the request before allocating. A parked process can still own VRAM. Its tracked size does not tell you how much is free.
+
+In the **Windows development build**, a low memory query can give the caller exclusive access, reclaim optional parked caches and move eligible private mappings of the active app to GPU-accessible RAM. The worker asks CUDA for a fresh reading after each change. No reserve or model setting changes. The same address remains usable, though repeatedly reading host memory can take longer. The worker can return these mappings to VRAM when temporary allocations are freed.
+
+This path requires one visible GPU, accessible host mappings, sufficient RAM and commit space, and a safe point with no other admitted caller. It leaves native pool pages, aliases, peer-accessible allocations and live captures alone. If the actual reading remains low, an engine can still reject the request. [Execution rules](execution.md) · [Windows tests](experiments/56-execution.md)
 
 For example, an engine that needs 539 MiB for an image encoder and keeps a 1,536 MiB reserve checks for at least **2,075 MiB free** before it requests memory. If the model also fails to start on its own, check the context size and any draft model separately. [How to test a vision handoff](verification.md#windows-vision-handoff-regression)
 

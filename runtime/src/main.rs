@@ -25,10 +25,12 @@ mod kit;
 mod linux;
 mod planning;
 mod policy;
+mod proposer;
 #[cfg(any(windows, test))]
 mod protocol;
 mod recovery;
 mod scheduler;
+mod selection;
 mod server;
 mod session;
 #[cfg(windows)]
@@ -37,6 +39,7 @@ mod spawn;
 mod ssh_session;
 #[cfg(test)]
 mod tests;
+mod transport;
 mod tuning;
 mod watch;
 #[cfg(windows)]
@@ -186,7 +189,7 @@ fn main() {
         Some("--scheduler") => {
             // The protocol has no terminal JSON envelope. If the guardian
             // closes its pipe, exit without another write to stdout.
-            if scheduler::run().is_err() {
+            if proposer::run().is_err() {
                 std::process::exit(1)
             }
             return;

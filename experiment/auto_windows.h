@@ -7,12 +7,15 @@
 #include "auto_retention.h"
 #endif
 
-static int owns_lease, active_pause;
-static U64 active_since;
-#ifdef VRAMSHIFT_RETURN_WINDOW
-static U64 restore_start, active_budget;
-#endif
-static int rested;
+#include "handoff.h"
+
+typedef struct {
+    U64 parked_at, active_since, restore_start, budget;
+    int rested, active_pause;
+    size_t tracked;
+    const char *blocked;
+} Schedule;
+static Schedule schedule;
 
 /* Withdrawal may follow a successful handoff. Release disposable host
  * shadows, but keep servicing frees of our original, still-live mappings.
@@ -75,16 +78,12 @@ static int auto_supported(void) {
     return 1;
 }
 
-static int restore_fits(void) {
-    size_t available = 0, total = 0;
+static int observe_restore(RestoreSample *out) {
     CUcontext popped;
     if (!context || real_CtxPushCurrent(context) != CUDA_SUCCESS) return 0;
-    CUresult rc = real_MemGetInfo(&available, &total);
+    CUresult rc = real_MemGetInfo(&out->available, &out->total);
     CUDA(real_CtxPopCurrent(&popped));
-    if (popped != context || rc != CUDA_SUCCESS || !warm_fits(&warm, total, available)) return 0;
-    uint64_t spare = available - warm.peak - auto_margin / 2;
-    if (scratch_left > spare) scratch_left = spare;
-    return 1;
+    return popped == context && rc == CUDA_SUCCESS;
 }
 
 static void reopen_idle_windows(void) {
@@ -100,192 +99,255 @@ static void reopen_idle_windows(void) {
 /* Called immediately after try_pause with the admission gate closed.
  * No host reservation, copy or unmap is needed for the preflight. */
 static int probe_idle_windows(void) {
-    if (initial_idle.tried || !first_writer()) return 0;
+    if (admission.initial_idle.tried || !first_writer()) return 0;
+    if (GetTickCount64()-schedule.active_since+auto_quiet_ms >= quantum) return 0;
     WarmSample early = {0};
     size_t available = 0, total = 0;
     int quiet = GetTickCount64() - last >= auto_idle_ms[0];
     if (count && quiet && real_MemGetInfo(&available, &total) == CUDA_SUCCESS)
         observe_warm(&early, total, available, charge);
-    if (!begin_idle_probe(&initial_idle, early, 1, quiet, submissions, GetTickCount64())) return 0;
+    if (!begin_idle_probe(&admission.initial_idle, early, 1, quiet, submissions, GetTickCount64())) return 0;
     reopen_idle_windows();
     return 1;
 }
 
-static void next_automatic(int phase, char *line, size_t cap) {
-    const char *op = NULL;
-    U64 id = epoch, parked_at = 0;
-    if (phase == PARKED || phase == RETRY) {
-        if (owns_lease) {
-            if (phase == PARKED && auto_release[owns_lease + 2 * (phase == PARKED)]) {
-                show_state("parked", bytes >> 20);
-                signal_interest(&warm);
-                while (!end_turn()) Sleep(100);
-                owns_lease = 0;
-                parked_at = GetTickCount64();
-#ifdef VRAMSHIFT_RETURN_WINDOW
-                window_prepare();
+/* Observe the live grant until a drain or withdrawal is due. The
+ * controller remains the sole status writer, even on memory pressure. */
+static int await_handoff(void) {
+    size_t reported = SIZE_MAX;
+    unsigned previous_memory = MEM_NONE;
+#ifndef VRAMSHIFT_RETURN_WINDOW
+    schedule.budget = quantum;
 #endif
-            } else {
-                /* No second grant during an incomplete restore. */
+    int cached = turns > 1;
+    for (;;) {
 #ifdef VRAMSHIFT_RETURN_WINDOW
-                window_admit(1);
-#endif
-                room_for_growth();
-                show_state("retrying", bytes >> 20);
-                Sleep(500);
-            }
-        }
-        if (!owns_lease) {
-            if (!turns) show_state("ready", 0);
-#ifdef VRAMSHIFT_RETURN_WINDOW
-            for (;;) {
-                DWORD wait = retained ? 16 : host_stage && !host_used ? auto_window_ttl : INFINITE;
-                if (WaitForSingleObject(wake, wait) != WAIT_TIMEOUT) break;
-                window_service(0);
-                if (GetTickCount64() - host_time >= auto_window_ttl) window_retire();
-            }
+        Sleep(window_fast ? 15 : 50);
 #else
-            WaitForSingleObject(wake, INFINITE);
+        Sleep(50);
 #endif
-            if (turns) {
-                U64 elapsed = GetTickCount64() - parked_at;
-                rested = elapsed >= auto_quiet_ms;
-                if (elapsed < 20) Sleep(20 - (DWORD)elapsed);
+#ifdef VRAMSHIFT_FIXED_INPUT
+        fixed_release();
+#endif
+        if (incompatible) return 0;
+        if (TryAcquireSRWLockShared(&heap)) {
+            size_t used = bytes >> 20;
+            ReleaseSRWLockShared(&heap);
+            unsigned memory = recovery_result();
+            if (reported != used || memory != previous_memory) {
+                schedule.tracked = used;
+                publish_state("active", used, schedule.blocked ? schedule.blocked : "-");
             }
-            show_state("waiting", bytes >> 20);
+            previous_memory = memory;
+            reported = used;
+        }
+        /* During runtime initialization the GPU can be quiet while the
+           loader is still on the CPU. Do not spend a standby probe
+           until the heap has a measurable working set. */
+        int regular = ordinary_waiter();
+        int interest_now = reported != SIZE_MAX && reported && joining();
+        int waiting = regular || interest_now;
+        if (cached && auto_trim[1 + 2 * !waiting +
+                4 * (GetTickCount64() - schedule.active_since >= auto_cache_ms)] &&
+            TryAcquireSRWLockExclusive(&heap)) {
+            /* The control thread is the only phase writer. Keep the
+               active app's heap stable while retiring idle copies. */
+            discard_shadows(blocks, count);
+            cached = 0;
+            ReleaseSRWLockExclusive(&heap);
+        }
+        /* An app can free its last tensor and stay open indefinitely.
+           Retire completed frees even if there is no next allocation.
+           Inspect heap state only after the last admitted call left. */
+        if (!waiting) {
+            if (schedule.blocked) {
+                schedule.blocked = NULL;
+                show_state("active", schedule.tracked);
+            }
+            AcquireSRWLockExclusive(&gate);
 #ifdef VRAMSHIFT_RETURN_WINDOW
-            window_announce();
+            int expire = host_stage && GetTickCount64() - host_time >= auto_window_ttl;
+#else
+            int expire = 0;
 #endif
-            while (!(owns_lease = take_turn())) Sleep(100);
-            if (!turns && !auto_supported()) {
-                /* Device placement outside the scope of a single-card
-                   session. Keep native allocations and never unmap them. */
+            if (!calls && (pending_frees || expire) &&
+                GetTickCount64() - last >= auto_idle_ms[0] && try_pause()) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+                if (expire) window_retire();
+#endif
+                reopen_idle_windows();
+            }
+            admission.initial_idle.sample = (WarmSample){0};
+            /* Only this thread writes sample. Serialize cancellation
+               with the growth latch under the admission gate. */
+            if (admission.active_probe.sample.peak) admission.active_probe = (ActiveProbe){0};
+            ReleaseSRWLockExclusive(&gate);
+            continue;
+        }
+        AcquireSRWLockExclusive(&gate);
+        U64 now = GetTickCount64();
+#ifdef VRAMSHIFT_RETURN_WINDOW
+        U64 restore = schedule.active_since - schedule.restore_start;
+        int guard = window_protect(window_fast, quantum, restore);
+        int idle = !calls && window_quiet(guard, now-schedule.active_since, now-last, schedule.rested, restore);
+#else
+        int idle = !calls && now - last >= auto_idle_ms[2 * schedule.rested];
+#endif
+        int due = handoff_due(regular, interest_now, idle, now,
+                              now - schedule.active_since >= schedule.budget, 0, &schedule.active_pause);
+        ReleaseSRWLockExclusive(&gate);
+        if (due) return 1;
+    }
+}
+
+static void await_demand(void) {
+    if (!turns) show_state("ready", 0);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    for (;;) {
+        DWORD wait = retained ? 16 : host_stage && !host_used ? auto_window_ttl : INFINITE;
+        if (WaitForSingleObject(wake, wait) != WAIT_TIMEOUT) break;
+        window_service(0);
+        if (GetTickCount64() - host_time >= auto_window_ttl) window_retire();
+    }
+#else
+    WaitForSingleObject(wake, INFINITE);
+#endif
+    if (turns) {
+        U64 elapsed = GetTickCount64() - schedule.parked_at;
+        schedule.rested = elapsed >= auto_quiet_ms;
+        if (elapsed < 20) Sleep(20 - (DWORD)elapsed);
+    }
+    show_state("waiting", bytes >> 20);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    window_announce();
+#endif
+    while (!take_turn()) {
+        publish_state("waiting", bytes >> 20, pending_unlock ? "unlock" : "acquire");
+        Sleep(100);
+    }
+}
+
+static void release_parked(void) {
+    signal_interest(&admission.warm);
+    while (!end_turn()) {
+        publish_state("saving", bytes >> 20, "unlock");
+        Sleep(100);
+    }
+    schedule.parked_at = GetTickCount64();
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    window_prepare();
+#endif
+}
+
+static void withdraw_active(void) {
+    for (;;) {
+        AcquireSRWLockExclusive(&gate);
+        int left = leave_managed_turn(1, running, incompatible, 0);
+        if (left) WakeAllConditionVariable(&changed);
+        ReleaseSRWLockExclusive(&gate);
+        if (left) return;
+        publish_state("resident", 0, "unlock");
+        Sleep(100);
+    }
+}
+
+static void confirm(Handoff *s, Decision d, HandReceipt r) {
+    if (!commit_turn(s, d, r)) fault("automatic-receipt", r);
+}
+
+static DWORD automatic_loop(void) {
+    Handoff s = {0};
+    for (;;) {
+        Decision d = decide_turn(s);
+        if (d.serial == UINT64_MAX || d.epoch < s.epoch) fault("automatic-counter", -1);
+        switch (d.action) {
+        case HA_ACQUIRE:
+            await_demand();
+            confirm(&s, d, HR_ACQUIRED);
+            break;
+        case HA_RESTORE: {
+            int retry = s.phase == HS_RETRY;
+            if (!turns && !retry && !auto_supported()) {
                 hold_residency("automatic mode needs one visible GPU");
-                show_state("bypassed", 0);
-                end_turn();
+                while (!end_turn()) {
+                    publish_state("resident", 0, "unlock");
+                    Sleep(100);
+                }
+                confirm(&s, d, HR_CANCELLED);
                 AcquireSRWLockExclusive(&gate);
                 running = 1;
                 WakeAllConditionVariable(&changed);
                 ReleaseSRWLockExclusive(&gate);
-                ExitThread(0);
+                break;
             }
 #ifdef VRAMSHIFT_RETURN_WINDOW
-            window_admit(0);
+            window_admit(retry);
 #endif
+            if (retry) {
+                room_for_growth();
+                show_state("retrying", bytes >> 20);
+                Sleep(500);
+            }
             show_state("restoring", bytes >> 20);
+            schedule.restore_start = GetTickCount64();
+            Outcome out = execute(retry ? RETRY : PARKED, (Command){CMD_RESTORE, d.epoch, 0});
+            confirm(&s, d, out.phase == RESTORED ? HR_RESTORED : HR_PRESSURE);
+            break;
         }
+        case HA_ADMIT: {
 #ifdef VRAMSHIFT_RETURN_WINDOW
-        restore_start = GetTickCount64();
+            window_detach();
 #endif
-        op = "restore";
-        id++;
-    } else if (phase == RESTORED && auto_open[owns_lease + 2 * (phase == RESTORED)]) {
+            finish_admission();
+            size_t tracked = bytes >> 20;
+            if (execute(RESTORED, (Command){CMD_OPEN, d.epoch, 0}).phase != ACTIVE)
+                fault("automatic-open", -1);
+            confirm(&s, d, HR_OPENED);
+            ++turns;
+            schedule.active_since = GetTickCount64();
 #ifdef VRAMSHIFT_RETURN_WINDOW
-        window_detach();
+            schedule.budget = window_turn(window_fast, quantum, schedule.active_since - schedule.restore_start);
 #endif
-        finish_admission();
-        ++turns;
-        active_since = GetTickCount64();
-#ifdef VRAMSHIFT_RETURN_WINDOW
-        active_budget = window_turn(window_fast, quantum, active_since - restore_start);
-#endif
-        show_state("active", bytes >> 20);
-        op = "open";
-    } else if (phase == DRAINED) {
-        show_state("saving", bytes >> 20);
-        op = "copy";
-    } else if (phase == COPIED) op = "unmap";
-    else if (phase == ACTIVE) {
-        size_t reported = SIZE_MAX;
-#ifndef VRAMSHIFT_RETURN_WINDOW
-        const U64 active_budget = quantum;
-#endif
-        int cached = turns > 1;
-        for (;;) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
-            Sleep(window_fast ? 15 : 50);
-#else
-            Sleep(50);
-#endif
-#ifdef VRAMSHIFT_FIXED_INPUT
-            fixed_release();
-#endif
-            if (incompatible) {
-                /* A permanently opaque process keeps its addresses and runs
-                   under the driver. Never take down a peer waiting on us.
-                   Serialize release with growth and capture reservations. */
-                AcquireSRWLockExclusive(&gate);
-                int left = leave_managed_turn(owns_lease, running, incompatible, phase != ACTIVE);
-                if (left) {
-                    owns_lease = 0;
-                    WakeAllConditionVariable(&changed);
-                }
-                ReleaseSRWLockExclusive(&gate);
-                if (!left) continue;
-                native_cleanup();
-                ExitThread(0);
-            }
-            if (TryAcquireSRWLockShared(&heap)) {
-                size_t used = bytes >> 20;
-                ReleaseSRWLockShared(&heap);
-                if (reported != used) show_state("active", used);
-                reported = used;
-            }
-            /* During runtime initialization the GPU can be quiet while the
-               loader is still on the CPU. Do not spend a standby probe
-               until the heap has a measurable working set. */
-            int regular = ordinary_waiter();
-            int interest_now = reported != SIZE_MAX && reported && joining();
-            int waiting = regular || interest_now;
-            if (cached && auto_trim[(phase == ACTIVE) + 2 * !waiting +
-                    4 * (GetTickCount64() - active_since >= auto_cache_ms)] &&
-                TryAcquireSRWLockExclusive(&heap)) {
-                /* The control thread is the only phase writer. Keep the
-                   active app's heap stable while retiring idle copies. */
-                discard_shadows(blocks, count);
-                cached = 0;
-                ReleaseSRWLockExclusive(&heap);
-            }
-            /* An app can free its last tensor and stay open indefinitely.
-               Retire completed frees even if there is no next allocation.
-               Inspect heap state only after the last admitted call left. */
-            if (!waiting) {
-                AcquireSRWLockExclusive(&gate);
-#ifdef VRAMSHIFT_RETURN_WINDOW
-                int expire = host_stage && GetTickCount64() - host_time >= auto_window_ttl;
-#else
-                int expire = 0;
-#endif
-                if (!calls && (pending_frees || expire) &&
-                    GetTickCount64() - last >= auto_idle_ms[0] && try_pause()) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
-                    if (expire) window_retire();
-#endif
-                    reopen_idle_windows();
-                }
-                initial_idle.sample = (WarmSample){0};
-                /* Only this thread writes sample. Serialize cancellation
-                   with the growth latch under the admission gate. */
-                if (active_probe.sample.peak) active_probe = (ActiveProbe){0};
-                ReleaseSRWLockExclusive(&gate);
-                continue;
-            }
-            AcquireSRWLockExclusive(&gate);
-            U64 now = GetTickCount64();
-#ifdef VRAMSHIFT_RETURN_WINDOW
-        U64 restore = active_since - restore_start;
-        int guard = window_protect(window_fast, quantum, restore);
-        int idle = !calls && window_quiet(guard, now-active_since, now-last, rested, restore);
-#else
-            int idle = !calls && now - last >= auto_idle_ms[2 * rested];
-#endif
-            active_pause = both && active_due(regular, interest_now, idle, now);
-            ReleaseSRWLockExclusive(&gate);
-            if (active_pause || (!active_probe.sample.peak && auto_demand_due[regular + 2 * interest_now +
-                    4 * (now - active_since >= active_budget) + 8 * idle])) break;
+            schedule.tracked = tracked;
+            schedule.blocked = NULL;
+            show_state("active", tracked);
+            break;
         }
-        op = "pause";
+        case HA_MONITOR: {
+            if (!await_handoff()) {
+                withdraw_active();
+                confirm(&s, d, HR_WITHDRAWN);
+                break;
+            }
+            Outcome out = execute(ACTIVE, (Command){CMD_PAUSE, d.epoch, 0});
+            if (out.phase == DRAINED) confirm(&s, d, HR_DRAINED);
+            else if (out.effect == HOST_PRESSURE || out.effect == BUSY_GATE) {
+                schedule.blocked = out.effect == HOST_PRESSURE ? "host_memory" : "fence";
+                publish_state("active", schedule.tracked, schedule.blocked);
+                if (out.effect == HOST_PRESSURE) Sleep(500);
+            }
+            break;
+        }
+        case HA_COPY:
+            show_state("saving", bytes >> 20);
+            if (execute(DRAINED, (Command){CMD_COPY, d.epoch, 0}).phase != COPIED)
+                fault("automatic-copy", -1);
+            confirm(&s, d, HR_COPIED);
+            break;
+        case HA_UNMAP:
+            if (execute(COPIED, (Command){CMD_UNMAP, d.epoch, 0}).phase != PARKED)
+                fault("automatic-unmap", -1);
+            confirm(&s, d, HR_UNMAPPED);
+            break;
+        case HA_RELEASE:
+            release_parked();
+            confirm(&s, d, HR_RELEASED);
+            show_state("parked", bytes >> 20);
+            break;
+        case HA_STOP:
+            show_state("bypassed", 0);
+            native_cleanup();
+            return 0;
+        }
     }
-    if (!op) fault("automatic-phase", phase);
-    snprintf(line, cap, "%s %llu", op, id);
 }

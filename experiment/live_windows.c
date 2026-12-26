@@ -19,6 +19,8 @@
 #include "compact.h"
 #include <setjmp.h>
 #include "auto_native.h"
+#include "auto_small.h"
+static SmallLedger small_ledger;
 static HANDLE wake;
 static jmp_buf setup_failure;
 static DWORD setup_thread;
@@ -64,10 +66,19 @@ typedef struct {
     size_t accessed;
     unsigned remote_age;
     int previous_light, candidate, remote;
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    int movable, in_ram;
+#endif
 #endif
 } Block;
 static Block blocks[MAX_BLOCKS];
 static size_t count, charge, bytes, gran;
+#ifdef VRAMSHIFT_RETURN_WINDOW
+#include "pressure_policy.h"
+/* Logical charge includes both tiers. This counter includes only live
+   GPU-accessible host mappings and never credits ordinary snapshots. */
+static size_t ram_mapped;
+#endif
 static size_t pinned_bytes, pin_limit, cold_bytes;
 static int extended_reports, fast_save, incremental;
 #ifdef NVSB_APP
@@ -224,7 +235,7 @@ static void admit_call(int may_write) {
     ReleaseSRWLockExclusive(&gate);
 }
 
-enum CallType { CALL_RANGE, CALL_OPAQUE, CALL_GROW, CALL_CAPTURE, CALL_GRAPH };
+enum CallType { CALL_RANGE, CALL_OPAQUE, CALL_GROW, CALL_CAPTURE, CALL_GRAPH, CALL_RECHECK };
 #ifdef NVSB_APP
 /* Snapshotted only at a drained single-device sample. */
 static size_t auto_gran;
@@ -235,7 +246,7 @@ static void begin_observed(int may_write, enum CallType kind, size_t allocation)
     END(entry_time, gate);
 #ifdef VRAMSHIFT_GRAPH_PACING
     if (kind == CALL_GRAPH && automatic && running && !incompatible && !probing &&
-        !captures && !capture_held && !calls && (seat == 1 || seat == 2)) {
+        !captures && !admission.capture_held && !calls && (admission.seat == 1 || admission.seat == 2)) {
         DWORD delay = pace_delay(GetTickCount64());
         if (delay) SleepConditionVariableSRW(&changed, &gate, delay, 0);
     }
@@ -254,9 +265,9 @@ static void begin_observed(int may_write, enum CallType kind, size_t allocation)
     for (;;) {
         if (running) {
 #ifdef NVSB_APP
-            if ((kind == CALL_GROW &&
-                 !(automatic && allocation && !incompatible && !captures &&
-                   use_scratch(allocation, auto_gran)) && !room_for_growth()) ||
+            if (((kind == CALL_RECHECK || kind == CALL_GROW) &&
+                 !admit_growth(kind == CALL_GROW, kind == CALL_RECHECK,
+                               automatic && !incompatible && !captures, allocation, auto_gran)) ||
                 (kind == CALL_CAPTURE && !can_capture())) {
                 /* Leave admission open while requesting space. The control
                    thread must be able to drain us and release our slot. */
@@ -297,7 +308,7 @@ static void leave(void) {
     last = GetTickCount64();
     --calls;
 #ifdef NVSB_APP
-    if (!calls && !captures && capture_held) release_capture();
+    if (!calls && !captures && admission.capture_held) release_capture();
 #endif
     ReleaseSRWLockExclusive(&gate);
     END(exit_time, gate);
@@ -647,8 +658,14 @@ static U64 peers[MAX_GPUS];
 #ifdef NVSB_APP
 #include "peer_access.h"
 #endif
+#ifdef VRAMSHIFT_RETURN_WINDOW
+#include "pressure_map.h"
+#else
+#define map_private(b, sync, due) map_block(b)
+#define pressure_forget(b) ((void)0)
+#endif
 
-static CUresult allocate(CUdeviceptr *ptr, size_t n) {
+static CUresult allocate(CUdeviceptr *ptr, size_t n, int synchronous) {
     if (!ptr || !n) return CUDA_ERROR_INVALID_VALUE;
     CUcontext current;
     CUdevice device;
@@ -666,6 +683,17 @@ static CUresult allocate(CUdeviceptr *ptr, size_t n) {
     if (!gran || gran > CAP || n > SIZE_MAX - gran) return CUDA_ERROR_OUT_OF_MEMORY;
     size_t span = ((n + gran - 1) / gran) * gran;
 #ifdef NVSB_APP
+    if (small_route(&small_ledger, automatic, synchronous,
+                    gpu_count == 1 && !captures && !incompatible, n, gran)) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+        /* Driver growth has no known physical bound. Return any optional
+           cache before entering CUDA and never count this as parked space. */
+        window_growth(0);
+#endif
+        CUresult rc = real_MemAlloc(ptr, n);
+        if (rc == CUDA_SUCCESS) small_record(&small_ledger, *ptr);
+        return rc;
+    }
     /* A fit in a paid-for page needs neither table space nor new credit. */
     int pack = compact_pages && gpu_count == 1 && !remote_mode && !host_limit &&
         !captures && !incompatible && !peers[device] && pack_eligible(gran, n);
@@ -678,11 +706,17 @@ static CUresult allocate(CUdeviceptr *ptr, size_t n) {
             /* Optional headroom failed. A normal allocation still fits. */
         }
     }
+#else
+    (void)synchronous;
 #endif
-    if (n > CAP - charge || count == MAX_BLOCKS) return CUDA_ERROR_OUT_OF_MEMORY;
-    if (span > remaining(device)) return CUDA_ERROR_OUT_OF_MEMORY;
+    if (count == MAX_BLOCKS) return CUDA_ERROR_OUT_OF_MEMORY;
 #ifdef VRAMSHIFT_RETURN_WINDOW
     window_growth(span);
+    size_t room = remaining(device);
+    if (span > room && (!pressure_eligible(synchronous) || span - room > pressure_room()))
+        return CUDA_ERROR_OUT_OF_MEMORY;
+#else
+    if (span > remaining(device)) return CUDA_ERROR_OUT_OF_MEMORY;
 #endif
 #ifdef NVSB_APP
     /* One client reservation, many independently reclaimable mappings.
@@ -703,13 +737,14 @@ static CUresult allocate(CUdeviceptr *ptr, size_t n) {
                 .span = span - offset < width ? span - offset : width };
             rc = make_snapshot(&part);
             if (rc == CUDA_SUCCESS) {
-                rc = map_block(&part);
+                rc = map_private(&part, synchronous, offset);
                 if (rc != CUDA_SUCCESS) drop_snapshot(&part);
             }
             if (rc != CUDA_SUCCESS) {
                 while (count > original) {
                     Block *prev = &blocks[--count];
                     CUDA(real_MemUnmap(prev->ptr, prev->span));
+                    pressure_forget(prev);
                     drop_snapshot(prev);
                 }
                 CUDA(real_MemAddressFree(base, span));
@@ -747,7 +782,7 @@ static CUresult allocate(CUdeviceptr *ptr, size_t n) {
     START(map_time);
     CUresult rc = real_MemAddressReserve(&b.ptr, span, 0, 0, 0);
     if (rc == CUDA_SUCCESS) {
-        rc = map_block(&b);
+        rc = map_private(&b, synchronous, 0);
         if (rc != CUDA_SUCCESS) CUDA(real_MemAddressFree(b.ptr, span));
     }
     END(map_time, map);
@@ -774,7 +809,7 @@ static CUresult CUDAAPI track_MemAlloc(CUdeviceptr *ptr, size_t n) {
 #ifdef VRAMSHIFT_RETURN_WINDOW
     if (native) window_growth(0);
 #endif
-    CUresult rc = native ? real_MemAlloc(ptr, n) : allocate(ptr, n);
+    CUresult rc = native ? real_MemAlloc(ptr, n) : allocate(ptr, n, 1);
     if (automatic && !native && rc == CUDA_ERROR_NOT_SUPPORTED) {
         hold_residency("unsupported allocation");
         rc = real_MemAlloc(ptr, n);
@@ -815,6 +850,7 @@ static CUresult release_mapping(size_t i, CUdeviceptr ptr, int ordered) {
             if (blocks[j].allocation != ptr) { j++; continue; }
             Block part = blocks[j];
             CUDA(real_MemUnmap(part.ptr, part.span));
+            pressure_forget(&part);
             device_charge[part.device] -= part.span;
             total += part.span;
             bytes -= part.request;
@@ -828,11 +864,17 @@ static CUresult release_mapping(size_t i, CUdeviceptr ptr, int ordered) {
     else if (i < count && (blocks[i].direct || blocks[i].allocation)) rc = CUDA_ERROR_INVALID_VALUE;
     else
 #endif
-    if (i == count) rc = real_MemFree(ptr);
+    if (i == count) {
+        rc = real_MemFree(ptr);
+#ifdef NVSB_APP
+        if (automatic && rc == CUDA_SUCCESS) small_forget(&small_ledger, ptr, 1);
+#endif
+    }
     else {
         Block b = blocks[i];
         if (!ordered) CUDA(real_CtxSynchronize());
         CUDA(real_MemUnmap(b.ptr, b.span));
+        pressure_forget(&b);
         CUDA(real_MemAddressFree(b.ptr, b.span));
         drop_snapshot(&b);
         device_charge[b.device] -= b.span;
@@ -847,14 +889,36 @@ static CUresult release_mapping(size_t i, CUdeviceptr ptr, int ordered) {
 #ifdef NVSB_APP
 #include "auto_async.h"
 #endif
+#ifdef VRAMSHIFT_RETURN_WINDOW
+#include "pressure_active.h"
+#endif
 
 static CUresult CUDAAPI track_MemFree(CUdeviceptr ptr) {
     enter();
     AcquireSRWLockExclusive(&heap);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    size_t prior_charge = charge;
+#endif
     START(release_time);
     CUresult rc = release_mapping(find_mapping(ptr), ptr, 0);
     END(release_time, release);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (ram_mapped && pressure_anchor && prior_charge > pressure_peak) pressure_peak = prior_charge;
+    int promote = automatic && rc == CUDA_SUCCESS && ram_mapped && !captures && !incompatible &&
+        charge < prior_charge && pressure_return_due(pressure_anchor, pressure_peak, charge);
+#ifdef VRAMSHIFT_TRACE_PRESSURE
+    if (ram_mapped && prior_charge != charge)
+        fprintf(stderr, "RETURN anchor=%zu prior=%zu now=%zu promote=%d\n",
+            pressure_anchor>>20, prior_charge>>20, charge>>20, promote);
+#endif
+#endif
     ReleaseSRWLockExclusive(&heap);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (promote) {
+        size_t free_now, total;
+        pressure_balance(&free_now, &total, 1);
+    }
+#endif
     leave();
     return rc;
 }
@@ -874,18 +938,36 @@ static CUresult CUDAAPI track_MemGetInfo(size_t *available, size_t *total) {
 #endif
         CUresult actual = real_MemGetInfo(available, total);
 #ifdef VRAMSHIFT_RETURN_WINDOW
-        /* On a low preflight, revoke only the parked caches for this turn.
-           Never add predicted credit or substitute the first sample if the
-           second query fails. No active peer or capture is interrupted. */
-        if (actual == CUDA_SUCCESS && available && total && available != total &&
-            window_low(*available, *total)) {
-            AcquireSRWLockExclusive(&heap);
-            unsigned recall = auto_recall_query[(*available <= *total) +
-                2 * !!window_allowance + 4 * (!captures && !incompatible) + 8];
-            if (recall) window_growth(0);
-            ReleaseSRWLockExclusive(&heap);
-            if (recall) actual = real_MemGetInfo(available, total);
+        /* Leave the reader before asking for both seats. A waiting reader
+           must never prevent the very checkpoint that would unblock it.
+           Re-sample after each stage. Never add projected free space. */
+        unsigned pending = CONSOLIDATE | RECALL | RELOCATE;
+        int recovering = 0;
+        while (actual == CUDA_SUCCESS && available && total && available != total) {
+            QueryStep step = next_query(&pending, window_low(*available, *total));
+            if (step == REPORT) break;
+            recovering = 1;
+            if (step == CONSOLIDATE) {
+                AcquireSRWLockShared(&gate);
+                int shared = preflight_shared(!incompatible && !captures);
+                ReleaseSRWLockShared(&gate);
+                if (!shared) continue;
+                leave();
+                begin_observed(0, CALL_RECHECK, 0);
+                actual = real_MemGetInfo(available, total);
+            } else if (step == RECALL) {
+                AcquireSRWLockExclusive(&heap);
+                unsigned recall = auto_recall_query[facts(*available <= *total,
+                    !!window_allowance, !captures && !incompatible, 1)];
+                if (recall) window_growth(0);
+                ReleaseSRWLockExclusive(&heap);
+                if (recall) actual = real_MemGetInfo(available, total);
+            } else {
+                actual = pressure_balance(available, total, 0);
+            }
         }
+        if (actual != CUDA_SUCCESS) record_recovery(MEM_DRIVER);
+        else if (recovering && (pending & RELOCATE)) record_recovery(MEM_RECOVERED);
 #endif
         leave();
 #ifdef VRAMSHIFT_PRESSURE_LAB
@@ -987,6 +1069,7 @@ static void report(const char *name) {
  * snapshots and virtual reservations survive a retry of the same grant. */
 static void unmap_checked(Block *b) {
     CUDA(real_MemUnmap(b->ptr, b->span));
+    pressure_forget(b);
 #ifdef NVSB_APP
     if (b->private_handle && !b->released) {
         if (b->handle_refs != 1 || !b->physical) fault("handle-ownership", -1);
@@ -1040,7 +1123,13 @@ static int map_range(size_t first, size_t end) {
 #ifdef NVSB_APP
         else if (remote_restore(&blocks[i])) rc = CUDA_SUCCESS;
 #endif
-        else rc = map_block(&blocks[i]);
+        else {
+            rc = map_block(&blocks[i]);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            if (rc == CUDA_ERROR_OUT_OF_MEMORY && blocks[i].movable)
+                rc = pressure_map_host(&blocks[i]);
+#endif
+        }
         if (rc == CUDA_ERROR_OUT_OF_MEMORY) {
             while (i) unmap_checked(&blocks[--i]);
             return 0;
@@ -1313,6 +1402,16 @@ static void park(void) {
 }
 
 enum Phase { PARKED, RETRY, RESTORED, ACTIVE, DRAINED, PARTIAL, COPIED };
+typedef enum {
+    CMD_RESTORE, CMD_OPEN, CMD_PAUSE, CMD_COPY, CMD_UNMAP, CMD_STATUS, CMD_BACK,
+    CMD_WINDOW, CMD_LOADTO, CMD_SPILL, CMD_PRELOAD, CMD_DISCARD, CMD_PREPARE, CMD_TRIM, CMD_KEEP
+} CommandOp;
+
+typedef struct { CommandOp op; U64 id; unsigned keep_mib; } Command;
+typedef enum { DONE, BUSY_GATE, PROBE_ONLY, HOST_PRESSURE } Effect;
+typedef struct { enum Phase phase; Effect effect; } Outcome;
+static Outcome execute(enum Phase phase, Command cmd);
+
 #ifdef NVSB_APP
 #include "duplex.h"
 #include "auto_windows.h"
@@ -1357,258 +1456,277 @@ static void pipe_command(char *line, size_t capacity_bytes) {
     line[len] = 0;
 }
 
-static DWORD WINAPI control(void *arg) {
-    (void)arg;
-    enum Phase phase = PARKED;
-    if (!automatic) explicit_setup();
-    for (;;) {
-        char line[80], op[16] = {0}, extra;
+static Command read_command(void) {
+    static const char *const names[] = {
+        "restore", "open", "pause", "copy", "unmap", "status", "back", "window",
+        "loadto", "spill", "preload", "discard", "prepare", "trim", "keep"
+    };
+    char line[80], op[16] = {0}, extra;
+    pipe_command(line, sizeof line);
+    U64 id = 0;
+    unsigned keep_mib = 0;
+    if (strchr(line, '-')) fault("protocol", -1);
+    if (sscanf(line, "%15[a-z] %llu%c", op, &id, &extra) != 2) {
+        if (!extended_reports || (strcmp(op, "pause") && strcmp(op, "keep") && strcmp(op, "preload") &&
+            strcmp(op, "window") && strcmp(op, "loadto")) ||
+            sscanf(line, "%15[a-z] %llu %u%c", op, &id, &keep_mib, &extra) != 3 ||
+            keep_mib > 20480) fault("protocol", -1);
+    }
+    for (unsigned i = 0; i < sizeof names / sizeof *names; ++i)
+        if (!strcmp(op, names[i])) return (Command){(CommandOp)i, id, keep_mib};
+    fault("protocol", -1);
+}
+
+/* The device executor never chooses the next operation. Only explicit
+ * sessions use wire epochs and transfer extensions. A busy gate, a probe
+ * and host pressure all leave the current grant intact. */
+static Outcome execute(enum Phase phase, Command cmd) {
+    CommandOp op = cmd.op;
+    U64 id = cmd.id;
 #ifdef NVSB_APP
-        if (automatic) next_automatic(phase, line, sizeof line);
-        else
+    unsigned keep_mib = cmd.keep_mib;
 #endif
-            pipe_command(line, sizeof line);
-        U64 id = 0;
-        unsigned keep_mib = 0;
-        if (strchr(line, '-')) fault("protocol", -1);
-        if (sscanf(line, "%15[a-z] %llu%c", op, &id, &extra) != 2) {
-            if (!extended_reports || (strcmp(op, "pause") && strcmp(op, "keep") && strcmp(op, "preload") &&
-                strcmp(op, "window") && strcmp(op, "loadto")) ||
-                sscanf(line, "%15[a-z] %llu %u%c", op, &id, &keep_mib, &extra) != 3 ||
-                keep_mib > 20480) fault("protocol", -1);
-        }
-        AcquireSRWLockExclusive(&gate);
-        if (!strcmp(op, "restore") &&
-            ((phase == PARKED && id > epoch) || (phase == RETRY && id >= epoch))) {
-            epoch = id;
+    AcquireSRWLockExclusive(&gate);
+    if (op == CMD_RESTORE &&
+        (automatic || (phase == PARKED && id > epoch) || (phase == RETRY && id >= epoch))) {
+        if (!automatic) epoch = id;
 #ifdef NVSB_APP
-            join_matcher();
-            issued_bytes = 0;
+        join_matcher();
+        issued_bytes = 0;
 #endif
-            START(restore_time);
-            int success = restore();
-            discard_prepared();
-            END(restore_time, transfer);
-            if (success) {
-                phase = RESTORED;
+        START(restore_time);
+        int success = restore();
+        discard_prepared();
+        END(restore_time, transfer);
+        if (success) {
+            phase = RESTORED;
 #ifdef NVSB_APP
-                if (InterlockedExchange(&repaired, 0) && getenv("NVSB_RECOVERY")) {
-                    char notice[64];
-                    snprintf(notice, sizeof notice, "repaired %llu\n", epoch);
-                    send_line(notice);
-                }
-#endif
-                report("restored");
-            } else {
-                phase = RETRY;
-#ifdef NVSB_APP
-                if (backing.failed && getenv("NVSB_RECOVERY")) report("backing");
-                else
-#endif
-                    report("pressure");
+            if (!automatic && InterlockedExchange(&repaired, 0) && getenv("NVSB_RECOVERY")) {
+                char notice[64];
+                snprintf(notice, sizeof notice, "repaired %llu\n", epoch);
+                send_line(notice);
             }
-        } else if (epoch != id) fault("epoch", -1);
+#endif
+            report("restored");
+        } else {
+            phase = RETRY;
 #ifdef NVSB_APP
-        else if (backing.threshold && !strcmp(op, "back") && phase == PARKED && epoch && !preloaded) {
-            reclaim_host(1);
-            report("backed");
+            if (backing.failed && getenv("NVSB_RECOVERY")) report("backing");
+            else
+#endif
+                report("pressure");
         }
-        else if (overlap && double_buffer && !strcmp(op, "window") &&
-                 (phase == DRAINED || phase == PARTIAL) && keep_mib && count > 1) {
-            size_t released = spill_window((size_t)keep_mib << 20);
-            char reply[96];
-            snprintf(reply, sizeof reply, "windowed %llu %u %zu\n", epoch, keep_mib, released);
-            send_line(reply);
-            phase = PARTIAL;
-        } else if (overlap && double_buffer && !strcmp(op, "loadto") &&
-                   phase == PARKED && epoch && count && ((size_t)keep_mib << 20) > issued_bytes) {
-            issued_bytes = (size_t)keep_mib << 20;
-            size_t used = preload_prefix(issued_bytes);
-            char reply[96];
-            snprintf(reply, sizeof reply, "loaded %llu %u %zu\n", epoch, keep_mib, used);
-            send_line(reply);
-        } else if (overlap && !strcmp(op, "spill") && phase == DRAINED && !spilled && count > 1) {
-            size_t released = spill_prefix();
-            char reply[96];
-            snprintf(reply, sizeof reply, "spilled %llu %zu\n", epoch, released);
-            send_line(reply);
-            if (spilled) phase = PARTIAL;
-        } else if (overlap && !strcmp(op, "preload") && phase == PARKED && epoch && count && keep_mib && !preloaded) {
-            size_t used = preload_prefix((size_t)keep_mib << 20);
-            char reply[96];
-            snprintf(reply, sizeof reply, "preloaded %llu %zu\n", epoch, used);
-            send_line(reply);
-        } else if (overlap && !strcmp(op, "discard") && phase == PARKED) {
-            cancel_preload();
-            report("discarded");
-        } else if (adaptive && !strcmp(op, "prepare") && phase == PARKED && epoch && count) {
-            char prepared[80];
-            snprintf(prepared, sizeof prepared, "prepared %llu %zu\n", epoch, prepare_uploads());
-            send_line(prepared);
-        } else if (adaptive && !strcmp(op, "trim") && (phase == PARKED || phase == RETRY) && retained) {
-            join_matcher();
-            cancel_preload();
-            trim_parked();
-            report("trimmed");
-        } else if (adaptive && !strcmp(op, "keep") && phase == DRAINED && count && !retained && keep_mib) {
+    } else if (!automatic && epoch != id) fault("epoch", -1);
+#ifdef NVSB_APP
+    else if (backing.threshold && op == CMD_BACK && phase == PARKED && epoch && !preloaded) {
+        reclaim_host(1);
+        report("backed");
+    }
+    else if (overlap && double_buffer && op == CMD_WINDOW &&
+             (phase == DRAINED || phase == PARTIAL) && keep_mib && count > 1) {
+        size_t released = spill_window((size_t)keep_mib << 20);
+        char reply[96];
+        snprintf(reply, sizeof reply, "windowed %llu %u %zu\n", epoch, keep_mib, released);
+        send_line(reply);
+        phase = PARTIAL;
+    } else if (overlap && double_buffer && op == CMD_LOADTO &&
+               phase == PARKED && epoch && count && ((size_t)keep_mib << 20) > issued_bytes) {
+        issued_bytes = (size_t)keep_mib << 20;
+        size_t used = preload_prefix(issued_bytes);
+        char reply[96];
+        snprintf(reply, sizeof reply, "loaded %llu %u %zu\n", epoch, keep_mib, used);
+        send_line(reply);
+    } else if (overlap && op == CMD_SPILL && phase == DRAINED && !spilled && count > 1) {
+        size_t released = spill_prefix();
+        char reply[96];
+        snprintf(reply, sizeof reply, "spilled %llu %zu\n", epoch, released);
+        send_line(reply);
+        if (spilled) phase = PARTIAL;
+    } else if (overlap && op == CMD_PRELOAD && phase == PARKED && epoch && count && keep_mib && !preloaded) {
+        size_t used = preload_prefix((size_t)keep_mib << 20);
+        char reply[96];
+        snprintf(reply, sizeof reply, "preloaded %llu %zu\n", epoch, used);
+        send_line(reply);
+    } else if (overlap && op == CMD_DISCARD && phase == PARKED) {
+        cancel_preload();
+        report("discarded");
+    } else if (adaptive && op == CMD_PREPARE && phase == PARKED && epoch && count) {
+        char prepared[80];
+        snprintf(prepared, sizeof prepared, "prepared %llu %zu\n", epoch, prepare_uploads());
+        send_line(prepared);
+    } else if (adaptive && op == CMD_TRIM && (phase == PARKED || phase == RETRY) && retained) {
+        join_matcher();
+        cancel_preload();
+        trim_parked();
+        report("trimmed");
+    } else if (adaptive && op == CMD_KEEP && phase == DRAINED && count && !retained && keep_mib) {
+        retain_backing((size_t)keep_mib << 20);
+        if (!count) {
+            CUcontext popped;
+            CUDA(real_CtxPopCurrent(&popped));
+        }
+        report("kept");
+    }
+#endif
+    else if (op == CMD_OPEN && phase == RESTORED) {
+        phase = ACTIVE;
+        running = 1;
+        requested = 0;
+#ifdef NVSB_APP
+        layer_inputs = 0;
+#endif
+        last = GetTickCount64();
+        WakeAllConditionVariable(&changed);
+        report("opened");
+        join_backing();
+    } else if (op == CMD_STATUS && phase == ACTIVE) {
+        START(poll_time);
+        report(incompatible ? "blocked" : "status");
+        END(poll_time, poll);
+#ifdef VRAMSHIFT_TRACE_VOLUME
+        print_volume();
+#endif
+#ifdef NVSB_COSTS
+        print_costs();
+#endif
+    } else if (op == CMD_PAUSE && phase == ACTIVE) {
+        if (!(gpu_count > 1 ? try_group_pause() : try_pause())) {
+#ifdef NVSB_APP
+            if (automatic) admission.initial_idle = (IdleProbe){ .tried = 1 };
+#endif
+            report(incompatible ? "blocked" : "busy");
+            ReleaseSRWLockExclusive(&gate);
+            return (Outcome){phase, BUSY_GATE};
+        }
+#ifdef NVSB_APP
+        WarmSample prior = {0};
+        if (automatic) {
+            if (schedule.active_pause) {
+                /* The context marker has completed. Only release a
+                   reservation here. Never save or unmap this process. */
+                admission.initial_idle = (IdleProbe){ .tried = 1 };
+                WarmSample sample = active_prior(&admission.active_probe);
+                size_t available = 0, total = 0;
+                if (count && real_MemGetInfo(&available, &total) == CUDA_SUCCESS)
+                    observe_warm(&sample, total, available, charge);
+                else sample = (WarmSample){0};
+                unsigned result = active_step(&admission.active_probe, sample, still_requested(), GetTickCount64());
+                if (result == VALIDATE_ACTIVE) {
+                    auto_gran = gran;
+                    if (!share_here(&sample)) decline_offer();
+                } else if (result == REFUSE_ACTIVE) decline_offer();
+                reopen_idle_windows();
+                ReleaseSRWLockExclusive(&gate);
+                return (Outcome){phase, PROBE_ONLY};
+            }
+            if (probe_idle_windows()) {
+                ReleaseSRWLockExclusive(&gate);
+                return (Outcome){phase, PROBE_ONLY};
+            }
+            /* Consume before any fallible host reservation. */
+            prior = idle_prior(&admission.initial_idle, admission.warm, first_writer(), submissions, GetTickCount64());
+            WarmSample candidate = {0};
+            if (admission.both && prior.peak && count && joining()) {
+                size_t available = 0, total = 0;
+                candidate = prior;
+                if (real_MemGetInfo(&available, &total) == CUDA_SUCCESS)
+                    observe_warm(&candidate, total, available, charge);
+                else prior = admission.warm;
+            }
+            unsigned action = standby_action(candidate.proven);
+            if (action != PARK) {
+                auto_gran = gran;
+                if (action != INVITE || !share_here(&candidate)) decline_offer();
+                reopen_idle_windows();
+                ReleaseSRWLockExclusive(&gate);
+                return (Outcome){phase, PROBE_ONLY};
+            }
+        }
+        remote_drain();
+#endif
+        if (count) {
+            split_backing();
+#ifdef NVSB_APP
             retain_backing((size_t)keep_mib << 20);
-            if (!count) {
+            if (automatic && !prepare_shadows(blocks, count)) {
+                /* Nothing has been copied or unmapped. Restore the table
+                   and keep the lease. The application can free memory. */
+                CUcontext popped;
+                CUDA(real_CtxPopCurrent(&popped));
+                join_backing();
+                running = 1;
+                WakeAllConditionVariable(&changed);
+                ReleaseSRWLockExclusive(&gate);
+                return (Outcome){phase, HOST_PRESSURE};
+            }
+#endif
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            if (automatic) {
+                window_keep();
+                window_pin();
+            }
+#endif
+            if (!count && gpu_count==1) {
                 CUcontext popped;
                 CUDA(real_CtxPopCurrent(&popped));
             }
-            report("kept");
+        }
+#ifdef NVSB_APP
+        /* A failed reservation retries this same lease. Count only
+           the final sample, with a fully backed, drained working set. */
+        if (automatic) {
+            size_t available = 0, total = 0;
+            if (!may_sample() || !count || real_MemGetInfo(&available, &total) != CUDA_SUCCESS)
+                admission.warm = (WarmSample){0};
+            else {
+                observe_warm(&prior, total, available, charge);
+                auto_gran = gran;
+                admission.warm = prior;
+            }
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            if (retained || window_large(window_limit(CAP), window_mib(window_peak)) ||
+                (window_request(window_limit(CAP), window_mib(window_peak)) && charge < window_peak / 2))
+                admission.warm = (WarmSample){0};
+#endif
         }
 #endif
-        else if (!strcmp(op, "open") && phase == RESTORED) {
-            phase = ACTIVE;
-            running = 1;
-            requested = 0;
+        copied_bytes = 0;
 #ifdef NVSB_APP
-            layer_inputs = 0;
+        stats = (TileStats){0};
+        backing.attempted = 0;
+        spilled_bytes = 0;
 #endif
-            last = GetTickCount64();
-            WakeAllConditionVariable(&changed);
-            report("opened");
-            join_backing();
-        } else if (!strcmp(op, "status") && phase == ACTIVE) {
-            START(poll_time);
-            report(incompatible ? "blocked" : "status");
-            END(poll_time, poll);
-#ifdef VRAMSHIFT_TRACE_VOLUME
-            print_volume();
-#endif
-#ifdef NVSB_COSTS
-            print_costs();
-#endif
-        } else if (!strcmp(op, "pause") && phase == ACTIVE) {
-            if (!(gpu_count > 1 ? try_group_pause() : try_pause())) {
+        phase = DRAINED;
+        report("drained");
+    } else if (op == CMD_COPY && (phase == DRAINED || phase == PARTIAL)) {
+        START(save_time);
+        save_snapshot();
 #ifdef NVSB_APP
-                if (automatic) initial_idle = (IdleProbe){ .tried = 1 };
+        reclaim_host(0);
 #endif
-                report(incompatible ? "blocked" : "busy");
-                ReleaseSRWLockExclusive(&gate);
-                continue;
-            }
+        END(save_time, transfer);
+        phase = COPIED;
+        report("copied");
+    } else if (op == CMD_UNMAP && phase == COPIED) {
+        park();
+        phase = PARKED;
+        report("parked");
 #ifdef NVSB_APP
-            WarmSample prior = {0};
-            if (automatic) {
-                if (active_pause) {
-                    /* The context marker has completed. Only release a
-                       reservation here. Never save or unmap this process. */
-                    initial_idle = (IdleProbe){ .tried = 1 };
-                    WarmSample sample = active_prior(&active_probe);
-                    size_t available = 0, total = 0;
-                    if (count && real_MemGetInfo(&available, &total) == CUDA_SUCCESS)
-                        observe_warm(&sample, total, available, charge);
-                    else sample = (WarmSample){0};
-                    unsigned result = active_step(&active_probe, sample, still_requested(), GetTickCount64());
-                    if (result == VALIDATE_ACTIVE) {
-                        auto_gran = gran;
-                        if (!share_here(&sample)) decline_offer();
-                    } else if (result == REFUSE_ACTIVE) decline_offer();
-                    reopen_idle_windows();
-                    ReleaseSRWLockExclusive(&gate);
-                    continue;
-                }
-                if (probe_idle_windows()) {
-                    ReleaseSRWLockExclusive(&gate);
-                    continue;
-                }
-                /* Consume before any fallible host reservation. */
-                prior = idle_prior(&initial_idle, warm, first_writer(), submissions, GetTickCount64());
-                WarmSample candidate = {0};
-                if (both && prior.peak && count && joining()) {
-                    size_t available = 0, total = 0;
-                    candidate = prior;
-                    if (real_MemGetInfo(&available, &total) == CUDA_SUCCESS)
-                        observe_warm(&candidate, total, available, charge);
-                    else prior = warm;
-                }
-                unsigned action = standby_action(candidate.proven);
-                if (action != PARK) {
-                    auto_gran = gran;
-                    if (action != INVITE || !share_here(&candidate)) decline_offer();
-                    reopen_idle_windows();
-                    ReleaseSRWLockExclusive(&gate);
-                    continue;
-                }
-            }
-            remote_drain();
+        if (double_buffer) reclaim_host(1);
 #endif
-            if (count) {
-                split_backing();
+    } else fault("transition", -1);
+    ReleaseSRWLockExclusive(&gate);
+    return (Outcome){phase, DONE};
+}
+
+static DWORD WINAPI control(void *arg) {
+    (void)arg;
 #ifdef NVSB_APP
-                retain_backing((size_t)keep_mib << 20);
-                if (automatic && !prepare_shadows(blocks, count)) {
-                    /* Nothing has been copied or unmapped. Restore the table
-                       and keep the lease. The application can free memory. */
-                    CUcontext popped;
-                    CUDA(real_CtxPopCurrent(&popped));
-                    join_backing();
-                    running = 1;
-                    WakeAllConditionVariable(&changed);
-                    ReleaseSRWLockExclusive(&gate);
-                    Sleep(500);
-                    continue;
-                }
+    if (automatic) return automatic_loop();
 #endif
-#ifdef VRAMSHIFT_RETURN_WINDOW
-                if (automatic) {
-                    window_keep();
-                    window_pin();
-                }
-#endif
-                if (!count && gpu_count==1) {
-                    CUcontext popped;
-                    CUDA(real_CtxPopCurrent(&popped));
-                }
-            }
-#ifdef NVSB_APP
-            /* A failed reservation retries this same lease. Count only
-               the final sample, with a fully backed, drained working set. */
-            if (automatic) {
-                size_t available = 0, total = 0;
-                if (!may_sample() || !count || real_MemGetInfo(&available, &total) != CUDA_SUCCESS)
-                    warm = (WarmSample){0};
-                else {
-                    observe_warm(&prior, total, available, charge);
-                    auto_gran = gran;
-                    warm = prior;
-                }
-#ifdef VRAMSHIFT_RETURN_WINDOW
-                if (retained || window_large(window_limit(CAP), window_mib(window_peak)) ||
-                    (window_request(window_limit(CAP), window_mib(window_peak)) && charge < window_peak / 2))
-                    warm = (WarmSample){0};
-#endif
-            }
-#endif
-            copied_bytes = 0;
-#ifdef NVSB_APP
-            stats = (TileStats){0};
-            backing.attempted = 0;
-            spilled_bytes = 0;
-#endif
-            phase = DRAINED;
-            report("drained");
-        } else if (!strcmp(op, "copy") && (phase == DRAINED || phase == PARTIAL)) {
-            START(save_time);
-            save_snapshot();
-#ifdef NVSB_APP
-            reclaim_host(0);
-#endif
-            END(save_time, transfer);
-            phase = COPIED;
-            report("copied");
-        } else if (!strcmp(op, "unmap") && phase == COPIED) {
-            park();
-            phase = PARKED;
-            report("parked");
-#ifdef NVSB_APP
-            if (double_buffer) reclaim_host(1);
-#endif
-        } else fault("transition", -1);
-        ReleaseSRWLockExclusive(&gate);
-    }
+    explicit_setup();
+    enum Phase phase = PARKED;
+    for (;;) phase = execute(phase, read_command()).phase;
 }
 
 #ifndef NVSB_BENCH

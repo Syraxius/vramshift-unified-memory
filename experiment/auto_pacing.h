@@ -98,7 +98,7 @@ stop_trial:
 /* Called with the local gate held. Only the caller can wait, once,
  * outside the gate. The full admission protocol runs after any wait. */
 static unsigned pace_decide(uint64_t ms) {
-    if ((seat != 1 && seat != 2) || solo || disabled || !pace_poll(&pace, ms)) return 0;
+    if ((admission.seat != 1 && admission.seat != 2) || admission.solo || disabled || !pace_poll(&pace, ms)) return 0;
     if (!FILE_OK(hints)) {
         if (quantum == auto_quantum[0]) hints = AUTO_OPEN("graphs-low");
         else if (quantum == auto_quantum[2]) hints = AUTO_OPEN("graphs-high");
@@ -106,11 +106,11 @@ static unsigned pace_decide(uint64_t ms) {
         if (!FILE_OK(hints)) goto fail;
     }
     uint64_t tick = ms / pace_tick;
-    uint64_t mine = seat == 1 ? 0 : pace_side, peer = seat == 1 ? pace_side : 0;
+    uint64_t mine = admission.seat == 1 ? 0 : pace_side, peer = admission.seat == 1 ? pace_side : 0;
     int present = pace_lock(hints, peer + tick - 2, 7, PACE_PROBE);
     if (present == 2) goto fail;
     if (!pace_measure(&pace, ms, present)) return 0;
-    int opposite = (ms / pace_window) % 2 != (unsigned)(seat-1);
+    int opposite = (ms / pace_window) % 2 != (unsigned)(admission.seat-1);
     int clear = pace.mode == PACE_TRIAL && present && opposite && !ordinary_waiter();
     unsigned index = (pace.mode == PACE_TRIAL) + 2 * present + 4 * opposite + 8 * clear;
     unsigned delay = pace_candidate[index] ? pace_window - ms % pace_window : 0;

@@ -6,6 +6,15 @@ import unittest
 
 
 class AutomaticSnapshots(unittest.TestCase):
+    def test_execution_policy_and_exhaustive_cover(self):
+        self.exercise("execution_stub.c")
+
+    def test_live_relocation_faults_and_stale_driver_readings(self):
+        self.exercise("pressure_stub.c")
+
+    def test_small_sync_admission_and_conservative_slot_reuse(self):
+        self.exercise("auto_small_stub.c")
+
     def test_stream_frees_require_the_owning_context_and_a_completed_event(self):
         self.exercise("auto_retire_stub.c")
 

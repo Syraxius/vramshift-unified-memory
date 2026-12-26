@@ -4,6 +4,8 @@ Choose the question your machine needs to answer. Each study identifies the hard
 
 | Decision | What to compare | Evidence |
 | --- | --- | --- |
+| Read images after a long prompt | Test the encoder before, during and after a render with extra GPU allocations held open after it finishes | [Windows development build with Basalt, Glimmer and ComfyUI](experiments/56-execution.md) |
+| Check the cost of automatic sharing | Compare the same 38 replies directly and with each worker in rotating order | [Single and paired inference on Windows](experiments/56-execution.md#what-does-the-worker-cost-when-everything-fits) |
 | Get a reply while a render is in progress | Compare the first token, longest pause, full reply and time to both outputs with the same apps launched directly | [Glimmer 30B and Qwen 35B with ComfyUI on Windows](experiments/55-return-window.md#alpha6-source-build) |
 | See how RAM extends capacity | Follow tracked memory before, during and after a request on the same 24 GB GPU | [34.2 GiB across two processes on Windows](experiments/54-alpha5.md#the-full-wan-workflow) |
 | Keep both apps loaded | Direct vs automatic at 2K and 8K context reservations | [Qwen + Wan, 8 GB Linux laptop](experiments/52-agent-render.md) |

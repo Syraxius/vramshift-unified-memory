@@ -31,7 +31,8 @@ typedef struct {
 #define fault(k, e) abort()
 static AutoFile window_space, window_signal;
 static size_t count, held, retained, charge, window_peak, copied_bytes;
-static int seat, solo, after_growth, running, calls, gate, context = 1;
+static struct { int seat, solo, after_growth; } admission;
+static int running, calls, gate, context = 1;
 static unsigned quantum;
 static Block blocks[6];
 static U64 window_since, now, peer;
@@ -95,10 +96,10 @@ int main(void) {
     window_keep();
     assert(!retained);
     peer=18*1024;
-    seat=1;
+    admission.seat=1;
     window_keep();
     assert(!retained);
-    seat=0;
+    admission.seat=0;
     room=0;
     window_keep();
     assert(!retained && !window_signal && !window_space);
@@ -165,14 +166,14 @@ int main(void) {
     blocks[0] = (Block){.request=128, .span=128, .snapshot=malloc(128)};
     assert(blocks[0].snapshot);
     window_reserve(2ull<<30);
-    seat=1;
+    admission.seat=1;
     window_pin();
     assert(!host_used && !blocks[0].pinned);
-    seat=0;
-    after_growth=1;
+    admission.seat=0;
+    admission.after_growth=1;
     window_pin();
     assert(!host_used && !blocks[0].pinned);
-    after_growth=0;
+    admission.after_growth=0;
     window_pin();
     assert(host_used==128 && blocks[0].pinned && !window_space && !held && !retained);
     window_retire();

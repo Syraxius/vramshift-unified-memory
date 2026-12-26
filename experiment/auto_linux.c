@@ -80,16 +80,14 @@ static void *scheduler(void *unused) {
         uint64_t now = now_ms();
         if (touched) activity = now;
         int idle = now - activity >= auto_idle_ms[1 + 2 * rested];
-        int active = both && active_due(regular, interest_now, idle, now);
+        int active;
         /* A returning call refreshes activity as it finishes a drain.
            Keep an already-due ordinary handoff while demand persists.
            A speculative drain can never give it an early turn. */
-        requested = (closed && ordinary_drain && regular) || active ||
-            (auto_demand_due[regular + 2 * interest_now +
-            4 * (now - start >= quantum) + 8 * idle] && !active_probe.sample.peak);
-        if (!active && initial_idle.sample.peak && now - initial_idle.at < auto_quiet_ms) requested = 0;
+        requested = handoff_due(regular, interest_now, idle, now, now - start >= quantum,
+                                 closed && ordinary_drain, &active);
         ordinary_drain = requested && regular;
-        if (!regular && !interest_now) initial_idle.sample = (WarmSample){0};
+        if (!regular && !interest_now) admission.initial_idle.sample = (WarmSample){0};
         if (pinned) {
             pthread_mutex_unlock(&gate);
             break;
@@ -112,7 +110,7 @@ static void *scheduler(void *unused) {
             break;
         }
         if (!memory_available() || !waiting()) {
-            initial_idle = (IdleProbe){ .tried = 1 };
+            admission.initial_idle = (IdleProbe){ .tried = 1 };
             reopen(0);
             usleep(250000);
             continue;
@@ -124,10 +122,10 @@ static void *scheduler(void *unused) {
             /* We hold both slots. No checkpoint or release is permitted
                by this path. Check for allocation growth under the fence,
                then let traffic resume between the two observations. */
-            initial_idle = (IdleProbe){ .tried = 1 };
-            candidate = active_prior(&active_probe);
+            admission.initial_idle = (IdleProbe){ .tried = 1 };
+            candidate = active_prior(&admission.active_probe);
             sample_linux(&candidate);
-            unsigned result = active_step(&active_probe, candidate, still_requested(), now_ms());
+            unsigned result = active_step(&admission.active_probe, candidate, still_requested(), now_ms());
             if (result != VALIDATE_ACTIVE) {
                 if (result == REFUSE_ACTIVE) decline_offer();
                 reopen(1);
@@ -138,10 +136,11 @@ static void *scheduler(void *unused) {
                and its fence. Check the final touch after every stripe has
                drained. Slow calls update activity under the gate. */
             int initial = first_writer() && !reader_activity();
-            candidate = idle_prior(&initial_idle, warm, initial, activity, now_ms());
+            candidate = idle_prior(&admission.initial_idle, admission.warm, initial, activity, now_ms());
             sample_linux(&candidate);
             int quiet = now_ms() - activity >= auto_idle_ms[1];
-            if (!initial_idle.tried && begin_idle_probe(&initial_idle, candidate,
+            if (!admission.initial_idle.tried && now_ms()-start+auto_quiet_ms < quantum &&
+                begin_idle_probe(&admission.initial_idle, candidate,
                                                        initial, quiet, activity, now_ms())) {
                 /* Keep the previous activity stamp. It is already at least
                    one idle interval old, so even a same-tick call changes it. */
@@ -163,10 +162,15 @@ static void *scheduler(void *unused) {
         int locked = !rc && state() == LOCKED;
         int keep = invite && locked;
         int saved = locked && !keep && !call(I_cuCheckpointProcessCheckpoint, NULL) && state() == PARKED;
-        if (auto_release[owns + 2 * saved]) signal_interest(&candidate);
-        if (auto_release[owns + 2 * saved] && end_turn()) {
+        int release = authority(owns, saved, 0, 0) == RELEASE_OWNER;
+        if (release) signal_interest(&candidate);
+        if (release) {
+            while (!end_turn()) {
+                publish_state("saving", 0, "unlock");
+                usleep(250000);
+            }
             owns = 0;
-            warm = candidate;
+            admission.warm = candidate;
             uint64_t parked_at = now_ms();
             show_state("parked", 0);
             pthread_mutex_lock(&gate);
@@ -176,7 +180,10 @@ static void *scheduler(void *unused) {
             uint64_t elapsed = now_ms() - parked_at;
             rested = elapsed >= auto_quiet_ms;
             if (elapsed < 30) usleep((30 - elapsed) * 1000);
-            while (!(owns = take_turn())) usleep(250000);
+            while (!(owns = take_turn())) {
+                publish_state("waiting", 0, pending_unlock ? "unlock" : "acquire");
+                usleep(250000);
+            }
             show_state("restoring", 0);
         } else {
             withdraw_interest();
@@ -196,7 +203,7 @@ static void *scheduler(void *unused) {
                 pthread_mutex_unlock(&gate);
                 return NULL;
             }
-            if (auto_open[owns + 2 * (s == RUNNING)]) break;
+            if (authority(owns, 0, s == RUNNING, s < 0) == OPEN_OWNER) break;
             if (s == PARKED) room_for_growth();
             show_state("retrying", 0);
             usleep(250000);
@@ -224,9 +231,9 @@ static void *scheduler(void *unused) {
         }
         recheck_after_unlock();
         finish_admission();
-        if (saved) ++turns;
         start = now_ms();
         reopen(0);
+        if (saved) ++turns;
         if (!saved && !busy) break;
         show_state("active", 0);
         if (busy) usleep(250000);
@@ -234,15 +241,25 @@ static void *scheduler(void *unused) {
     /* No further checkpoint attempts. Keep mappings intact and let the
        driver schedule an opaque process after a confirmed return to RUNNING.
        A failed/unknown restore stays in the recovery loop above. */
-    int active = state() == RUNNING;
-    pthread_mutex_lock(&gate);
-    pinned = 1;
-    int left = leave_managed_turn(owns, active, pinned, closed || ended);
-    if (!left) show_state("resident", 0);
-    requested = 0;
-    open_readers();
-    pthread_cond_broadcast(&changed);
-    pthread_mutex_unlock(&gate);
+    for (;;) {
+        int active = state() == RUNNING;
+        pthread_mutex_lock(&gate);
+        pinned = 1;
+        int eligible = active && !closed && !ended;
+        int left = eligible && leave_managed_turn(owns, active, pinned, 0);
+        if (eligible) {
+            requested = 0;
+            open_readers();
+            pthread_cond_broadcast(&changed);
+        }
+        pthread_mutex_unlock(&gate);
+        if (left) {
+            show_state("bypassed", 0);
+            break;
+        }
+        publish_state("resident", 0, eligible ? "unlock" : "driver");
+        usleep(250000);
+    }
     return NULL;
 }
 #endif

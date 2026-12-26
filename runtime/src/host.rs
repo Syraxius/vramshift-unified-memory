@@ -255,9 +255,24 @@ pub fn export(state: &V) -> Result<V> {
     if let Some(m) = cap.as_object_mut() {
         m.retain(|_, v| v.is_u64());
     }
+    if let Some(items) = state["pending_operations"].as_array() {
+        // Decode only the fixed operation vocabulary and numeric counters.
+        let pending: Vec<_> = items
+            .iter()
+            .take(64)
+            .filter_map(|item| serde_json::from_value::<groups::Pending>(item.clone()).ok())
+            .collect();
+        if !pending.is_empty() {
+            counters["pending_operations"] = json!(pending);
+        }
+    }
+    let workers = automatic::status()
+        .map(|s| automatic::sanitized(&s["apps"]))
+        .unwrap_or_default();
     private_file(
         &path,
-        &json!({"schema":1,"os":OS,"capacity_mib":cap,"session":counters,"gpu_check":check}),
+        &json!({"schema":1,"os":OS,"capacity_mib":cap,"session":counters,"gpu_check":check,
+            "automatic":workers}),
     )?;
     Ok(json!(path))
 }
