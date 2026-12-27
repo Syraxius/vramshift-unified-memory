@@ -1,5 +1,6 @@
 import VRAMShift.Checkpoint
 import VRAMShift.PairBudget
+import VRAMShift.Elastic
 import VRAMShift.Pool
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow

@@ -1,0 +1,239 @@
+{
+  "os": "windows",
+  "trials": [
+    {
+      "context": "8192",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "inputs": {
+        "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "graph": "d01d5da989269eef68cb06688ba8681eef8ef4d47f8f65839f9e272ff72794ec",
+        "launcher": "995f66222bbfe5118c35ebc4e4850e8569ac630770dfc80bc86acd95b14c7aa3",
+        "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336"
+      },
+      "interactive_priority": false,
+      "manifest": "47813c8722bc7988a15b311545fd058eaca08bacf665ae5a8e9665ae8b0d9bd0",
+      "matched": false,
+      "measurement": {
+        "frames": [
+          "40a18465f49b017bad061e30f0928f076f794b27fa69b0dd3b58c6f974e71e1d",
+          "2be58de2e04cdde1d8e6fdc5f347f77af462351ccba0f6ab885071d3d2e32ee3",
+          "d501efaa96895e3c6526a7ab5273fdae7b25f29652b2bc41358933018eee50a2",
+          "ce475bde1f00acdc4c2aecf2b0f43a40988ee47d7f1d33ba87f1d4b001e714db",
+          "d8ea15f7eb9e1675fbc81f974dbeba790c05162081215d776bb584d4d32a8eef",
+          "7152270847650d1fb29442fbdf666e9693dc2371c60675709ac2cdcfd65a6c92",
+          "488a5a50f40f17b4d246725c1cfb82c710ad8d17be5be4ddab0214656aadef99",
+          "06865d3a86d48a7c6b0e4ee8c2fd10fa06cadb371e80c3bc6af1526db318d267",
+          "45c3b1668955f2fc1dc81362b7c808e084009c7c80c9cea8a80f24109557d0b6"
+        ],
+        "replied_during_render": true,
+        "replies": [
+          {
+            "done_us": 1590037,
+            "first_us": 159544,
+            "sha256": "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108"
+          },
+          {
+            "done_us": 1590000,
+            "first_us": 159917,
+            "sha256": "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6"
+          },
+          {
+            "done_us": 1590012,
+            "first_us": 160401,
+            "sha256": "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5"
+          },
+          {
+            "done_us": 1590259,
+            "first_us": 160836,
+            "sha256": "d53deea52a94536def6b2190f09a89d6cac529788bce21c9404d7e04519cb5da"
+          }
+        ],
+        "sent_us": 4758043,
+        "total_us": 13051764
+      },
+      "mode": "native",
+      "revision": "651d0126dd04bb768a71ba3e3114ea1a86bc0a6a-dirty",
+      "schema": 1,
+      "second_context": null,
+      "setup_us": 21726490,
+      "slots": "4",
+      "static_vram": false,
+      "steps": [
+        [],
+        []
+      ],
+      "warmup": [
+        {
+          "done_us": 766893,
+          "first_us": 69843,
+          "sha256": "983952fde2f65b6abb23694f0aafcd3286303f1c253397708dc5ca6b06e44732"
+        },
+        {
+          "done_us": 751576,
+          "first_us": 38904,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        },
+        {
+          "done_us": 766879,
+          "first_us": 70431,
+          "sha256": "7d2a4a87327ca2a1093538d686d8578758aa7002b7e57889b95055cbdbe09d60"
+        },
+        {
+          "done_us": 772244,
+          "first_us": 93039,
+          "sha256": "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+        }
+      ],
+      "workload": "render"
+    },
+    {
+      "context": "8192",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "inputs": {
+        "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "graph": "d01d5da989269eef68cb06688ba8681eef8ef4d47f8f65839f9e272ff72794ec",
+        "launcher": "995f66222bbfe5118c35ebc4e4850e8569ac630770dfc80bc86acd95b14c7aa3",
+        "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336"
+      },
+      "interactive_priority": false,
+      "manifest": "47813c8722bc7988a15b311545fd058eaca08bacf665ae5a8e9665ae8b0d9bd0",
+      "matched": false,
+      "measurement": {
+        "frames": [
+          "40a18465f49b017bad061e30f0928f076f794b27fa69b0dd3b58c6f974e71e1d",
+          "2be58de2e04cdde1d8e6fdc5f347f77af462351ccba0f6ab885071d3d2e32ee3",
+          "d501efaa96895e3c6526a7ab5273fdae7b25f29652b2bc41358933018eee50a2",
+          "ce475bde1f00acdc4c2aecf2b0f43a40988ee47d7f1d33ba87f1d4b001e714db",
+          "d8ea15f7eb9e1675fbc81f974dbeba790c05162081215d776bb584d4d32a8eef",
+          "7152270847650d1fb29442fbdf666e9693dc2371c60675709ac2cdcfd65a6c92",
+          "488a5a50f40f17b4d246725c1cfb82c710ad8d17be5be4ddab0214656aadef99",
+          "06865d3a86d48a7c6b0e4ee8c2fd10fa06cadb371e80c3bc6af1526db318d267",
+          "45c3b1668955f2fc1dc81362b7c808e084009c7c80c9cea8a80f24109557d0b6"
+        ],
+        "replied_during_render": true,
+        "replies": [
+          {
+            "done_us": 4723182,
+            "first_us": 4053298,
+            "sha256": "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108"
+          },
+          {
+            "done_us": 4723066,
+            "first_us": 4053773,
+            "sha256": "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6"
+          },
+          {
+            "done_us": 4723123,
+            "first_us": 4054190,
+            "sha256": "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5"
+          },
+          {
+            "done_us": 4723106,
+            "first_us": 4054643,
+            "sha256": "d53deea52a94536def6b2190f09a89d6cac529788bce21c9404d7e04519cb5da"
+          }
+        ],
+        "sent_us": 4743394,
+        "total_us": 18347154
+      },
+      "mode": "elastic",
+      "revision": "651d0126dd04bb768a71ba3e3114ea1a86bc0a6a-dirty",
+      "schema": 1,
+      "second_context": null,
+      "setup_us": 22071102,
+      "slots": "4",
+      "static_vram": false,
+      "steps": [
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 5439488000,
+              "policy": "elastic",
+              "preflights": 0,
+              "reason": "sampling",
+              "reserved_bytes": 0
+            },
+            "state": "parked",
+            "turns": 1
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 1,
+              "peak_bytes": 18583060480,
+              "policy": "elastic",
+              "pool_requests": 53136,
+              "preflights": 0,
+              "reason": "growth",
+              "reserved_bytes": 0
+            },
+            "state": "active",
+            "turns": 1
+          }
+        ],
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 5439488000,
+              "policy": "elastic",
+              "preflights": 0,
+              "reason": "sampling",
+              "reserved_bytes": 0
+            },
+            "state": "parked",
+            "turns": 2
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 1,
+              "peak_bytes": 18583060480,
+              "policy": "elastic",
+              "pool_requests": 106271,
+              "preflights": 0,
+              "reason": "growth",
+              "reserved_bytes": 0
+            },
+            "state": "active",
+            "turns": 2
+          }
+        ]
+      ],
+      "warmup": [
+        {
+          "done_us": 791074,
+          "first_us": 76067,
+          "sha256": "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108"
+        },
+        {
+          "done_us": 791247,
+          "first_us": 76452,
+          "sha256": "cee6949f95dbdb78533cb88eeebfadabdeaa9132162785eec81f7097309d4d63"
+        },
+        {
+          "done_us": 780287,
+          "first_us": 38684,
+          "sha256": "7d2a4a87327ca2a1093538d686d8578758aa7002b7e57889b95055cbdbe09d60"
+        },
+        {
+          "done_us": 796201,
+          "first_us": 104993,
+          "sha256": "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+        }
+      ],
+      "workload": "render"
+    }
+  ]
+}

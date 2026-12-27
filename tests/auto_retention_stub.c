@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../experiment/auto_window_policy.h"
+#include "../experiment/auto_elastic.h"
+static int pair_elastic;
 
 typedef uint64_t U64;
 typedef int AutoFile;
@@ -69,12 +71,12 @@ static int real_CtxPushCurrent(CUcontext ctx) { assert(ctx==context); return 0; 
 static int real_CtxPopCurrent(CUcontext *p) { *p=context; return 0; }
 static void AcquireSRWLockExclusive(int *p) { assert(!*p); *p=1; }
 static void ReleaseSRWLockExclusive(int *p) { assert(*p); *p=0; }
-static void join_backing(void) { count+=held; held=retained=0; }
 static void save_range(size_t first, size_t last) {
     assert(gate && !running && !spill && last==count && last>first);
     spill=(int)(last-first);
 }
 static void unmap_checked(Block *b) { assert(gate && spill && !b->pinned); ++unmaps; }
+static unsigned disposition(const Block *b) { return b->direct ? 2 : 1; }
 static int acquire(AutoFile f, int exclusive, int wait) {
     assert(f && exclusive);
     return wait;
@@ -181,5 +183,56 @@ int main(void) {
     window_detach();
     window_retire();
     assert(freed==3 && !host_slot && !blocks[0].snapshot);
+    /* A non-transferable suffix can coexist with optional pages. It
+       consumes credit and must never be included in the recall. */
+    count=2;
+    held=1;
+    retained=0;
+    spill=unmaps=0;
+    charge=window_peak=3ull<<30;
+    for (size_t i=0; i<3; ++i)
+        blocks[i]=(Block){.ptr=i+1, .span=1ull<<30, .request=128};
+    peer=3600;
+    admission.after_growth=1;
+    window_keep();
+    assert(count==2 && held==1 && !retained);
+    pair_elastic=1;
+    window_keep();
+    assert(!retained); /* Outstanding recall still blocks caching. */
+    recall=0;
+    window_keep();
+    assert(!count && held==3 && retained==2 && blocks[2].ptr==3);
+    window_service(1);
+    assert(count==2 && held==1 && !retained && blocks[2].ptr==3);
+    assert(unmaps==2 && !window_space && !window_signal);
+    /* A dense direct mapping may borrow staging only inside the saved
+       prefix. No application-visible pointer outlives that loan. */
+    retained=1;
+    window_reserve(2ull<<30);
+    blocks[0].direct=1;
+    blocks[1].sparse=1;
+    window_pin();
+    assert(blocks[0].pinned && !blocks[1].pinned && !blocks[2].pinned);
+    window_detach();
+    assert(!host_used && !blocks[0].pinned && !blocks[0].snapshot);
+    window_retire();
+    assert(freed==4 && !host_stage);
+    /* A steady high-priority writer may prepare next turn's host buffer
+       after release, even with only a protected suffix. A pending recall
+       or a low host commit budget must prevent that registration. */
+    count=0;
+    held=1;
+    charge=window_peak=16ull<<30;
+    window_prepare();
+    assert(!host_stage);
+    retained=0;
+    pressure=1;
+    window_prepare();
+    assert(!host_stage && !host_slot);
+    pressure=0;
+    window_prepare();
+    assert(host_stage && !host_used && host_slot);
+    window_retire();
+    assert(freed==5 && !host_stage);
     return 0;
 }

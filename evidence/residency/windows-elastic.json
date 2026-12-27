@@ -1,0 +1,597 @@
+{
+  "os": "windows",
+  "gpu": "RTX 4090",
+  "driver": "621.47",
+  "llama_cpp": "b4db4eb",
+  "launcher_sha256": "878a29c04350baa0b5df0d6908173527c234df1002ee368098e1a8497ff10081",
+  "main_sha256": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336",
+  "source_graph_sha256": "14101520363b26363bdf71046642da050981fbc27f5cb88ffcde874af4ee13ac",
+  "manifest_sha256": "47813c8722bc7988a15b311545fd058eaca08bacf665ae5a8e9665ae8b0d9bd0",
+  "workers": {
+    "direct": "native",
+    "fixed": "2f7f7306d780821f654bcf07eaae8bbfee24a6283aa4b065695465135ef25048",
+    "elastic": "9b62ab5c81f7f31407ef3eeddb756c7abcc51b50b7e16d723d1d052515a7e453"
+  },
+  "step": 6,
+  "steps": 24,
+  "width": 320,
+  "height": 192,
+  "frames": 9,
+  "reply_tokens": 128,
+  "models": {
+    "glimmer": {
+      "context": 131072,
+      "reply_sha256": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1"
+    },
+    "qwen": {
+      "context": 8192,
+      "reply_sha256": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b"
+    }
+  },
+  "rgb_sha256": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+  "groups": [
+    {
+      "model": "glimmer",
+      "allocator": "standard",
+      "mode": "direct",
+      "trials": [
+        {
+          "launch": 5,
+          "control_us": 17569040,
+          "ask_us": 5955430,
+          "first_us": 4020490,
+          "reply_us": 9873670,
+          "total_us": 23410650,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 9,
+          "control_us": 17721380,
+          "ask_us": 5965970,
+          "first_us": 445400,
+          "reply_us": 10385440,
+          "total_us": 21910170,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 12,
+          "control_us": 17759740,
+          "ask_us": 6012260,
+          "first_us": 582790,
+          "reply_us": 9168050,
+          "total_us": 21593980,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [],
+          "after": []
+        }
+      ]
+    },
+    {
+      "model": "glimmer",
+      "allocator": "standard",
+      "mode": "elastic",
+      "trials": [
+        {
+          "pool_requests": 53135,
+          "launch": 11,
+          "control_us": 13898810,
+          "ask_us": 6066480,
+          "first_us": 2962720,
+          "reply_us": 5284520,
+          "total_us": 21816600,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "pool_requests": 53135,
+          "launch": 13,
+          "control_us": 14044800,
+          "ask_us": 6009150,
+          "first_us": 2863800,
+          "reply_us": 5180050,
+          "total_us": 21879570,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "pool_requests": 53135,
+          "launch": 15,
+          "control_us": 14043260,
+          "ask_us": 5935670,
+          "first_us": 2629920,
+          "reply_us": 4949680,
+          "total_us": 21489830,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen",
+      "allocator": "standard",
+      "mode": "direct",
+      "trials": [
+        {
+          "launch": 2,
+          "control_us": 14002070,
+          "ask_us": 5016780,
+          "first_us": 62670,
+          "reply_us": 1187670,
+          "total_us": 13371890,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 13,
+          "control_us": 14184150,
+          "ask_us": 5716160,
+          "first_us": 58610,
+          "reply_us": 1647370,
+          "total_us": 14604530,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 19,
+          "control_us": 13725420,
+          "ask_us": 4717640,
+          "first_us": 75140,
+          "reply_us": 1196730,
+          "total_us": 13088810,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [],
+          "after": []
+        }
+      ]
+    },
+    {
+      "model": "qwen",
+      "allocator": "standard",
+      "mode": "fixed",
+      "trials": [
+        {
+          "launch": 2,
+          "control_us": 52697850,
+          "ask_us": 16395440,
+          "first_us": 2115670,
+          "reply_us": 2620640,
+          "total_us": 57339920,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen",
+      "allocator": "standard",
+      "mode": "elastic",
+      "trials": [
+        {
+          "pool_requests": 53135,
+          "launch": 18,
+          "control_us": 13743850,
+          "ask_us": 6417110,
+          "first_us": 1094220,
+          "reply_us": 1595400,
+          "total_us": 16301340,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "pool_requests": 53135,
+          "launch": 20,
+          "control_us": 13744140,
+          "ask_us": 6032510,
+          "first_us": 675510,
+          "reply_us": 1174270,
+          "total_us": 15950470,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "pool_requests": 53135,
+          "launch": 22,
+          "control_us": 14081500,
+          "ask_us": 6092890,
+          "first_us": 1096200,
+          "reply_us": 1597720,
+          "total_us": 15977880,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "model": "glimmer",
+      "allocator": "static",
+      "mode": "direct",
+      "trials": [
+        {
+          "launch": 1,
+          "control_us": 22819640,
+          "ask_us": 14696460,
+          "first_us": 6604410,
+          "reply_us": 18527130,
+          "total_us": 41728100,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 2,
+          "control_us": 21839570,
+          "ask_us": 12366330,
+          "first_us": 1980600,
+          "reply_us": 12171600,
+          "total_us": 32800390,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 3,
+          "control_us": 21535080,
+          "ask_us": 14050360,
+          "first_us": 1981370,
+          "reply_us": 11933140,
+          "total_us": 33943840,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [],
+          "after": []
+        }
+      ]
+    },
+    {
+      "model": "glimmer",
+      "allocator": "static",
+      "mode": "fixed",
+      "trials": [
+        {
+          "launch": 1,
+          "control_us": 20777630,
+          "ask_us": 15005720,
+          "first_us": 2463720,
+          "reply_us": 4787480,
+          "total_us": 29982740,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "launch": 2,
+          "control_us": 21573800,
+          "ask_us": 13575110,
+          "first_us": 2483430,
+          "reply_us": 4803090,
+          "total_us": 28498130,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "launch": 3,
+          "control_us": 19718080,
+          "ask_us": 12471110,
+          "first_us": 2375220,
+          "reply_us": 4689260,
+          "total_us": 27072190,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "model": "glimmer",
+      "allocator": "static",
+      "mode": "elastic",
+      "trials": [
+        {
+          "pool_requests": 0,
+          "launch": 14,
+          "control_us": 19800850,
+          "ask_us": 12129250,
+          "first_us": 2708180,
+          "reply_us": 5020860,
+          "total_us": 27099530,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "reply": "e8ff622f3016fe5e0c842efe5cca16d72a85c70abc9b8d3244e64cc4e8a4a2a1",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen",
+      "allocator": "static",
+      "mode": "direct",
+      "trials": [
+        {
+          "launch": 1,
+          "control_us": 19779880,
+          "ask_us": 11186980,
+          "first_us": 47390,
+          "reply_us": 1184860,
+          "total_us": 19510820,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 3,
+          "control_us": 19682800,
+          "ask_us": 11145130,
+          "first_us": 61370,
+          "reply_us": 1192280,
+          "total_us": 19477240,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [],
+          "after": []
+        },
+        {
+          "launch": 14,
+          "control_us": 19589490,
+          "ask_us": 11471770,
+          "first_us": 53360,
+          "reply_us": 1651340,
+          "total_us": 20567440,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [],
+          "after": []
+        }
+      ]
+    },
+    {
+      "model": "qwen",
+      "allocator": "static",
+      "mode": "fixed",
+      "trials": [
+        {
+          "launch": 1,
+          "control_us": 19999290,
+          "ask_us": 12935910,
+          "first_us": 1169430,
+          "reply_us": 1672280,
+          "total_us": 24121720,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        },
+        {
+          "launch": 3,
+          "control_us": 19687470,
+          "ask_us": 12941600,
+          "first_us": 1200230,
+          "reply_us": 1701690,
+          "total_us": 23978020,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "model": "qwen",
+      "allocator": "static",
+      "mode": "elastic",
+      "trials": [
+        {
+          "reservations_bytes": [
+            5508694016,
+            19174260736
+          ],
+          "pool_requests": 0,
+          "launch": 21,
+          "control_us": 19896730,
+          "ask_us": 11270080,
+          "first_us": 56560,
+          "reply_us": 1200490,
+          "total_us": 19491900,
+          "during": true,
+          "control_rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "rgb": "043b37943d3b56b24a5368ff6c839bd2eb909b213bb0cf3432770de5916a5076",
+          "warmup": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "reply": "143499f59992ab9f4b9b7bc4007068f65e7cdbc9730831ba7101b5022664cd0b",
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

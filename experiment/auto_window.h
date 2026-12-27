@@ -44,11 +44,23 @@ static int window_edge(AutoFile file, U64 limit, U64 n, int hold) {
     return rc == 1;
 }
 
+static U64 window_demand(void) {
+    U64 limit = window_limit(CAP), peak = window_mib(window_peak);
+    U64 need = window_request(limit, peak);
+    if (pair_elastic && !need) return elastic_hint(limit, peak, window_mib(charge));
+    return need;
+}
+
 /* Called before taking the lease. Only an already measured writer can
  * offer a hint. A losing racer still queues normally. */
 static void window_announce(void) {
-    U64 need = window_request(window_limit(CAP), window_mib(window_peak));
-    if (!turns || admission.warm.proven || admission.solo || !window_large(window_limit(CAP), need)) return;
+    U64 need = window_demand();
+#ifdef VRAMSHIFT_TRACE_PRESSURE
+    fprintf(stderr, "ELASTIC return: peak=%llu now=%llu need=%llu proven=%d solo=%d\n",
+        window_mib(window_peak), window_mib(charge), need, admission.warm.proven, admission.solo);
+#endif
+    if (!turns || admission.warm.proven || admission.solo || !need ||
+        (!pair_elastic && !window_large(window_limit(CAP), need))) return;
     window_hint = AUTO_OPEN("return-size");
     if (window_lock(window_hint, 0, need, 1) != 1) window_close(&window_hint);
 }
@@ -94,8 +106,8 @@ static int window_recall(U64 fit) {
 }
 
 static void window_admit(int retry) {
-    U64 need = window_request(window_limit(CAP), window_mib(window_peak));
-    int returning = !retry && !admission.seat && FILE_OK(window_hint);
+    U64 need = window_demand();
+    int returning = need && !retry && !admission.seat && FILE_OK(window_hint);
     window_close(&window_hint);
     window_close(&window_signal);
     window_close(&window_space);

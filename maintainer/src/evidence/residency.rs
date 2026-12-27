@@ -111,6 +111,29 @@ fn replays(os: &str) -> Result<V> {
     if win {
         let probes = &video["diagnostics"];
         let digest = hashes(&render[0]["measurement"], "replies")?;
+        // A separate build replays the original four-client workload.
+        // Matching measured replies cannot override either warmup failure.
+        let four = load(os, "four-elastic")?;
+        let arms = series(&four["trials"])?;
+        matching(arms, &arms[0], &["native", "elastic"])?;
+        for arm in arms {
+            ensure!(
+                arm["matched"] == false
+                    && arm["slots"] == "4"
+                    && arm["interactive_priority"] == false
+                    && arm["static_vram"] == false
+                    && arm["measurement"]["replied_during_render"] == true
+            );
+            ensure!(
+                arm["inputs"] == video["inputs"]
+                    && arm["context"] == render[0]["context"]
+                    && arm["input_sha256"] == render[0]["input_sha256"]
+                    && arm["measurement"]["frames"] == render[0]["measurement"]["frames"]
+                    && hashes(&arm["measurement"], "replies")? == digest
+            );
+        }
+        result["four_client_replay"] = json!({"qualified":false,
+            "times_us":arms.iter().map(|v| &v["measurement"]["total_us"]).collect::<Vec<_>>()});
         for name in ["trace", "cover", "pool", "bounded"] {
             let r = &probes[name];
             ensure!(
@@ -260,8 +283,112 @@ fn kernels() -> Result<V> {
     }
     Ok(results)
 }
+// Unlike the four-client probe, each interactive trial has one complete
+// answer and an uninterrupted video as controls, both in the same launch.
+fn interactive(v: &V) -> Result<V> {
+    ensure!(v["step"] == 6 && v["steps"] == 24 && v["frames"] == 9 && v["reply_tokens"] == 128);
+    ensure!(v["models"]["glimmer"]["context"] == 131072 && v["models"]["qwen"]["context"] == 8192);
+    ensure!(
+        v["workers"]["direct"] == "native"
+            && hash(&v["workers"]["fixed"])
+            && hash(&v["workers"]["elastic"])
+            && v["workers"]["fixed"] != v["workers"]["elastic"]
+    );
+    ensure!(hash(&v["rgb_sha256"]) && hash(&v["manifest_sha256"]));
+    let mut summary = json!({});
+    for group in series(&v["groups"])? {
+        let model = group["model"].as_str().context("Missing model")?;
+        let allocator = group["allocator"].as_str().context("Missing allocator")?;
+        let mode = group["mode"].as_str().context("Missing policy")?;
+        ensure!(matches!(model, "glimmer" | "qwen") && matches!(allocator, "standard" | "static"));
+        ensure!(matches!(mode, "direct" | "fixed" | "elastic"));
+        let reference = &v["models"][model]["reply_sha256"];
+        ensure!(hash(reference) && summary[model][allocator][mode].is_null());
+        let rows = series(&group["trials"])?;
+        let launches = match (mode, allocator, model) {
+            ("elastic", "static", _) | ("fixed", "standard", "qwen") => 1,
+            ("fixed", "static", "qwen") => 2,
+            _ => 3,
+        };
+        ensure!(rows.len() == launches);
+        let mut ids = BTreeSet::new();
+        for row in rows {
+            ensure!(ids.insert(number(&row["launch"])?));
+            let first = number(&row["first_us"])?;
+            let reply = number(&row["reply_us"])?;
+            let ask = number(&row["ask_us"])?;
+            let done = number(&row["total_us"])?;
+            ensure!(number(&row["control_us"])? > 0 && ask > 0 && first > 0 && first <= reply);
+            ensure!(row["during"] == true && ask + reply < done);
+            ensure!(row["control_rgb"] == v["rgb_sha256"] && row["rgb"] == v["rgb_sha256"]);
+            ensure!(row["warmup"] == *reference && row["reply"] == *reference);
+            if mode == "direct" {
+                ensure!(row["before"] == json!([]) && row["after"] == json!([]));
+            } else {
+                let before = series(&row["before"])?;
+                let after = series(&row["after"])?;
+                ensure!(before.len() == 2 && after.len() == 2);
+                for i in 0..2 {
+                    ensure!(number(&before[i])? > 0 && number(&before[i])? <= number(&after[i])?);
+                }
+                if mode == "elastic" {
+                    ensure!((number(&row["pool_requests"])? > 0) == (allocator == "standard"));
+                    if before == after {
+                        let seats = series(&row["reservations_bytes"])?;
+                        ensure!(
+                            seats.len() == 2
+                                && seats.iter().all(|n| n.as_u64().is_some_and(|v| v > 0))
+                        );
+                    }
+                }
+            }
+        }
+        let mut stats = json!({"n": rows.len()});
+        for key in ["control_us", "first_us", "reply_us", "total_us"] {
+            let mut values = rows
+                .iter()
+                .map(|r| number(&r[key]))
+                .collect::<Result<Vec<_>>>()?;
+            values.sort_unstable();
+            let n = values.len();
+            stats[key] = json!((values[(n - 1) / 2] + values[n / 2]) / 2);
+        }
+        summary[model][allocator][mode] = stats;
+    }
+    ensure!(!summary["qwen"]["standard"]["fixed"].is_null());
+    for model in ["glimmer", "qwen"] {
+        ensure!(!summary[model]["static"]["fixed"].is_null());
+        for allocator in ["standard", "static"] {
+            for mode in ["direct", "elastic"] {
+                ensure!(!summary[model][allocator][mode].is_null());
+            }
+        }
+    }
+    Ok(summary)
+}
+
+#[test]
+fn interactive_checks_real_overlap_and_both_output_controls() {
+    let original: V = serde_json::from_str(include_str!(
+        "../../../evidence/residency/windows-elastic.json"
+    ))
+    .unwrap();
+    interactive(&original).unwrap();
+    for (key, bad) in [
+        ("during", json!(false)),
+        ("reply", json!("bad")),
+        ("rgb", json!("bad")),
+        ("total_us", json!(1)),
+    ] {
+        let mut report = original.clone();
+        report["groups"][0]["trials"][0][key] = bad;
+        assert!(interactive(&report).is_err());
+    }
+}
+
 pub(super) fn verify() -> Result<V> {
     Ok(
-        json!({"linux":replays("linux")?,"windows":replays("windows")?,"kernel_medians_us":kernels()?}),
+        json!({"linux":replays("linux")?,"windows":replays("windows")?,
+            "windows_interactive":interactive(&load("windows","elastic")?)?,"kernel_medians_us":kernels()?}),
     )
 }

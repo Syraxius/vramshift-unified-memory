@@ -9,14 +9,31 @@ static int window_order(const void *a, const void *b) {
 
 static void window_keep(void) {
     U64 limit = window_limit(CAP), mine = window_mib(window_peak);
-    if (!window_large(limit, mine) || !count || held || admission.seat || admission.solo || admission.after_growth ||
-        !ordinary_waiter() || charge < (limit << 19)) return;
-    U64 room = window_keep_limit(window_room(limit, mine, window_peer(limit)));
+    /* A writer that has re-entered after growth has no reader locks.
+       It can retain against a real waiting writer's reservation even
+       while its old sharing samples are being discarded. */
+    if (!count || retained || admission.seat || admission.solo || (!pair_elastic && (held || admission.after_growth)) ||
+        !ordinary_waiter() || !limit || !charge) return;
+    if (!pair_elastic && (!window_large(limit, mine) || charge < (limit << 19))) return;
+    U64 peer = window_peer(limit);
+    U64 room = pair_elastic ? elastic_keep(limit, window_mib(charge), peer)
+                            : window_keep_limit(window_room(limit, mine, peer));
+    U64 reservation = room;
+    /* The non-transferable suffix is already resident. Charge it first.
+       Optional pages go immediately before it, never into that suffix. */
+    for (size_t i = 0; i < held; ++i) {
+        U64 occupied = window_mib(blocks[count+i].span);
+        if (!occupied || occupied >= room) return;
+        room -= occupied;
+    }
+#ifdef VRAMSHIFT_TRACE_PRESSURE
+    fprintf(stderr, "ELASTIC window: peak=%llu peer=%llu room=%llu held=%zu\n", mine, peer, room, held);
+#endif
     if (!room) return;
     window_signal = AUTO_OPEN("return-recall");
     window_space = AUTO_OPEN("return-space");
     if (!FILE_OK(window_signal) || probe_lock(window_signal, 0) != 0 ||
-        !window_edge(window_space, limit, room, 1)) goto cancel;
+        !window_edge(window_space, limit, reservation, 1)) goto cancel;
     size_t free_bytes = room << 20;
     qsort(blocks, count, sizeof(Block), window_order);
     /* Choose before moving any blocks. The swap pass preserves membership
@@ -86,8 +103,15 @@ static void window_retire(void) {
  * its next turn. Prepare ordinary host storage after releasing the GPU.
  * Never delay a recall, and never require speculative storage to proceed. */
 static void window_prepare(void) {
-    if (!count || !context || held || host_stage || charge >= window_peak / 2) return;
-    U64 need = window_request(window_limit(CAP), window_mib(window_peak));
+    if ((!count && (!pair_elastic || !held)) || !context || retained || (held && !pair_elastic) ||
+        host_stage) return;
+    /* When both seats were held, prepare a large writer's reusable
+       buffer after release. The next owner can make progress throughout
+       registration. Never replace or borrow the current parked image. */
+    int prepare = pair_elastic && quantum == auto_quantum[2] &&
+                  window_large(window_limit(CAP), window_mib(charge));
+    if (!prepare && charge >= window_peak / 2) return;
+    U64 need = prepare ? window_mib(charge) : window_request(window_limit(CAP), window_mib(window_peak));
     if (!need) return;
     CUcontext popped;
     CUDA(real_CtxPushCurrent(context));
@@ -105,7 +129,7 @@ static void window_pin(void) {
      * This borrows host storage only and grants no VRAM reservation. */
     if (!retained && (admission.seat || admission.solo || admission.after_growth || held ||
                       !window_large(window_limit(CAP), window_mib(window_peak)))) return;
-    if (!host_stage && quantum == auto_quantum[2]) {
+    if (!host_stage && !pair_elastic && quantum == auto_quantum[2]) {
         U64 need = 0;
         for (size_t i = 0; i < count; ++i)
             if (!blocks[i].sparse && !blocks[i].direct) need += blocks[i].request;
@@ -114,7 +138,10 @@ static void window_pin(void) {
     if (!host_stage) return;
     for (size_t i = 0; i < count; ++i) {
         Block *b = &blocks[i];
-        if (b->pinned || b->sparse || b->direct || b->request % 64 ||
+        /* Transferable direct mappings in this prefix have passed
+           disposition(). The application cannot free a borrowed slice:
+           window_detach runs before the submission gate reopens. */
+        if (b->pinned || b->sparse || (b->direct && !pair_elastic) || b->request % 64 ||
             !window_fits(host_size, host_used, b->request)) continue;
         free(b->snapshot);
         b->snapshot = host_stage + host_used;
@@ -122,6 +149,9 @@ static void window_pin(void) {
         b->pinned = 1;
         host_used += b->request;
     }
+#ifdef VRAMSHIFT_TRACE_PRESSURE
+    fprintf(stderr, "ELASTIC host: used=%zu capacity=%zu\n", host_used>>20, host_size>>20);
+#endif
 }
 
 /* Only successful restoration makes the host slices disposable again.
@@ -147,10 +177,16 @@ static void window_service(int force) {
     if (!retained || (!force && GetTickCount64() - window_since < auto_window_ttl &&
                       probe_lock(window_signal, 0) == 0)) return;
     AcquireSRWLockExclusive(&gate);
-    if (running || calls || !context || held != retained) fault("standby-state", -1);
+    if (running || calls || !context || held < retained) fault("standby-state", -1);
     CUDA(real_CtxPushCurrent(context));
     size_t first = count;
-    join_backing();
+    /* Recall only optional mappings. The protected suffix rejoins at
+       CMD_OPEN, even if every optional page was recalled. */
+    for (size_t i = 0; i < retained; ++i)
+        if (disposition(&blocks[first+i]) != 1) fault("standby-handle", -1);
+    count += retained;
+    held -= retained;
+    retained = 0;
     copied_bytes = 0;
     save_range(first, count);
     for (size_t i = first; i < count; ++i) unmap_checked(blocks+i);

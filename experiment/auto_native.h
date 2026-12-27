@@ -136,6 +136,13 @@ static AutoFile lease = -1, demand = -1, row = -1, waiters = -1;
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
 #include "pair_budget.h"
 static PairLocks budget_locks = EMPTY_PAIR;
+#ifdef VRAMSHIFT_RETURN_WINDOW
+#include "auto_elastic.h"
+static int pair_elastic;
+static AutoFile pressure_claim = INVALID_HANDLE_VALUE;
+static uint64_t pressure_since;
+static uint64_t elastic_reservation(void);
+#endif
 #ifdef _WIN32
 static _Atomic uint64_t pool_routed;
 #endif
@@ -177,6 +184,9 @@ typedef struct {
     int after_growth, writer_grew;
     uint64_t scratch_left;
     unsigned misses, cooldown;
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    uint64_t elastic;
+#endif
 } AutoAdmission;
 static AutoAdmission admission;
 
@@ -318,7 +328,13 @@ static int active_due(int regular, int interested, int idle, uint64_t now) {
         admission.active_probe = (ActiveProbe){0};
         return 0;
     }
-    return admission.active_probe.sample.peak ? active_spaced(&admission.active_probe, now) : !idle;
+    if (admission.active_probe.sample.peak) return active_spaced(&admission.active_probe, now);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    /* An idle owner can have been up for hours before a live second
+       process arrives. Its initial quantum no longer dates the request. */
+    if (pair_elastic) return 1;
+#endif
+    return !idle;
 }
 
 static int still_requested(void) {
@@ -351,6 +367,9 @@ static int share_here(const WarmSample *sample) {
     if (!auto_share_here[dual + 2 * !!sample->proven + 4 * joining() + 8 * !ordinary_waiter()])
         return 0;
     uint64_t credit = scratch_limit(sample);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (pair_elastic && (!credit || !elastic_room(sample->total, sample->peak + credit))) return 0;
+#endif
     if (!fund_pair(1, sample, credit) || !release_file(seats[1])) return 0;
     admission.seat = 1;
     admission.scratch_left = credit;
@@ -380,7 +399,25 @@ static void reserve_seat(int cold) {
     if (!FILE_OK(seats[1])) seats[1] = pair_adaptive ? AUTO_OPEN("budget-b") : AUTO_OPEN("resident-b");
     if (!FILE_OK(seats[0]) || !FILE_OK(seats[1])) return;
     if (cold) {
-        if (!acquire(seats[0], 1, 0) || !acquire(seats[1], 1, 0)) return;
+        if (!acquire(seats[0], 1, 0)) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            /* Only a fresh process with no mappings can start in the
+             * remainder. The first slot is already owned, and neither
+             * the offer nor a capacity observation authorizes growth. */
+            if (pair_elastic && !turns && !ordinary_waiter() && acquire(seats[1], 1, 0)) {
+                uint64_t room = elastic_reservation();
+                if (room) {
+                    admission.elastic = room;
+                    admission.seat = 2;
+                    pair_stats.reserved = room;
+                    pair_stats.reason = RESERVED;
+                    ++pair_stats.grants;
+                }
+            }
+#endif
+            return;
+        }
+        if (!acquire(seats[1], 1, 0)) return;
         join_signal = AUTO_OPEN("joining");
         request_signal = AUTO_OPEN("pair-request");
         offer = AUTO_OPEN("pair-offer");
@@ -401,6 +438,10 @@ static void reserve_seat(int cold) {
     }
 }
 static void clear_pressure(void) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (FILE_OK(pressure_claim)) AUTO_CLOSE(pressure_claim);
+    pressure_claim = INVALID_HANDLE_VALUE;
+#endif
     if (FILE_OK(pressure)) AUTO_CLOSE(pressure);
     pressure = (AutoFile)-1;
 }
@@ -417,6 +458,9 @@ static void release_capture(void) {
 }
 
 static void drop_seat(void) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    admission.elastic = 0;
+#endif
 #ifdef VRAMSHIFT_GRAPH_PACING
     pace_close();
 #endif
@@ -449,6 +493,9 @@ static inline int use_scratch(uint64_t n, uint64_t quantum) {
  * slots or be parked and re-enter as a writer. A second requester can
  * independently park, even if both applications ask at the same time. */
 static int room_for_growth(void) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    admission.elastic = 0;
+#endif
     if (!admission.seat) {
         if (admission.after_growth) admission.writer_grew = 1;
         return 1;
@@ -476,6 +523,21 @@ static int room_for_growth(void) {
         pressure = AUTO_OPEN("waiters");
 #endif
         if (FILE_OK(pressure) && !acquire(pressure, 0, 0)) clear_pressure();
+#ifdef VRAMSHIFT_RETURN_WINDOW
+        /* The pressure file is visible to the requester too. One blocked
+         * reader may briefly defer its OWN pause. Only possession of the
+         * other seat (above) lets the allocation through. If both ask,
+         * exactly one can defer. Older peers still see normal demand. */
+        if (pair_elastic && FILE_OK(pressure)) {
+            AutoFile claim = AUTO_OPEN("pressure-claim");
+            if (FILE_OK(claim)) {
+                if (acquire(claim, 1, 0)) {
+                    pressure_claim = claim;
+                    pressure_since = GetTickCount64();
+                } else AUTO_CLOSE(claim);
+            }
+        }
+#endif
     }
     return 0;
 }
@@ -548,8 +610,12 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
         recovery_label(recovery_result()));
     if (size < 1 || size >= (int)sizeof text) return;
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+    const char *mode = pair_adaptive ? "adaptive" : "fixed";
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (pair_elastic) mode = "elastic";
+#endif
     int extra = snprintf(text + size, sizeof text - size,
-        "budget1 %s %s %llu %llu %u %u %u %u %u\n", pair_adaptive ? "adaptive" : "fixed", pair_reason(),
+        "budget1 %s %s %llu %llu %u %u %u %u %u\n", mode, pair_reason(),
         (unsigned long long)pair_stats.peak, (unsigned long long)pair_stats.reserved,
         (unsigned)pair_stats.grants, (unsigned)pair_stats.conflicts, (unsigned)pair_stats.growths,
         (unsigned)pair_stats.preflights, (unsigned)pair_stats.deferred);
@@ -624,6 +690,11 @@ static int registration(void) {
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
     const char *trial = getenv("VRAMSHIFT_ADAPTIVE");
     pair_adaptive = trial && !strcmp(trial, "1");
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    const char *elastic = getenv("VRAMSHIFT_ELASTIC");
+    pair_elastic = elastic && !strcmp(elastic, "1");
+    if (pair_elastic) pair_adaptive = 1;
+#endif
 #endif
     automatic = 1;
     return 1;
@@ -678,7 +749,15 @@ static void request_slot(void) {
     AutoFile owner = AUTO_OPEN("pair-offer");
     if (!FILE_OK(owner)) return;
     if (probe_lock(owner, 0) == 1) {
-        signal_interest(&admission.warm);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+        if (pair_elastic && !turns) {
+            interest = AUTO_OPEN("joining");
+            if (FILE_OK(interest) && !acquire(interest, 1, 0)) withdraw_interest();
+        } else
+#endif
+        {
+            signal_interest(&admission.warm);
+        }
         if (FILE_OK(interest)) {
             pulse = AUTO_OPEN("pair-request");
             if (FILE_OK(pulse) && !acquire(pulse, 1, 0)) {
@@ -712,6 +791,22 @@ static int take_turn(void) {
        readers. No lock is converted while any mapping is live. */
     int cold = !turns && !admission.warm.proven && probe_lock(lease, 0) == 1;
     if (pending_unlock) return 0;
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    /* Start as a writer holding both slots on a shared lease. A fresh
+     * contender can ask an already measured owner to release slot B.
+     * Never wait for a writer while holding this speculative lease. */
+    if (pair_elastic && !turns && !cold && !ordinary_waiter() && acquire(lease, 0, 0)) {
+        request_slot();
+        withdraw_interest();
+        if (!ordinary_waiter()) reserve_seat(1);
+        if (admission.seat) return 1;
+        drop_seat();
+        if (!release_file(lease)) {
+            pending_unlock = 1;
+            return 0;
+        }
+    }
+#endif
     observe_pair(&admission.warm);
     /* A speculative reader must not bypass a queued writer. Once a
        waiter is observed use the normal priority-aware queue instead. */

@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include "../experiment/auto_elastic.h"
+static int pair_elastic;
 typedef uint64_t U64;
 typedef uint32_t DWORD;
 typedef struct { DWORD Offset; } OVERLAPPED;
@@ -103,6 +105,22 @@ int main(void) {
     admission.seat=1;
     window_admit(0);
     assert(!window_hint && !window_allowance && !window_fast);
+    admission.seat=0;
+    charge=window_peak=3620ull<<20;
+    window_announce();
+    assert(!window_hint);
+    pair_elastic=1;
+    window_announce();
+    assert(window_hint && window_peer(limit)==3684);
+    window_admit(0);
+    assert(window_allowance==(3684ull<<20));
+    window_growth(64ull<<20);
+    assert(window_allowance);
+    window_growth(0);
+    assert(!window_allowance);
+    charge=54ull<<20;
+    window_announce();
+    assert(!window_hint);
     for (int fd=1;fd<=opens;++fd) assert(!files[fd].kind);
     return 0;
 }

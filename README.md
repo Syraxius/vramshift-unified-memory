@@ -87,7 +87,11 @@ The previous worker ran out of room before the image encoder could start. The ne
 
 ![Median time for both 128-token replies on Linux and Windows. Adaptive reservations took 3.10 s on the RTX 4070 Laptop and 1.51 s on the RTX 4090.](docs/media/resident-pair.svg)
 
-A single server ran close to native speed. A larger video workload still needed handoffs and ran faster directly. [See the controls, output checks and limits](docs/experiments/57-residency.md).
+A single server ran close to native speed. [Four clients sharing a video workload](docs/experiments/57-residency.md) took longer than direct execution on Windows.
+
+### How quickly can the LLM answer during a video render?
+
+**Windows experiment · opt-in.** On a 24 GiB RTX 4090, Muse Glimmer 1.5 30B finished a 128-token reply in **5.18 s** with elastic sharing, down from **9.87 s** directly. Wan 2.1 14B finished in about **22 s** either way. Direct execution showed the first token sooner and finished the smaller Qwen workload faster. [See the three-run medians, allocator comparison and output checks](docs/experiments/58-elastic.md).
 
 ## Will it work on my GPU?
 

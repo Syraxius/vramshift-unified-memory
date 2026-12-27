@@ -1,4 +1,5 @@
 import VRAMShift.Automatic
+import VRAMShift.Elastic
 import VRAMShift.Admission
 import VRAMShift.ReturnWindow
 import VRAMShift.Lanes
@@ -12,6 +13,15 @@ import VRAMShift.TransferProofs
 import VRAMShift.Managed
 import VRAMShift.Residency
 open VRAMShift VRAMShift.Job
+
+example : Elastic.permit true true true true = true := by decide
+example : Elastic.permit true false true true = false := by decide
+example : Elastic.permit true true true false = false := by decide
+example : Elastic.keep 100 80 20 = 70 := by decide
+example : Elastic.keep 100 20 70 = 20 := by decide
+example : Elastic.hint 22000 3620 3620 = 3684 := by decide
+example : Elastic.hint 22000 3620 54 = 0 := by decide
+example : Elastic.grace 3000 = 840 := by decide
 
 example : Admission.prepare 8 ⟨7,0⟩ [⟨1,false,true⟩,⟨2,true,true⟩] =
     some ⟨10,2⟩ := by decide

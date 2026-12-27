@@ -18,9 +18,20 @@ static PFN_cuMemPoolGetAttribute pool_attr;
 static size_t pending_frees;
 static CUmemoryPool scratch_pool;
 
+static int pool_budget(uint64_t used, size_t n) {
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (pair_elastic) return elastic_pool_fits(CAP, used, n);
+#endif
+    return pool_fits(used, n);
+}
+
 static void init_async(void) {
     const char *trial = getenv("VRAMSHIFT_POOL_TRIAL");
-    if (pair_adaptive && trial && !strcmp(trial, "1")) {
+    int enabled = pair_adaptive && trial && !strcmp(trial, "1");
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    enabled |= pair_elastic;
+#endif
+    if (enabled) {
         CUdriverProcAddressQueryResult status;
         void *fn = NULL;
         if (query("cuMemPoolGetAttribute", &fn, 11020, CU_GET_PROC_ADDRESS_LEGACY_STREAM, &status) == CUDA_SUCCESS &&
@@ -72,7 +83,15 @@ static CUresult pool_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected,
 static CUresult async_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected,
                                CUstream stream, int explicit_pool, int thread) {
     /* Unknown growth cannot spend a shared scratch allowance. */
-    grow();
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (pair_elastic && !explicit_pool) {
+        begin_observed(1, CALL_ASYNC, n);
+        AcquireSRWLockExclusive(&heap);
+        window_growth(0);
+        ReleaseSRWLockExclusive(&heap);
+    } else
+#endif
+        grow();
     CUresult rc = CUDA_ERROR_NOT_SUPPORTED;
     int managed = 0, local = 0;
     unsigned retries = 0;
@@ -102,9 +121,9 @@ static CUresult async_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected
                the heap across the native call. CUDA owns this pointer
                through its entire lifetime. Never replay a failed enqueue. */
             cuuint64_t used = 0;
-            if (pool_attr && gpu_count == 1 && pool_fits(0, n) &&
+            if (pool_attr && gpu_count == 1 && pool_budget(0, n) &&
                 pool_attr(pool_handle, CU_MEMPOOL_ATTR_USED_MEM_CURRENT, &used) == CUDA_SUCCESS &&
-                pool_fits(used, n)) {
+                pool_budget(used, n)) {
                 scratch_pool = pool_handle;
                 ReleaseSRWLockExclusive(&heap);
                 rc = pool_allocate(out, n, selected, stream, explicit_pool, thread);

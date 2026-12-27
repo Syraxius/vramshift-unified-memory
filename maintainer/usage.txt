@@ -12,7 +12,7 @@ vramshift-lab development tools
   smoke KIT
   drivers KIT
   pair [--co-resident] KIT LLAMA_SERVER GGUF CONTEXT
-  compare native|current|adaptive|pool KIT LLAMA_SERVER GGUF CONTEXT [SECOND_CONTEXT | INTERPRETER MAIN EXTRA_PATHS WAN_GRAPH]
+  compare native|current|adaptive|pool|elastic KIT LLAMA_SERVER GGUF CONTEXT [SECOND_CONTEXT | [--single|--single-static] INTERPRETER MAIN EXTRA_PATHS WAN_GRAPH]
   paired BALANCED_SERIES.json
   blocks VERIFIED_PTX QWEN3_4B_GGUF 1|8
   stack preview KIT GRAPH NODE COMMA_SEPARATED_STEPS LLM_PORT COMFY_PORT LLM_PID COMFY_PID

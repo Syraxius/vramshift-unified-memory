@@ -1,5 +1,6 @@
 import VRAMShift.Checkpoint
 import VRAMShift.PairBudget
+import VRAMShift.Elastic
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow
 import VRAMShift.Execution
@@ -29,6 +30,8 @@ def main : IO Unit := do
   IO.println s!"#define auto_drift {sampleDrift}ull"
   IO.println s!"#define auto_pool_limit {VRAMShift.PairBudget.poolLimit}ull"
   IO.println s!"#define auto_pool_request {VRAMShift.PairBudget.poolRequest}ull"
+  IO.println s!"#define auto_pool_scale {VRAMShift.Elastic.poolScale}ull"
+  IO.println s!"#define auto_pool_divisor {VRAMShift.Elastic.poolDivisor}ull"
   IO.println s!"#define auto_async_min {asyncMin}u"
   IO.println s!"#define auto_small_bytes {VRAMShift.SmallAlloc.slotBytes}u"
   IO.println s!"#define auto_small_slots {VRAMShift.SmallAlloc.slots}u"
@@ -45,7 +48,8 @@ def main : IO Unit := do
   IO.println ("static const unsigned pace_candidate[] = {" ++ String.intercalate ", "
     ((fourFlags VRAMShift.Pacing.candidate).map toString) ++ "};")
   IO.println "#endif"
-  for (name, values) in [("adaptive", fourFlags VRAMShift.PairBudget.eligible), ("backoff", (List.range 3).map VRAMShift.PairBudget.penalty), ("checkpoint_step", VRAMShift.Checkpoint.table), ("active_request", fourFlags activeRequest), ("active_step", activeTable),
+  for (name, values) in [("elastic", fourFlags VRAMShift.Elastic.permit),
+                         ("adaptive", fourFlags VRAMShift.PairBudget.eligible), ("backoff", (List.range 3).map VRAMShift.PairBudget.penalty), ("checkpoint_step", VRAMShift.Checkpoint.table), ("active_request", fourFlags activeRequest), ("active_step", activeTable),
                          ("active_accept", fourFlags activeAccept), ("demand_due", fourFlags demandDue), ("standby", standbyTable),
                          ("share_here", fourFlags shareHere), ("initial_probe", fourFlags initialProbe),
                          ("idle_prior", fourFlags idlePrior), ("poll", pollTable), ("sample", sampleTable), ("pair_ok", pairTable), ("idle_ms", idleTable), ("trim", trimTable), ("quantum", (List.range 3).map quantum), ("due", dueTable), ("close", closeTable),

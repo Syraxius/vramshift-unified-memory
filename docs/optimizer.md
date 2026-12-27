@@ -1,5 +1,7 @@
 # Inference and GPU scheduling research
 
+**Windows follow-up.** [Experiment 58](experiments/58-elastic.md) compares a mid-render question to Muse Glimmer or Qwen with and without automatic sharing. It separates first-token latency, time to the complete reply and time to finish the video. The new elastic policy is opt-in.
+
 **v1 source experiment.** [Experiment 57](experiments/57-residency.md) tests unequal reservations, bounded retries and a Windows stream-ordered allocation path. It also tests Q4_K integer products on both GPUs and revisits input registration, cache sizing, CPU placement and repeat uploads. The default policy and host interfaces are unchanged.
 
 Run `vramshift-lab evidence` from the current source root to check the new records and the historical archive. The older measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved).

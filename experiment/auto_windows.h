@@ -47,7 +47,7 @@ static void native_cleanup(void) {
     }
 }
 
-static int auto_supported(void) {
+static size_t single_capacity(void) {
     HMODULE lib = GetModuleHandleW(L"nvcuda.dll");
     typedef CUresult (CUDAAPI *CountFn)(int *);
     typedef CUresult (CUDAAPI *SizeFn)(size_t *, CUdevice);
@@ -57,6 +57,37 @@ static int auto_supported(void) {
     size_t physical = 0;
     if (!devices || !total || devices(&n) || n != 1 || total(&physical, 0) || !physical)
         return 0;
+    return physical;
+}
+
+#ifdef VRAMSHIFT_RETURN_WINDOW
+/* Discover a candidate prefix while holding seat B. Only the two final
+ * range locks can authorize it, even if A exits during the search. */
+static uint64_t elastic_reservation(void) {
+    uint64_t total = single_capacity();
+    if (total <= auto_margin || total > INT64_MAX) return 0;
+    AutoFile f = AUTO_OPEN("budget-forward");
+    if (!FILE_OK(f)) return 0;
+    uint64_t lo = 0, hi = total - auto_margin;
+    while (lo < hi) {
+        uint64_t mid = lo + (hi - lo) / 2;
+        OVERLAPPED pos = { .Offset = (DWORD)mid, .OffsetHigh = (DWORD)(mid >> 32) };
+        if (lock_extent(f, mid, 1)) {
+            if (!UnlockFileEx(f, 0, 1, 0, &pos)) { lo = 0; break; }
+            hi = mid;
+        } else if (GetLastError() == ERROR_LOCK_VIOLATION) lo = mid + 1;
+        else { lo = 0; break; }
+    }
+    AUTO_CLOSE(f);
+    uint64_t room = elastic_room(total, lo);
+    return room && reserve_pair(&budget_locks, 2, total, room) ? room : 0;
+}
+#endif
+
+static int auto_supported(void) {
+    size_t physical = single_capacity();
+    if (!physical) return 0;
+    HMODULE lib = GetModuleHandleW(L"nvcuda.dll");
     capacity = physical;
     /* Only private, linear device allocations can change physical handle.
        A multicast binding could keep another reference outside this table. */
@@ -189,12 +220,17 @@ static int await_handoff(void) {
 #ifdef VRAMSHIFT_RETURN_WINDOW
         U64 restore = schedule.active_since - schedule.restore_start;
         int guard = window_protect(window_fast, quantum, restore);
-        int idle = !calls && window_quiet(guard, now-schedule.active_since, now-last, schedule.rested, restore);
+        U64 grace = pair_elastic && regular && quantum == auto_quantum[2] ?
+            elastic_grace(restore) : restore;
+        int idle = !calls && window_quiet(guard, now-schedule.active_since, now-last, schedule.rested, grace);
 #else
         int idle = !calls && now - last >= auto_idle_ms[2 * schedule.rested];
 #endif
         int due = handoff_due(regular, interest_now, idle, now,
                               now - schedule.active_since >= schedule.budget, 0, &schedule.active_pause);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+        if (elastic_defer(FILE_OK(pressure_claim), pressure_since, now, quantum)) due = 0;
+#endif
         ReleaseSRWLockExclusive(&gate);
         if (due) return 1;
     }

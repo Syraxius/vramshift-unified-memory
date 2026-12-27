@@ -31,6 +31,7 @@ static int acquire(int f, int exclusive, int wait) {
 }
 #endif
 #include "../experiment/pair_budget.h"
+#include "../experiment/auto_elastic.h"
 
 static void check(uint64_t ta, uint64_t tb, uint64_t a, uint64_t b) {
     PairLocks x = EMPTY_PAIR, y = EMPTY_PAIR;
@@ -53,6 +54,14 @@ int main(void) {
     check(20*g, 22*g, 17*g, 4*g);
     check(22*g, 20*g, 17*g, 4*g);
     check(21*g, 21*g, 14*g, 7*g);
+    /* One stale byte must fail in either orientation, including above
+       the 32-bit offset boundary used by the Windows range locks. */
+    uint64_t bill = 5*g+65, room = elastic_room(24*g, bill);
+    assert(room == 18*g-65);
+    check(23*g, 23*g, bill, room);
+    check(23*g, 23*g, bill+1, room);
+    check(23*g-1, 23*g, bill, room);
+    check(23*g, 23*g-1, bill, room);
     for (int a = 1; a <= 9; ++a) for (int b = 1; b <= 11; ++b) check(9, 11, a, b);
     PairLocks x = EMPTY_PAIR;
     assert(!reserve_pair(&x, 0, 8*g, 1) && !reserve_pair(&x, 3, 8*g, 1));

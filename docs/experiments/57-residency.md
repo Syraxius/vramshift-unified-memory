@@ -23,6 +23,8 @@ The [Linux boundary probe](../../evidence/residency/linux-boundary.json) increas
 
 ## A video render is a different workload
 
+[Experiment 58](58-elastic.md) follows up on Windows with a new policy, a single interactive client and two different LLMs. The timings below use the earlier worker and four simultaneous clients.
+
 Four clients each asked for 128 tokens at step 6 of a 24-step Wan 2.1 render. Each launch also rendered the same graph without interruption. The nine decoded frames matched the control. All four **measured** replies matched across modes on each GPU. Some differed from the same launch’s initial LLM warmup, including with native Windows. Repeated batched requests can produce different text, and these data do not establish the cause. The strict output gate failed. These single probes are diagnostics, excluded from the paired series.
 
 | Time to finish both jobs | Native | Fixed shares | Adaptive shares | Guarded CUDA pool |

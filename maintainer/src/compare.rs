@@ -55,6 +55,7 @@ struct Profile {
     ctl: PathBuf,
     enabled: V,
     mode: String,
+    static_vram: bool,
 }
 impl Profile {
     fn command(&self, exe: &Path) -> Command {
@@ -68,6 +69,7 @@ impl Profile {
             "NVSB_ACTIVITY_FD",
             "VRAMSHIFT_ADAPTIVE",
             "VRAMSHIFT_POOL_TRIAL",
+            "VRAMSHIFT_ELASTIC",
         ] {
             c.env_remove(name);
         }
@@ -84,12 +86,13 @@ impl Profile {
         );
         Ok(v["result"].clone())
     }
-    fn new(kit: &Path, mode: &str) -> Result<Self> {
+    fn new(kit: &Path, mode: &str, static_vram: bool) -> Result<Self> {
         let mut p = Self {
             work: tempfile::tempdir()?,
             ctl: kit.join(format!("vramshiftctl{}", env::consts::EXE_SUFFIX)),
             enabled: V::Null,
             mode: mode.into(),
+            static_vram,
         };
         if mode != "native" {
             p.enabled = p.call(&["auto", "enable", "--session"])?;
@@ -113,6 +116,9 @@ impl Profile {
             if self.mode == "pool" {
                 c.env("VRAMSHIFT_POOL_TRIAL", "1");
             }
+            if self.mode == "elastic" {
+                c.env("VRAMSHIFT_ELASTIC", "1");
+            }
             if self.mode == "adaptive" || self.mode == "pool" {
                 c.env("VRAMSHIFT_ADAPTIVE", "1");
             }
@@ -132,6 +138,15 @@ impl Profile {
             c.arg("--base-directory").arg(self.work.path());
             c.args(["--offline", "--preview-method", "none"]);
             c.env("PYTHONDONTWRITEBYTECODE", "1");
+            if self.static_vram {
+                c.args([
+                    "--disable-cuda-malloc",
+                    "--disable-dynamic-vram",
+                    "--disable-async-offload",
+                    "--disable-pinned-memory",
+                ]);
+                c.env("PYTORCH_CUDA_ALLOC_CONF", "backend:native");
+            }
         }
         let child = c
             .stdin(Stdio::null())
@@ -193,6 +208,12 @@ impl Profile {
                         && matches!(a["state"].as_str(), Some("active" | "parked")),
                     "Invalid participation {a}"
                 );
+                if self.mode == "elastic" {
+                    ensure!(
+                        a["admission"]["policy"] == "elastic",
+                        "Worker did not enable elastic admission"
+                    );
+                }
                 states.push(
                     json!({"state":a["state"],"turns":a["turns"],"admission":a["admission"]}),
                 );
@@ -307,6 +328,7 @@ fn render(port: u16, graph: &V, requests: &[u16]) -> Result<V> {
     ensure!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
     eprintln!("Tracking {id}");
     let mut replies = vec![];
+    let mut before_finish = None;
     let mut sent = 0;
     let mut last = 0;
     loop {
@@ -339,6 +361,11 @@ fn render(port: u16, graph: &V, requests: &[u16]) -> Result<V> {
                         .is_some_and(|a| a.iter().any(|j| j[1] == id)));
                     sent = start.elapsed().as_micros();
                     replies = burst(requests)?;
+                    before_finish = Some(
+                        api(port, "queue", None)?["queue_running"]
+                            .as_array()
+                            .is_some_and(|a| a.iter().any(|j| j[1] == id)),
+                    );
                 }
             }
             _ => (),
@@ -357,19 +384,43 @@ fn render(port: u16, graph: &V, requests: &[u16]) -> Result<V> {
     )?;
     let pixels = frames(port, &row)?;
     ensure!(pixels.len() == 9);
-    Ok(json!({"frames":pixels,"sent_us":sent,"total_us":done,"replies":replies}))
+    Ok(
+        json!({"frames":pixels,"sent_us":sent,"total_us":done,"replies":replies,
+        "replied_during_render":before_finish}),
+    )
 }
 
 pub fn run(args: &[&str]) -> Result<()> {
     let [mode, kit, server, model, context, rest @ ..] = args else {
-        bail!("Expected mode kit server model context [second-context | interpreter main.py paths.yaml graph]")
+        bail!("Expected mode kit server model context [second-context | [--single|--single-static] interpreter main.py paths.yaml graph]")
     };
-    ensure!(matches!(*mode, "native" | "current" | "adaptive") || cfg!(windows) && *mode == "pool");
+    ensure!(
+        matches!(*mode, "native" | "current" | "adaptive")
+            || cfg!(windows) && matches!(*mode, "pool" | "elastic")
+    );
     let kit = Path::new(kit).canonicalize()?;
     let manifest = super::package::verify(&kit)?;
     let hash = hash_file(&kit.join("manifest.json"))?;
-    let profile = Profile::new(&kit, mode)?;
-    let parallel = if rest.len() == 4 { "4" } else { "1" };
+    let (parallel, static_vram, rest) = match rest {
+        ["--single", items @ ..] if items.len() == 4 => ("1", false, items),
+        ["--single-static", items @ ..] if cfg!(windows) && items.len() == 4 => ("1", true, items),
+        [arg, ..] if arg.starts_with("--") => {
+            bail!("Expected a render mode and four render arguments")
+        }
+        [_, _, _, _] => ("4", false, rest),
+        _ => ("1", false, rest),
+    };
+    let profile = Profile::new(&kit, mode, static_vram)?;
+    // Only the single-request render gives the interactive client priority.
+    // The historical four-client comparison uses normal priority throughout.
+    let interactive = parallel == "1" && rest.len() == 4;
+    if interactive && *mode != "native" {
+        let name = Path::new(server)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .context("Missing server executable name")?;
+        profile.call(&["auto", "rule", name, "high"])?;
+    }
     let launch = |ctx: &str| -> Result<Service> {
         ensure!(ctx.parse::<u32>()? >= 512);
         profile.launch(
@@ -407,6 +458,11 @@ pub fn run(args: &[&str]) -> Result<()> {
     match rest {
         [interpreter, main, paths, file] => {
             let mut graph = read(Path::new(file))?;
+            if interactive {
+                graph["9"]["inputs"]["width"] = json!(320);
+                graph["9"]["inputs"]["height"] = json!(192);
+                graph["9"]["inputs"]["length"] = json!(9);
+            }
             graph["14"]["inputs"]["steps"] = json!(24);
             graph["16"]["inputs"]["filename_prefix"] = json!("lab/teapot");
             other = profile.launch(
@@ -481,6 +537,7 @@ pub fn run(args: &[&str]) -> Result<()> {
         "{}",
         json!({"schema":1,"revision":manifest["revision"],"manifest":hash,"mode":mode,
         "context":context,"workload":match rest.len(){0=>"solo",1=>"pair",_=>"render"},
+        "static_vram":static_vram,"slots":parallel,"interactive_priority":interactive && *mode != "native",
         "second_context":rest.first().filter(|_|rest.len()==1),
         "input_sha256":input,"matched":matched,"steps":steps,"measurement":measured,"warmup":warm,"setup_us":before,"inputs":inputs})
     );
@@ -493,6 +550,12 @@ pub fn run(args: &[&str]) -> Result<()> {
                     .as_u64()
                     .is_some_and(|n| n > 0)),
             "No pool routing observed"
+        );
+    }
+    if interactive {
+        ensure!(
+            measured["replied_during_render"] == true,
+            "Reply missed the render"
         );
     }
     ensure!(matched, "Reply changed from warmup");

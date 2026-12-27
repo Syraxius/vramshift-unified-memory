@@ -171,7 +171,7 @@ fn budget(line: &str) -> Option<V> {
     else {
         return None;
     };
-    if !matches!(*mode, "fixed" | "adaptive")
+    if !matches!(*mode, "fixed" | "adaptive" | "elastic")
         || !matches!(
             *reason,
             "sampling"
@@ -191,7 +191,10 @@ fn budget(line: &str) -> Option<V> {
     let number = |n: &str| n.parse::<u32>().ok();
     let peak = peak.parse::<u64>().ok()?;
     let reserved = reserved.parse::<u64>().ok()?;
-    if reserved != 0 && (reserved < peak || peak == 0) {
+    // A fresh elastic reader reserves the residual extent before its
+    // first allocation. A zero measured peak is valid only for that grant.
+    let cold = *mode == "elastic" && *reason == "reserved" && number(grants)? > 0;
+    if reserved != 0 && (reserved < peak || (peak == 0 && !cold) || reserved > i64::MAX as u64) {
         return None;
     }
     Some(
@@ -279,6 +282,8 @@ fn admission_is_optional_and_bounded() {
         .unwrap()
     };
     let result = parse("budget1 adaptive conflict 5000 0 1 2 3 4 5");
+    let cold = parse("budget1 elastic reserved 0 4096 1 0 0 0 0");
+    assert_eq!(cold["admission"]["reserved_bytes"], 4096);
     let route = parse("budget1 adaptive reserved 5000 5100 1 2 3 4 5\npool1 412");
     assert_eq!(route["admission"]["pool_requests"], 412);
     let bad = parse("budget1 adaptive reserved 5000 5100 1 2 3 4 5\npool1 412 private");
@@ -291,6 +296,10 @@ fn admission_is_optional_and_bounded() {
         "budget1 fixed secret 1 1 0 0 0 0 0",
         "budget1 adaptive conflict 1 0 0",
         "budget1 adaptive reserved 10 9 1 1 1 1 1",
+        "budget1 adaptive reserved 0 4096 1 0 0 0 0",
+        "budget1 elastic reserved 0 4096 0 0 0 0 0",
+        "budget1 elastic busy 0 4096 1 0 0 0 0",
+        "budget1 elastic reserved 0 18446744073709551615 1 0 0 0 0",
         "budget1 fixed busy 0 0 4294967296 0 0 0 0",
         "budget1 fixed busy 0 0 0 0 0 0 0 private",
     ] {

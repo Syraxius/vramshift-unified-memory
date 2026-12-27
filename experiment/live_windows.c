@@ -235,7 +235,10 @@ static void admit_call(int may_write) {
     ReleaseSRWLockExclusive(&gate);
 }
 
-enum CallType { CALL_RANGE, CALL_OPAQUE, CALL_GROW, CALL_CAPTURE, CALL_GRAPH, CALL_RECHECK };
+enum CallType { CALL_RANGE, CALL_OPAQUE, CALL_GROW, CALL_CAPTURE, CALL_GRAPH, CALL_RECHECK, CALL_ASYNC };
+#ifdef VRAMSHIFT_RETURN_WINDOW
+static int elastic_growth(size_t n, int async);
+#endif
 #ifdef NVSB_APP
 /* Snapshotted only at a drained single-device sample. */
 static size_t auto_gran;
@@ -265,9 +268,14 @@ static void begin_observed(int may_write, enum CallType kind, size_t allocation)
     for (;;) {
         if (running) {
 #ifdef NVSB_APP
-            if (((kind == CALL_RECHECK || kind == CALL_GROW) &&
-                 !admit_growth(kind == CALL_GROW, kind == CALL_RECHECK,
-                               automatic && !incompatible && !captures, allocation, auto_gran)) ||
+            int growing = kind == CALL_GROW || kind == CALL_ASYNC;
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            if (growing && admission.elastic && elastic_growth(allocation, kind == CALL_ASYNC)) break;
+#endif
+            if (((kind == CALL_RECHECK || growing) &&
+                 !admit_growth(growing, kind == CALL_RECHECK,
+                               automatic && !incompatible && !captures,
+                               kind == CALL_ASYNC ? 0 : allocation, auto_gran)) ||
                 (kind == CALL_CAPTURE && !can_capture())) {
                 /* Leave admission open while requesting space. The control
                    thread must be able to drain us and release our slot. */
@@ -888,6 +896,40 @@ static CUresult release_mapping(size_t i, CUdeviceptr ptr, int ordered) {
 
 #ifdef NVSB_APP
 #include "auto_async.h"
+#ifdef VRAMSHIFT_RETURN_WINDOW
+/* Gate held. No other admitted call may spend the same sample. Native
+ * pool pages are charged even when idle, never presumed released just
+ * because a stream-ordered free has been submitted. */
+static int elastic_growth(size_t n, int async) {
+    if (!n || !automatic || incompatible || captures || admission.capture_held ||
+        admission.solo || admission.seat != 2 || gpu_count != 1 || !pool_attr || calls) return 0;
+    CUcontext current = NULL;
+    CUdevice device;
+    CUmemoryPool pool = NULL, selected = NULL;
+    cuuint64_t reserved = 0;
+    size_t available = 0, total = 0;
+    if (real_CtxGetCurrent(&current) || !current || (context && current != context) ||
+        real_CtxGetDevice(&device) || device != 0 || default_pool(&pool, device) || !pool ||
+        (async && (current_pool(&selected, device) || selected != pool)) ||
+        pool_attr(pool, CU_MEMPOOL_ATTR_RESERVED_MEM_CURRENT, &reserved) ||
+        real_MemGetInfo(&available, &total) || available > total || total > INT64_MAX ||
+        total < auto_margin || admission.elastic > total - auto_margin ||
+        !TryAcquireSRWLockShared(&heap)) return 0;
+    size_t unit = gran;
+    int known = unit || !real_MemGetAllocationGranularity(&unit, &prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
+    size_t small = (size_t)small_ledger.spent * auto_small_bytes;
+    int fits = known && reserved <= UINT64_MAX - small &&
+        elastic_fits(admission.elastic, charge, reserved + small, available, n, unit);
+    if (fits && charge + reserved + small > pair_stats.peak)
+        pair_stats.peak = charge + reserved + small;
+#ifdef VRAMSHIFT_TRACE_PRESSURE
+    if (!fits) fprintf(stderr, "ELASTIC growth: n=%zu tracked=%zu reserved=%llu free=%zu\n",
+        n, charge>>20, (unsigned long long)(reserved>>20), available>>20);
+#endif
+    ReleaseSRWLockShared(&heap);
+    return fits;
+}
+#endif
 #endif
 #ifdef VRAMSHIFT_RETURN_WINDOW
 #include "pressure_active.h"
@@ -952,6 +994,17 @@ static CUresult CUDAAPI track_MemGetInfo(size_t *available, size_t *total) {
                 int shared = preflight_shared(!incompatible && !captures);
                 ReleaseSRWLockShared(&gate);
                 if (!shared) continue;
+                if (pair_elastic && pool_attr && TryAcquireSRWLockExclusive(&capture_guard)) {
+                    AcquireSRWLockExclusive(&heap);
+                    if (scratch_pool && !captures && !incompatible) trim_pool(scratch_pool, 0);
+                    ReleaseSRWLockExclusive(&heap);
+                    ReleaseSRWLockExclusive(&capture_guard);
+                    actual = real_MemGetInfo(available, total);
+                    if (actual != CUDA_SUCCESS || !window_low(*available, *total)) continue;
+#ifdef VRAMSHIFT_TRACE_PRESSURE
+                    fprintf(stderr, "ELASTIC low: free=%zu total=%zu\n", *available>>20, *total>>20);
+#endif
+                }
                 leave();
                 begin_observed(0, CALL_RECHECK, 0);
                 actual = real_MemGetInfo(available, total);
