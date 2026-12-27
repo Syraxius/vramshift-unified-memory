@@ -27,7 +27,7 @@ pub fn inventory(base: &Path) -> Result<(V, String)> {
     }
     Ok((manifest, sha(&bytes)))
 }
-pub fn verify() -> Result<V> {
+pub fn current_inventory() -> Result<(V, String)> {
     let base = root()?;
     let (manifest, digest) = inventory(&base)?;
     ensure!(
@@ -52,6 +52,15 @@ pub fn verify() -> Result<V> {
             "Incomplete runtime manifest."
         );
     }
+    let id = fs::read_to_string(base.join("build/worker.id"))?;
+    ensure!(
+        vramshift_contracts::valid_worker_id(id.trim()),
+        "Missing native worker identity"
+    );
+    Ok((manifest, digest))
+}
+pub fn verify() -> Result<V> {
+    let (manifest, digest) = current_inventory()?;
     let mut p = policy::Policy::new()?;
     ensure!(p.call("budget 8 9 10 9 9 10")? == "1", "Invalid Lean build");
     ensure!(
@@ -64,7 +73,7 @@ pub fn verify() -> Result<V> {
     p.restart_test()?;
     ensure!(p.call("claim image")? == "denied", "Duplicate grant");
     p.ack("departed", 3)?;
-    let native = base.join(if cfg!(windows) {
+    let native = root()?.join(if cfg!(windows) {
         "build/nvsb-apps.dll"
     } else {
         "build/libnvsb.so"

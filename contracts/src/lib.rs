@@ -19,11 +19,19 @@ impl Proposal {
     }
 }
 
+pub fn valid_worker_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// A registration describes a preference. Only a loaded worker can report
 /// which native code actually joined a running process.
 pub fn worker_match(loaded: Option<&str>, expected: Option<&str>) -> Option<bool> {
-    let valid = |s: &&str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    Some(loaded.filter(valid)?.eq_ignore_ascii_case(expected.filter(valid)?))
+    let valid = |s: &&str| valid_worker_id(s);
+    Some(
+        loaded
+            .filter(valid)?
+            .eq_ignore_ascii_case(expected.filter(valid)?),
+    )
 }
 
 #[cfg(test)]

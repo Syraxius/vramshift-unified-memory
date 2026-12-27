@@ -513,6 +513,44 @@ impl Supervisor {
         }
         Ok(true)
     }
+    // Each tick consumes driver reports before publishing a response or
+    // accepting the next mutation. Neither a failed report nor an expired
+    // planner request grants permission to repeat a native operation.
+    fn observe(&mut self) -> (bool, bool) {
+        let direct = self.direct.len();
+        self.direct.retain(|key, c| {
+            if matches!(c.0.try_wait(), Ok(Some(_))) {
+                recovery::worker(&mut self.state, key, "worker_exited", "intervention");
+                self.state["instances"].as_object_mut().unwrap().remove(key);
+                false
+            } else {
+                true
+            }
+        });
+        let pending = self.pending.is_some();
+        let mut changed = self.direct.len() != direct;
+        if !self.router_lost {
+            match self.collect() {
+                Ok(updated) => changed |= updated,
+                Err(e) => {
+                    changed = true;
+                    self.state
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("pending_command");
+                    self.router_lost = true;
+                    self.state["warning"] = json!(e.to_string());
+                    recovery::event(&mut self.state, "router", "router_lost", "intervention");
+                    if let Some((ticket, _, _)) = self.pending.take() {
+                        self.state["receipt"] = json!({"ticket":ticket,"error":"Unknown device outcome. Check recovery status."});
+                    }
+                }
+            }
+        }
+        let completed = pending && self.pending.is_none();
+        changed |= scheduler::monitor(&mut self.state, changed);
+        (changed, completed)
+    }
     fn publish(&self) -> Result<()> {
         catalog::atomic(
             &data()?.join("runtime.json"),
@@ -554,35 +592,7 @@ pub fn serve() -> Result<()> {
     let mut blocked = None;
     let mut idle = Instant::now();
     loop {
-        let direct = s.direct.len();
-        s.direct.retain(|key, c| {
-            if matches!(c.0.try_wait(), Ok(Some(_))) {
-                recovery::worker(&mut s.state, key, "worker_exited", "intervention");
-                s.state["instances"].as_object_mut().unwrap().remove(key);
-                false
-            } else {
-                true
-            }
-        });
-        let pending = s.pending.is_some();
-        let mut changed = s.direct.len() != direct;
-        if !s.router_lost {
-            match s.collect() {
-                Ok(updated) => changed |= updated,
-                Err(e) => {
-                    changed = true;
-                    s.state.as_object_mut().unwrap().remove("pending_command");
-                    s.router_lost = true;
-                    s.state["warning"] = json!(e.to_string());
-                    recovery::event(&mut s.state, "router", "router_lost", "intervention");
-                    if let Some((ticket, _, _)) = s.pending.take() {
-                        s.state["receipt"] = json!({"ticket":ticket,"error":"Unknown device outcome. Check recovery status."});
-                    }
-                }
-            }
-        }
-        let completed = pending && s.pending.is_none();
-        changed |= scheduler::monitor(&mut s.state, changed);
+        let (changed, completed) = s.observe();
         if (changed || flush.is_some()) && flush.is_none_or(|time| Instant::now() >= time) {
             if s.publish().is_err() {
                 recovery::event(&mut s.state, "storage", "status_unavailable", "recovering");
