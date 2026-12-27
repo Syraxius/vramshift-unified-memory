@@ -21,7 +21,7 @@ On Windows, run `auto status` **from the terminal or editor that launches the ap
 
 | Platform | One-time activation | Where to find the controller |
 | --- | --- | --- |
-| Windows x64 | Reopen terminals and editors that launch apps. Sign out and back in if the parent process still has the old environment. | Beside the target of the **VRAMShift Unified Memory Preview** Start shortcut |
+| Windows x64 | Reopen terminals and editors that launch apps. Sign out and back in if the parent process still has the old environment. | Beside the target of the **VRAMShift Unified Memory** Start shortcut |
 | Native Linux x64 | Sign out and back in. For an existing terminal, see [session setup](linux.md#automatic-sharing). | Debian install in `/opt/vramshift`, or the [portable kit](cli.md#find-the-command) |
 | SSH or systemd | Use the [headless instructions](linux.md#ssh-and-boot-services) for the relevant user or unit. | Use a permanent installation path, including across reboots. |
 

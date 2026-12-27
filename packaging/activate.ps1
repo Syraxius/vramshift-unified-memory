@@ -11,7 +11,7 @@ if (!(Test-Path -LiteralPath $base -PathType Container)) { $base = Join-Path $en
 $target = Join-Path "$base\versions" $hash.Substring(0,16).ToLowerInvariant()
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VRAMShift'
 $helper = Join-Path $base 'setup\Uninstall.exe'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'VRAMShift Unified Memory Preview.lnk'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'VRAMShift Unified Memory.lnk'
 
 function Test-ControllerKit([string]$Folder) {
     $check = & "$Folder\vramshiftctl.exe" check | ConvertFrom-Json

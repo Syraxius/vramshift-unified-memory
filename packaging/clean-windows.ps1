@@ -7,7 +7,14 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'tru
 $Kit = (Resolve-Path -LiteralPath $Kit).Path
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VRAMShift'
 $profileRoot = Join-Path $env:LOCALAPPDATA 'VRAMShift'
-$link = Join-Path ([Environment]::GetFolderPath('Programs')) 'VRAMShift Unified Memory Preview.lnk'
+$programs = [Environment]::GetFolderPath('Programs')
+$link = Join-Path $programs 'VRAMShift Unified Memory.lnk'
+$oldLinks = 'VRAMShift Unified Memory Preview.lnk','VRAMShift Preview.lnk' | ForEach-Object {Join-Path $programs $_}
+function Test-NoPreviewLinks {
+    foreach ($oldLink in $oldLinks) {
+        if (Test-Path -LiteralPath $oldLink) { throw "Unexpected legacy shortcut $oldLink" }
+    }
+}
 $catalog = Join-Path $profileRoot 'apps.v2.json'
 $legacy = Join-Path $profileRoot 'apps.v1.json'
 $target = Join-Path "$profileRoot\versions" (Get-FileHash -LiteralPath "$Kit\manifest.json").Hash.ToLowerInvariant().Substring(0,16)
@@ -21,13 +28,16 @@ function Invoke-FixtureBinary([string]$Exe, [string]$Option) {
     if (!$process.WaitForExit(60000) -or $process.ExitCode) {throw "Failed to run $Exe $Option"}
 }
 function Test-RemovedKit {
+    Test-NoPreviewLinks
     foreach ($p in $registration,$link,$target,$helper) {
         if (Test-Path -LiteralPath $p) {throw "Setup left $p installed"}
     }
     if ((Get-FileHash -LiteralPath $catalog).Hash -ne $original) {throw 'Uninstaller changed the catalog'}
 }
+Test-NoPreviewLinks
 & "$PSScriptRoot\activate.ps1" -Stage $Kit
 try {
+    Test-NoPreviewLinks
     $ctl = "$target\vramshiftctl.exe"
     $check = & $ctl check | ConvertFrom-Json
     if ($LASTEXITCODE -or !$check.result.passed -or $check.protocol -ne $manifest.protocol) {throw 'Invalid controller'}
@@ -40,6 +50,7 @@ try {
     Invoke-FixtureBinary $helper --uninstall-quiet
     Test-RemovedKit
     & "$PSScriptRoot\activate.ps1" -Stage $Kit
+    Test-NoPreviewLinks
 } finally {
     Invoke-FixtureBinary "$Kit\Setup.exe" --remove
 }

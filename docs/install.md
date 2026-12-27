@@ -24,7 +24,9 @@ Restart existing CUDA apps and their launchers on Windows. On Linux, [sign out a
 
 ## Windows
 
-Open **VRAMShift-Setup-x64.exe**, confirm the per-user installation and let Setup open the desktop. You can reopen **VRAMShift Unified Memory Preview** from Start. You need WebView2. The installer checks the embedded files, installs a versioned copy and updates the shortcut. Windows builds currently lack an Authenticode publisher signature. Verify GitHub provenance before opening a public download.
+Windows builds currently lack an Authenticode publisher signature. Verify GitHub provenance before opening a public download. The desktop requires WebView2.
+
+Open **VRAMShift-Setup-x64.exe** and confirm the per-user installation. Setup verifies the files, installs a versioned copy and opens the tray app. Reopen it from **Start → VRAMShift Unified Memory**. Setup creates just this one Start menu shortcut and replaces its older *Preview* shortcuts on upgrade. It leaves the Desktop and Startup folders alone.
 
 The unattended form waits for the installer without opening the tray. On an idle machine, run `vramshiftctl.exe auto setup` from the installed directory to perform the same first-use check and enable sharing. A saved Off choice is preserved.
 

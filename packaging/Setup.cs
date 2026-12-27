@@ -22,6 +22,8 @@ class Setup
     static readonly string Id = Identity.Hash.Substring(0, 16);
     const string InstalledApps = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VRAMShift";
     const string Product = "VRAMShift Unified Memory";
+    const string StartLink = Product + ".lnk";
+    static readonly string[] PreviousLinks = { Product + " Preview.lnk", "VRAMShift Preview.lnk" };
 
     static string Digest(string file)
     {
@@ -274,34 +276,53 @@ class Setup
         if (folder != null)
         {
             link.TargetPath = Path.Combine(folder, "VRAMShift.exe");
-            link.Description = "VRAMShift Unified Memory";
+            link.Description = Product;
             link.WorkingDirectory = folder;
             link.Arguments = "";
             link.Save();
         }
-        return (string)link.TargetPath;
+        // A link customized with arguments belongs to the user.
+        return String.IsNullOrEmpty((string)link.Arguments) ? (string)link.TargetPath : null;
     }
 
-    // Replace only an earlier installer shortcut pointing into our own versions directory.
-    static void PublishShortcut(string folder, string shortcut, string legacy)
+    // A matching name alone does not establish ownership. Only migrate plain
+    // launcher links into this installer's version tree.
+    static bool OwnedShortcut(string path, string folder)
     {
-        Shortcut(shortcut, folder);
-        if (!File.Exists(legacy)) return;
-        string target = Shortcut(legacy);
-        if (String.IsNullOrEmpty(target) || !Path.IsPathRooted(target)) return;
+        if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            return false;
+        string target = Shortcut(path);
+        if (String.IsNullOrEmpty(target) || !Path.IsPathRooted(target) ||
+            !String.Equals(Path.GetFileName(target), "VRAMShift.exe", StringComparison.OrdinalIgnoreCase))
+            return false;
         string oldFolder = Path.GetDirectoryName(target);
-        if (String.Equals(Path.GetFileName(target), "VRAMShift.exe", StringComparison.OrdinalIgnoreCase)
-            && String.Equals(Path.GetDirectoryName(oldFolder), Path.GetDirectoryName(folder), StringComparison.OrdinalIgnoreCase)
-            && File.Exists(Path.Combine(oldFolder, "manifest.json")))
-            File.Delete(legacy);
+        return String.Equals(Path.GetDirectoryName(oldFolder), Path.GetDirectoryName(folder), StringComparison.OrdinalIgnoreCase)
+            && File.Exists(Path.Combine(oldFolder, "manifest.json"));
     }
 
-    static void Remove(string folder, string shortcut)
+    static void PublishShortcut(string folder, string programs)
+    {
+        string shortcut = Path.Combine(programs, StartLink);
+        if (File.Exists(shortcut) && !OwnedShortcut(shortcut, folder))
+            throw new IOException("A different shortcut already uses the name " + Product + ". Rename it and retry.");
+        Shortcut(shortcut, folder);
+        foreach (string name in PreviousLinks)
+        {
+            string old = Path.Combine(programs, name);
+            if (OwnedShortcut(old, folder)) File.Delete(old);
+        }
+    }
+
+    static void Remove(string folder, string programs)
     {
         Uninstall(folder);
-        if (File.Exists(shortcut) && String.Equals(Shortcut(shortcut), Path.Combine(folder, "VRAMShift.exe"),
-                StringComparison.OrdinalIgnoreCase))
-            File.Delete(shortcut);
+        foreach (string name in PreviousLinks.Concat(new[] { StartLink }))
+        {
+            string path = Path.Combine(programs, name);
+            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 &&
+                String.Equals(Shortcut(path), Path.Combine(folder, "VRAMShift.exe"), StringComparison.OrdinalIgnoreCase))
+                File.Delete(path);
+        }
     }
 
     [STAThread]
@@ -329,21 +350,32 @@ class Setup
                 catch (InvalidDataException) { }
                 // Exercise both version slots with the same verified payload.
                 string second = Path.Combine(root, "second");
-                string preview = Path.Combine(root, "preview.lnk");
+                string shortcut = Path.Combine(root, StartLink);
                 string catalog = Path.Combine(root, "apps.xml");
                 Install(folder);
                 if (File.Exists(catalog)) return 1;
                 File.WriteAllText(catalog, "test");
-                string legacy = Path.Combine(root, "old.lnk");
+                string preview = Path.Combine(root, PreviousLinks[0]);
+                string legacy = Path.Combine(root, PreviousLinks[1]);
+                Shortcut(preview, folder);
                 Shortcut(legacy, folder);
                 Install(second);
-                PublishShortcut(second, preview, legacy);
-                if (File.Exists(legacy)) return 1;
+                // A name collision must preserve both the user's link and the old launcher.
+                Shortcut(shortcut, root);
+                try { PublishShortcut(second, root); return 1; }
+                catch (IOException) { }
+                if (Shortcut(shortcut) != Path.Combine(root, "VRAMShift.exe") ||
+                    Shortcut(preview) != Path.Combine(folder, "VRAMShift.exe")) return 1;
+                File.Delete(shortcut);
+                PublishShortcut(second, root);
+                PublishShortcut(second, root);
+                if (Directory.GetFiles(root, "*.lnk").Length != 1 ||
+                    Shortcut(shortcut) != Path.Combine(second, "VRAMShift.exe")) return 1;
+                // Leave an unrelated shortcut alone, even under a former name.
                 Shortcut(legacy, root);
-                PublishShortcut(second, preview, legacy);
-                if (!File.Exists(legacy)) return 1;
+                PublishShortcut(second, root);
+                if (Shortcut(legacy) != Path.Combine(root, "VRAMShift.exe")) return 1;
                 File.Delete(legacy);
-                if (Shortcut(preview) != Path.Combine(second, "VRAMShift.exe")) return 1;
                 string key = @"Software\VRAMShift-Setup-Test-" + Guid.NewGuid().ToString("N");
                 try
                 {
@@ -364,13 +396,15 @@ class Setup
                 }
                 finally { Registry.CurrentUser.DeleteSubKey(key, false); }
                 Install(folder);
-                Shortcut(preview, folder);
-                Remove(second, preview);
-                if (Directory.Exists(second) || Shortcut(preview) != Path.Combine(folder, "VRAMShift.exe")) return 1;
+                PublishShortcut(folder, root);
+                Remove(second, root);
+                if (Directory.Exists(second) || Shortcut(shortcut) != Path.Combine(folder, "VRAMShift.exe")) return 1;
                 string extra = Path.Combine(folder, "local.txt");
                 File.WriteAllText(extra, "preserve");
-                Remove(folder, preview);
-                if (File.Exists(preview) || File.ReadAllText(extra) != "preserve" || File.ReadAllText(catalog) != "test") return 1;
+                Shortcut(preview, folder);
+                Remove(folder, root);
+                if (Directory.GetFiles(root, "*.lnk").Length != 0 ||
+                    File.ReadAllText(extra) != "preserve" || File.ReadAllText(catalog) != "test") return 1;
                 File.Delete(extra);
                 Directory.Delete(folder);
                 File.Delete(catalog);
@@ -407,12 +441,11 @@ class Setup
 #endif
             if (choice == DialogResult.Cancel) return 0;
             var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-            var shortcut = Path.Combine(programs, "VRAMShift Unified Memory Preview.lnk");
             if (choice == DialogResult.Yes)
             {
                 Install(folder);
+                PublishShortcut(folder, programs);
                 Register(InstalledApps, cache, folder);
-                PublishShortcut(folder, shortcut, Path.Combine(programs, "VRAMShift Preview.lnk"));
                 if (!silent)
                 {
                     // Launch only the installed, verified desktop. Automated installs
@@ -427,13 +460,13 @@ class Setup
                     }
                     catch (Exception)
                     {
-                        MessageBox.Show("Installation complete. Open VRAMShift Unified Memory Preview from Start to check your GPU.");
+                        MessageBox.Show("Installation complete. Open " + Product + " from Start to check your GPU.");
                     }
                 }
             }
             else
             {
-                if (Directory.Exists(folder)) Remove(folder, shortcut);
+                if (Directory.Exists(folder)) Remove(folder, programs);
                 Unregister(InstalledApps, cache, folder);
                 if (!silent) MessageBox.Show("Removed this version. Your settings were kept.");
             }
