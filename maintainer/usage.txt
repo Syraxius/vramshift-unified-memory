@@ -1,0 +1,16 @@
+vramshift-lab development tools
+  version
+  evidence
+  manifest KIT REVISION
+  notices TARGET OUTPUT
+  verify KIT
+  archive WINDOWS_KIT OUTPUT.zip
+  inspect ARCHIVE REVISION
+  extract ARCHIVE REVISION NEW_DIRECTORY
+  download main|TAG REVISION kit|installer NEW_DIRECTORY
+  smoke KIT
+  drivers KIT
+  pair KIT LLAMA_SERVER GGUF CONTEXT
+  stack preview KIT GRAPH NODE COMMA_SEPARATED_STEPS LLM_PORT COMFY_PORT LLM_PID COMFY_PID
+  stack run KIT GRAPH NODE COMMA_SEPARATED_STEPS LLM_PORT COMFY_PORT LLM_PID COMFY_PID PREVIEW
+  models wan|i2v|qwen MODEL_FOLDER

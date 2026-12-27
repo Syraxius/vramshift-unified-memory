@@ -24,7 +24,7 @@ Icon=vramshift
 Terminal=false
 Categories=Utility;
 EOF
-version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"].replace("-", "~"))' "$stage/manifest.json")
+version=$(maintainer/target/release/vramshift-lab version | tr - "~")
 revision=$(git rev-parse --short=12 HEAD)
 stamp=$(git log -1 --format=%ct)
 cd "$tmp"

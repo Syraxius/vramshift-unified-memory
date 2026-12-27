@@ -13,7 +13,7 @@ lake build vramshift-policy VRAMShift.Transfer VRAMShift.TransferProofs VRAMShif
 lake env leanchecker --verbose VRAMShift Main VRAMShift.Transfer VRAMShift.TransferProofs VRAMShift.UnifiedProofs VRAMShift.Remote VRAMShift.Affine
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env lean -DwarningAsError=true tests/Policy.lean
-lake env lean -DwarningAsError=true --run tray/Generate.lean | diff -u tray/Policy.g.cs -
+lake env lean -DwarningAsError=true --run tests/Setup.lean | diff -u tests/fixtures/setup.bits -
 lake env lean -DwarningAsError=true --run experiment/Eligibility.lean | diff -u experiment/eligible.h -
 lake env lean -DwarningAsError=true --run experiment/Automatic.lean | diff -u experiment/automatic.h -
 trace_dir=$(mktemp -d)
@@ -22,18 +22,23 @@ if command -v cc >/dev/null; then cc=(cc); else cc=(zig cc); fi
 "${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/handoff_stub.c -o "$trace_dir/step"
 "$trace_dir/step" > "$trace_dir/actual"
 lake env lean -DwarningAsError=true --run tests/Handoff.lean | diff -u - "$trace_dir/actual"
-cargo fmt --manifest-path runtime/Cargo.toml --check
+"${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/checkpoint_stub.c -o "$trace_dir/step"
+"$trace_dir/step" > "$trace_dir/actual"
+lake env lean -DwarningAsError=true --run tests/Checkpoint.lean | diff -u - "$trace_dir/actual"
+for project in contracts runtime maintainer; do
+    cargo fmt --manifest-path "$project/Cargo.toml" --check
+done
+cargo test --locked --manifest-path contracts/Cargo.toml
 VRAMSHIFT_TEST_LEAN=1 cargo test --locked --manifest-path runtime/Cargo.toml
 cargo run --quiet --locked --manifest-path runtime/Cargo.toml --example replay_execution
-python3 -B tests/protocol.py
-python3 -B tools/three_way_chart.py | diff -u docs/media/three-way.svg -
-python3 -B tools/benchmark_charts.py --check
-python3 -B tools/evaluate.py --os windows >/dev/null
-python3 -B -m unittest discover -s tests -v
-if [[ ${1:-} == --live ]]; then
-  shift
-  bash experiment/live-check.sh "$@"
-elif [[ $# -gt 0 ]]; then
-  bash experiment/build.sh "$@"
-  python3 experiment/run.py "$@"
+VRAMSHIFT_POLICY="$PWD/.lake/build/bin/vramshift-policy" cargo test --locked --release --manifest-path maintainer/Cargo.toml -- --include-ignored
+maintainer/target/release/vramshift-lab evidence
+bash tests/native.sh
+if [[ $# -gt 0 ]]; then
+    if [[ $1 == --live && $# == 5 ]]; then
+        shift
+        exec maintainer/target/release/vramshift-lab pair "$@"
+    fi
+    echo 'Usage: ./check.sh [--live KIT LLAMA_SERVER GGUF CONTEXT]' >&2
+    exit 2
 fi

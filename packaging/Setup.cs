@@ -178,6 +178,20 @@ class Setup
         public bool this_install { get; set; }
     }
 
+    public sealed class ControllerReply
+    {
+        public int protocol { get; set; }
+        public SharingStatus result { get; set; }
+    }
+
+    static SharingStatus ReadStatus(string output)
+    {
+        var reply = new JavaScriptSerializer().Deserialize<ControllerReply>(output);
+        if (reply == null || reply.protocol != 2 || reply.result == null || reply.result.apps == null)
+            throw new InvalidDataException("Incompatible automatic sharing response.");
+        return reply.result;
+    }
+
     static void RunController(string folder, string command)
     {
         var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(folder, "vramshiftctl.exe"), "auto " + command) {
@@ -190,8 +204,7 @@ class Setup
             process.WaitForExit();
             if (process.ExitCode == 0)
             {
-                var reply = new JavaScriptSerializer().Deserialize<Dictionary<string,SharingStatus>>(output);
-                var status = reply["result"];
+                var status = ReadStatus(output);
                 if (status.apps.Length != 0)
                     throw new InvalidOperationException("Close the CUDA apps using VRAMShift and try uninstalling again.");
                 if (command == "status" && status.enabled && !status.this_install)
@@ -310,6 +323,10 @@ class Setup
             string cache = Path.Combine(test ? root : Path.GetDirectoryName(root), "setup");
             if (test)
             {
+                var simulated = ReadStatus(@"{""protocol"":2,""result"":{""apps"":[],""enabled"":true,""this_install"":true}}");
+                if (!simulated.enabled || !simulated.this_install || simulated.apps.Length != 0) return 1;
+                try { ReadStatus(@"{""protocol"":1,""result"":{""apps"":[]}}"); return 1; }
+                catch (InvalidDataException) { }
                 // Exercise both version slots with the same verified payload.
                 string second = Path.Combine(root, "second");
                 string preview = Path.Combine(root, "preview.lnk");

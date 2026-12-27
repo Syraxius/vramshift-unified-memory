@@ -7,6 +7,6 @@ For selectors, the source files reference the Mozilla Public License 2.0.
 The corresponding unmodified source archives are linked in the index.
 For libappindicator-sys we use the offered MIT option.
 
-Regenerate both target inventories with packaging/notices.py after dependency
+Regenerate both target inventories with the Rust vramshift-lab notices command after dependency
 updates. Review newly missing text against the crate's published source
 revision and include its digest here. Keep the downloaded terms unmodified.

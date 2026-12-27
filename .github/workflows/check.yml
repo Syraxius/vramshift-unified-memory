@@ -21,7 +21,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y ca-certificates curl git build-essential pkg-config libssl-dev zstd unzip procps file \
-            python3-pip python3-psutil libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            unzip libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev xvfb xauth dbus-x11 dpkg-dev
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install Rust
@@ -77,17 +77,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  tray:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build and test Windows tray launcher
-        shell: pwsh
-        run: ./tray/build.ps1
-
   windows-native:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -101,6 +90,7 @@ jobs:
           name: windows-native
           path: |
             build/nvsb-apps.dll
+            build/nvsb-apps.id
             build/MinHook-LICENSE.txt
           if-no-files-found: error
           retention-days: 1
@@ -139,9 +129,9 @@ jobs:
           if ($LASTEXITCODE) { throw "Upgrade fixture build failed" }
           & ./build/UpgradeSmoke.exe $previous "$env:RUNNER_TEMP/clean"
           if ($LASTEXITCODE) { throw "Upgrade or rollback failed" }
-          & python -B ./packaging/controller_smoke.py "$env:RUNNER_TEMP/clean"
+          & ./maintainer/target/release/vramshift-lab.exe smoke "$env:RUNNER_TEMP/clean"
           if ($LASTEXITCODE) { throw "Isolated catalog checks failed" }
-          & python -B ./packaging/clean_windows.py "$env:RUNNER_TEMP/clean"
+          & ./packaging/clean-windows.ps1 "$env:RUNNER_TEMP/clean"
           if ($LASTEXITCODE) { throw 'Clean Windows profile failed' }
           Set-Location "$env:RUNNER_TEMP/clean"
           & ./vramshiftctl.exe check
@@ -160,7 +150,7 @@ jobs:
           retention-days: 7
 
   provenance:
-    needs: [verify, tray, windows-package]
+    needs: [verify, windows-package]
     if: >-
       github.event_name == 'push' && github.repository == 'Syraxius/vramshift-unified-memory' &&
       (github.ref == 'refs/heads/release/alpha-1' || github.ref == 'refs/heads/main')

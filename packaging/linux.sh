@@ -9,7 +9,9 @@ lean_path=$(dirname "$(dirname "$(realpath "$(command -v lean)")")")
 if command -v elan >/dev/null && elan which lean >/dev/null 2>&1; then
   lean_path=$(dirname "$(dirname "$(elan which lean)")")
 fi
-python3 packaging/notices.py x86_64-unknown-linux-gnu "$stage/notices/desktop.json"
+cargo build --release --locked --manifest-path maintainer/Cargo.toml
+labtool=maintainer/target/release/vramshift-lab
+"$labtool" notices x86_64-unknown-linux-gnu "$stage/notices/desktop.json"
 cp "$lean_path"/{LICENSE,LICENSES} "$stage/notices/"
 cp LICENSE NOTICE "$stage/"
 cp packaging/licenses/runtime.md "$stage/notices/"
@@ -17,7 +19,8 @@ cp .lake/build/bin/vramshift-policy build/libnvsb.so "$stage/build/"
 cc -O2 -fPIC -shared -Wall -Werror experiment/linux_activity.c -ldl -o "$stage/build/activity.so"
 cc -O2 -fPIC -shared -pthread -Wall -Werror experiment/linux_allocator.c -ldl -o "$stage/build/allocator.so"
 cc -O2 -fPIC -shared -pthread -Wall -Werror experiment/linux_managed.c -ldl -o "$stage/build/managed.so"
-cc -O2 -fPIC -shared -pthread -Wall -Wextra -Werror experiment/auto_linux.c -ldl -o "$stage/build/vramshift-auto.so"
+bash packaging/worker-id.sh linux > "$stage/build/worker.id"
+cc -O2 -fPIC -shared -pthread -Wall -Wextra -Werror -DVRAMSHIFT_WORKER_ID=\"$(cat "$stage/build/worker.id")\" experiment/auto_linux.c -ldl -o "$stage/build/vramshift-auto.so"
 for location in x86_64-linux-gnu lib64 lib; do
     case "$location" in
         x86_64-linux-gnu) driver=/lib/x86_64-linux-gnu/libcuda.so.1 ;;
@@ -38,13 +41,10 @@ SH
 done
 rev=$(git rev-parse HEAD)
 if [[ -n $(git status --porcelain) ]]; then rev="$rev-dirty"; fi
-python3 packaging/manifest.py "$stage" "$rev"
+"$labtool" manifest "$stage" "$rev"
 "$stage/check"
-python3 -B packaging/installation_test.py "$stage"
-python3 -B packaging/agent_smoke.py "$stage"
-python3 -B packaging/recovery_smoke.py "$stage"
-python3 -B packaging/controller_smoke.py "$stage"
-python3 -B packaging/linux_resume_smoke.py "$stage"
+"$labtool" smoke "$stage"
+"$labtool" drivers "$stage"
 XDG_CONFIG_HOME="$work/test-profile" "$stage/VRAMShift" --check-controller
 tar -czf build/vramshift-linux-x64.tar.gz -C "$work" vramshift-linux-x64
 (cd build && sha256sum vramshift-linux-x64.tar.gz > vramshift-linux-x64.tar.gz.sha256)

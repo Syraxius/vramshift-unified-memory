@@ -5,6 +5,6 @@ workflows/*.json text eol=lf
 packaging/licenses/*.txt -text
 LICENSE text eol=lf
 NOTICE text eol=lf
-experiment/*.py text eol=lf
+/tests/fixtures/* text eol=lf
 packaging/licenses/MPL-2.0.txt whitespace=-blank-at-eol
 evidence/agent-4090/*.txt text eol=lf

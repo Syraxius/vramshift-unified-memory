@@ -1,6 +1,7 @@
 param([string]$DesktopExe = "$PSScriptRoot\..\desktop\src-tauri\target\release\vramshift-desktop.exe",
       [string]$Work = "$env:LOCALAPPDATA\VRAMShift-Dev", [string]$Revision = "development",
       [string]$ControllerExe = '',
+      [string]$LabExe = '',
       [string]$SigningThumbprint = '',
       [string]$TimestampUrl = '',
       [string]$NativeDll = "$PSScriptRoot\..\build\nvsb-apps.dll",
@@ -22,7 +23,7 @@ $lean = Join-Path $Work 'lean-4.37.1-windows'
 # Keep the developer's live policy executable untouched during a package build.
 $native = Join-Path $Work $BuildName
 $stage = Join-Path $Work ('package-' + [guid]::NewGuid().ToString('N'))
-foreach ($dir in $Work,$native,$stage,"$stage\build","$stage\experiment","$stage\notices") {
+foreach ($dir in $Work,$native,$stage,"$stage\build","$stage\notices") {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
 }
 function Get-PinnedFile([string]$Name, [string]$Hash, [string]$Url) {
@@ -47,6 +48,11 @@ if (!$ControllerExe) {
     if ($LASTEXITCODE) { throw 'Rust controller build failed' }
     $ControllerExe = "$root\runtime\target\release\vramshiftctl.exe"
 }
+if (!$LabExe) {
+    & cargo build --locked --release --manifest-path "$root\maintainer\Cargo.toml"
+    if ($LASTEXITCODE) { throw 'Rust package tooling failed' }
+    $LabExe = "$root\maintainer\target\release\vramshift-lab.exe"
+}
 Copy-Item -LiteralPath $ControllerExe -Destination "$stage\vramshiftctl.exe"
 foreach ($file in 'VRAMShift','VRAMShift.lean','Main.lean','lean-toolchain','lakefile.toml','lake-manifest.json') {
     Copy-Item -Recurse -LiteralPath (Join-Path $root $file) -Destination $native -Force
@@ -58,22 +64,22 @@ try {
     & "$lean\bin\lake.exe" build vramshift-policy
     if ($LASTEXITCODE) { throw 'Native Lean build failed' }
 } finally { Pop-Location; $env:PATH = $originalPath }
-& "$root\tray\build.ps1" -Portable
+
 Copy-Item -LiteralPath $DesktopExe -Destination "$stage\VRAMShift.exe"
 $loader = Join-Path (Split-Path -Parent $DesktopExe) 'WebView2Loader.dll'
 if (Test-Path -LiteralPath $loader) { Copy-Item -LiteralPath $loader -Destination $stage }
 Copy-Item -LiteralPath "$native\.lake\build\bin\vramshift-policy.exe" -Destination "$stage\build"
 Copy-Item -LiteralPath $NativeDll -Destination "$stage\build\nvsb-apps.dll"
 Copy-Item -LiteralPath "$lean\LICENSE","$lean\LICENSES","$root\build\MinHook-LICENSE.txt" -Destination "$stage\notices"
-# Only the Basalt integration calls Python APIs inside the external app.
-Copy-Item -LiteralPath "$root\experiment\basalt_host.py" -Destination "$stage\experiment"
+Copy-Item -LiteralPath ([IO.Path]::ChangeExtension($NativeDll, 'id')) -Destination "$stage\build\worker.id"
 Copy-Item -LiteralPath "$root\LICENSE","$root\NOTICE" -Destination $stage
 Copy-Item -LiteralPath "$root\packaging\licenses\runtime.md" -Destination "$stage\notices"
 $notice = Join-Path (Split-Path -Parent $DesktopExe) 'desktop-notices.json'
 if (Test-Path -LiteralPath $notice) {
     Copy-Item -LiteralPath $notice -Destination "$stage\notices\desktop.json"
 } else {
-    & python "$PSScriptRoot\notices.py" x86_64-pc-windows-msvc "$stage\notices\desktop.json"
+    Push-Location $root
+    try { & $LabExe notices x86_64-pc-windows-msvc "$stage\notices\desktop.json" } finally { Pop-Location }
     if ($LASTEXITCODE) { throw 'Desktop dependency inventory failed' }
 }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -84,7 +90,7 @@ if ($LASTEXITCODE) { throw 'Stability check build failed' }
 foreach ($image in 'VRAMShift.exe','vramshiftctl.exe','HardwareCheck.exe','StabilityCheck.exe','build\vramshift-policy.exe','build\nvsb-apps.dll') {
     Protect-ReleaseBinary "$stage\$image"
 }
-& python -B "$PSScriptRoot\manifest.py" $stage $Revision
+& $LabExe manifest $stage $Revision
 if ($LASTEXITCODE) { throw 'Manifest generation failed' }
 $digest = (Get-FileHash -LiteralPath "$stage\manifest.json").Hash.ToLower()
 $code = 'internal static class Identity { public const string Hash = "' + $digest + '"; }'
@@ -96,14 +102,10 @@ $test = Start-Process -FilePath "$stage\Setup.exe" -ArgumentList '--test' -PassT
 if ($test.ExitCode) { throw 'Isolated install and uninstall failed' }
 & "$stage\vramshiftctl.exe" check
 if ($LASTEXITCODE) { throw 'Offline checks failed' }
-& python -B "$PSScriptRoot\controller_smoke.py" $stage
-if ($LASTEXITCODE) { throw 'Standalone launcher test failed' }
-& python -B "$PSScriptRoot\gate_smoke.py" $stage
+& $LabExe smoke $stage
+if ($LASTEXITCODE) { throw 'Controller and recovery checks failed' }
+& $LabExe drivers $stage
 if ($LASTEXITCODE) { throw 'Simulated handoff test failed' }
-& python -B "$PSScriptRoot\agent_smoke.py" $stage
-if ($LASTEXITCODE) { throw 'Headless launcher test failed' }
-& python -B "$PSScriptRoot\recovery_smoke.py" $stage
-if ($LASTEXITCODE) { throw 'Supervisor recovery test failed' }
 $originalData = $env:LOCALAPPDATA
 try {
     $env:LOCALAPPDATA = Join-Path $native ('clean-' + [guid]::NewGuid().ToString('N'))
@@ -112,7 +114,7 @@ try {
     if ($smoke.ExitCode) { throw "Desktop controller failed ($($smoke.ExitCode))" }
 } finally { $env:LOCALAPPDATA = $originalData }
 $package = Join-Path $Work 'vramshift-windows-x64.zip'
-& python -B "$PSScriptRoot\archive.py" $stage $package
+& $LabExe archive $stage $package
 if ($LASTEXITCODE) { throw 'Portable archive verification failed' }
 function Write-ReleaseDigest([string]$File) {
     $digest = (Get-FileHash -LiteralPath $File).Hash.ToLowerInvariant()
