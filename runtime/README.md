@@ -10,7 +10,7 @@ Use Rust 1.91 or newer. From the repository root run `./check.sh` to build the p
 
 | Component | Responsibility |
 | --- | --- |
-| [Catalog](src/catalog.rs) and [CLI](src/cli.rs) | Versioned app definitions, XML migration, revision checks, batch previews and redacted status |
+| [Catalog](src/catalog.rs) and [CLI](src/cli.rs) | Versioned app definitions, explicit migration, revision checks, batch previews and redacted status |
 | [Session](src/session.rs) | Consume each permit once, merge reports and publish the session and command receipts |
 | [Router](src/groups.rs), [device slots](src/groups/actor.rs) and [reports](src/groups/report.rs) | Coordinate physical groups, isolate blocking calls and preserve ownership during pending operations |
 | [Selection](src/selection.rs), [proposer](src/proposer.rs) and [scheduler](src/scheduler.rs) | Rank a single queue sample, apply cooldown and check the generation and sequence of the proposed index |
@@ -22,6 +22,4 @@ Use Rust 1.91 or newer. From the repository root run `./check.sh` to build the p
 
 The Lean proofs cover the [policy model](../VRAMShift). Rust process management, I/O, CUDA driver calls and the native interception library are tested separately. Policy replay does not resend CUDA commands or reconstruct a lost supervisor.
 
-The [desktop fixture](../packaging/controller_smoke.py) and [CLI fixture](../packaging/agent_smoke.py) use isolated profiles. The [Windows protocol test](../packaging/gate_smoke.py) uses simulated CUDA events and a local HTTP server. Hardware qualification also needs [real app requests](../docs/agents.md#verify-a-real-handoff) against the exact build.
-
-Python remains a development dependency for the build scripts, test harnesses, historical comparisons and optional PyTorch experiments. The Windows [Basalt adapter](../experiment/basalt_host.py) runs inside Basalt's own Python environment and forwards the handles to its engine. The kits ship no Python interpreter. Existing Python controllers in `experiment/` support reference tests and are excluded from the kits.
+The [Rust lab](../maintainer/) tests disposable profiles, failures and driver recovery against packaged controllers. [Platform observations](../platform/src/lib.rs) are shared with test clients. The [v1 guide](../docs/v1.md) explains protocol changes, manual migration and optional external adapters.

@@ -30,3 +30,4 @@ desktop/playwright-report/
 apps.v2.json
 /contracts/target/
 /maintainer/target/
+/platform/target/

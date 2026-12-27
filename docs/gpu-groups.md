@@ -39,7 +39,7 @@ Use one CUDA process per managed row. Applications must honor their launch visib
 
 [Lean](../VRAMShift/Groups.lean) verifies the admission rule over arbitrary sequences of grants and releases and the acceptance rule for a complete restore. The controller calls that policy. The [Windows worker](../experiment/group_memory.h) uses its generated gate table. The proofs assume accurate UUIDs, a consistent inventory, complete tracking, correct driver responses and faithful execution of the checks. They do not establish driver support or timing on a particular pair of GPUs.
 
-The [Windows fixture](../packaging/gate_smoke.py) and [Linux fixture](../packaging/linux_resume_smoke.py) exercise separate owners, a split worker with reversed device order and repeated same-process handoffs. [Native tests](../tests/group_stub.c) inject a missing or mismatched GPU, a rejected access mapping, allocation pressure and corrupt readback.
+The [two platform fixtures](../maintainer/src/smoke/drivers) exercise independent groups in disposable profiles. Physical multi-card validation remains separate.
 
 ### Physical two-card check
 

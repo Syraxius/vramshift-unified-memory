@@ -1,4 +1,4 @@
-/* Generated with cuda_abi.py from the CUDA 13.2 public Driver API. */
+/* Generated with vramshift-lab abi from the CUDA 13.2 public Driver API. */
 API(cuArray3DCreate, (P a0, P a1), (a0, a1))
 API(cuArray3DCreate_v2, (P a0, P a1), (a0, a1))
 API(cuArray3DGetDescriptor, (P a0, P a1), (a0, a1))

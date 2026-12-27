@@ -1,8 +1,10 @@
 # Experiment 23 · One CUDA allocation larger than the GPU
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A Windows client allocated **25 GiB behind one CUDA pointer on a 24 GiB GeForce RTX 4090**. A normal CUDA kernel read and wrote across the boundary between device memory and RAM. Three processes took turns. After the original process resumed, all 25 GiB matched the expected bytes.
 
-[Results](../../evidence/windows-host-extension.json) · [Setup and rollback](../cli.md#windows-host-extension) · [Memory policy and proofs](../../VRAMShift/Remote.lean) · [Windows fixture](../../experiment/adaptive_smoke.py)
+[Results](../../evidence/windows-host-extension.json) · [Setup and rollback](../cli.md#windows-host-extension) · [Memory policy and proofs](../../VRAMShift/Remote.lean) · [Windows fixture](../v1.md#what-moved)
 
 ## What unified memory means here
 
@@ -25,7 +27,7 @@ The card reported 24,564 MiB of total device memory. A disposable row used a 16,
 
 1. Allocate one 25,600 MiB range. The first 16,384 MiB use VRAM and the remaining 9,216 MiB use RAM.
 2. Allocate another 64 MiB entirely in RAM. Confirm that the next byte is refused without changing the free count.
-3. Fill the large allocation with a different byte pattern every 32 MiB. Invert 64 MiB spanning the boundary with the original [CUDA kernel](../../experiment/driver_client.py).
+3. Fill the large allocation with a different byte pattern every 32 MiB. Invert 64 MiB spanning the boundary with the original [CUDA kernel](../v1.md#what-moved).
 4. Give the GPU to other clients. Verify that the device portion was restored to the same process. Compare every byte of the original allocation, check the separate RAM allocation, free both and verify that the entire reported budget returns.
 
 A smaller test uses 256 MiB of VRAM and 128 MiB of RAM. Of the first 320 MiB allocation, 224 MiB use VRAM and 96 MiB use RAM. The test then fills the remaining RAM and a 32 MiB device workspace. The allocation policy prefers to leave up to 1 GiB available for device-only scratch pools, bounded by one eighth of the device budget and half the host extension. It can borrow that space to satisfy a larger allocation.

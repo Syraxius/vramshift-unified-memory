@@ -1,8 +1,10 @@
 # Experiment 17 · Three decisions on one GPU
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **How long does the whole workflow take when every stage needs an LLM reply?** On this Windows RTX 4090, VRAMShift with full byte verification finished in **41.02 seconds** on average. Native sleep and unload took **73.53 seconds** and llama-swap v285 took **88.70 seconds**. Both original VRAMShift servers stayed alive. An opt-in mode with weaker checks took **28.21 seconds**.
 
-[All 16 runs, settings and output hashes](../../evidence/windows-stream-4090.json) · [Offline replay](../../tools/evaluate.py) · [Transfer settings](../cli.md) · [Design review](../transfer-plan.md)
+[All 16 runs, settings and output hashes](../../evidence/windows-stream-4090.json) · [Offline replay](../v1.md#what-moved) · [Transfer settings](../cli.md) · [Design review](../transfer-plan.md)
 
 The fingerprint timing here predates the [additional word checks in Experiment 18](18-word-check.md). Exact verification remains the default.
 

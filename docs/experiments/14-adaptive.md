@@ -1,5 +1,7 @@
 # Experiment 14 · Transferring fewer bytes
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 The Windows controller can keep whole allocations in VRAM, stage the incoming app's data and skip saves of continuously protected memory. Apps launched from the tray or CLI use these paths automatically. Layer streaming is a separate opt-in interface for a cooperating kernel launcher.
 
 ## How a turn works
@@ -13,7 +15,7 @@ In `vramshiftctl status`, Windows rows report optional bytes currently kept (`ke
 
 ## Layer streaming contract
 
-A cooperating Windows launcher can resolve `VRAMShiftLaunchLayerV1` from the already injected `nvsb-apps.dll`. The [declaration and implementation](../../experiment/layer_restore.h) take the driver kernel launch arguments through `kernelParams`, followed by a list of 1–64 tracked device allocation base addresses, its length and an optional pointer to the number of allocations still awaiting verification. The [live example](../../experiment/adaptive_smoke.py) uses a chain of four additions with independent read-only weights and a shared output.
+A cooperating Windows launcher can resolve `VRAMShiftLaunchLayerV1` from the already injected `nvsb-apps.dll`. The [declaration and implementation](../../experiment/layer_restore.h) take the driver kernel launch arguments through `kernelParams`, followed by a list of 1–64 tracked device allocation base addresses, its length and an optional pointer to the number of allocations still awaiting verification. The [live example](../v1.md#what-moved) uses a chain of four additions with independent read-only weights and a shared output.
 
 The caller must declare **all** memory the kernel can touch, including indirect references, and supply an explicit nonblocking stream. Use standalone kernels without hidden CPU dependencies, capture, cross-stream assumptions or external side effects. The API trusts the dependency list. An omitted address can break correctness. The caller must tolerate a failed restore terminating the worker after an early kernel has started.
 
@@ -43,7 +45,7 @@ Basalt RTX40 v0.3.10 answered a short request, gave the GPU to a tensor worker, 
 
 ### Opt-in layers and pressure recovery
 
-The packaged controller kept five 64 MiB allocations when a small second app started, then reclaimed all 320 MiB when the third arrived. The worker verified each returned payload. The test independently compared every byte of each 64 MiB output. Changing a weight through a write-enabled mapping reduced reuse from 256 to 192 MiB on the next save. The model worker prepared 144 MiB in total across repeated turns. A separate [simulated pressure test](../../packaging/gate_smoke.py) forced rollback, checked that both parked snapshots expanded and retried before admitting a new owner.
+The packaged controller kept five 64 MiB allocations when a small second app started, then reclaimed all 320 MiB when the third arrived. The worker verified each returned payload. The test independently compared every byte of each 64 MiB output. Changing a weight through a write-enabled mapping reduced reuse from 256 to 192 MiB on the next save. The model worker prepared 144 MiB in total across repeated turns. A separate [simulated pressure test](../v1.md#what-moved) forced rollback, checked that both parked snapshots expanded and retried before admitting a new owner.
 
 After warmup and the permission change, each of two test runs used four ordinary and four declared turns in balanced order. Time to the first synchronized layer includes scheduling, restore and computation. Median times fell from 264.90 to 251.32 ms and from 266.35 to 252.07 ms. In both runs the first layer entered with three allocations still pending. Subsequent layers entered after the remaining transfers. The pending count measures host admission, without proving simultaneous hardware execution. These pointwise additions are a synthetic dependency test. No inference throughput claim follows.
 
@@ -51,7 +53,7 @@ After warmup and the permission change, each of two test runs used four ordinary
 
 The previous package was the [safe handoff](13-safe-handoff.md) build with worker SHA-256 `0d9752aa37f6da620abc239fbfef5f63d47100c4e7c2190fa78954d361d96c29`. Adaptive builds used the working tree based on `2880aff`. The control, first interrupted run, Basalt and first layer run used worker `3c1c80630b93481243ec40258bf65cb6d0f3758506adb5ab9230c03749c7f2e0`. The final interrupted and layer runs added rejection of uninitialized and implicit-stream calls in the layer API, worker `aca738fb23365b1244dd926d22c333a38198b117372631acd3da2d67cda1856c`. Builds share the local revision label. The old package and the first adaptive build are historical. Timing includes run-to-run variation and the machine also performed CPU development work.
 
-Run `python3 -B -m unittest discover -s tests -p test_qualification.py` for offline evidence checks. Build the [Windows kit](../alpha.md#reproduce-the-desktop) and point `$kit` at the extracted directory. On an idle Windows GPU, the layer test only needs Python and the kit. The remaining commands require the maintainer's local [inference fixtures](../../experiment/local_fixtures.py), models and Python dependencies. Use the sequential run's printed result directory for `$control`.
+Run `python3 -B -m unittest discover -s tests -p test_qualification.py` for offline evidence checks. Build the [Windows kit](../alpha.md#reproduce-the-desktop) and point `$kit` at the extracted directory. On an idle Windows GPU, the layer test only needs Python and the kit. The remaining commands require the maintainer's local [inference fixtures](../v1.md#what-moved), models and Python dependencies. Use the sequential run's printed result directory for `$control`.
 
 ```powershell
 python -B experiment/adaptive_smoke.py $kit

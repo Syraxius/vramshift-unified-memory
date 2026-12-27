@@ -1,8 +1,10 @@
 # Experiment 22 · When does access from RAM save time?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 On this Windows RTX 4090, leaving 128 MiB of immutable weights in RAM saved about 7 ms when the next PyTorch operation skipped those weights. Reading all of them four times cost an extra 48 ms. **Reuse matters as much as the size of the allocation.** The practical candidate is a block that sees little use before the next handoff.
 
-[Timing samples and output hashes](../../evidence/windows-host-matvec.json) · [PyTorch fixture](../../experiment/host_matvec.py) · [Correctness and rollback](21-host-residency.md) · [CPU replay tests](../../tests/test_host_matvec.py)
+[Timing samples and output hashes](../../evidence/windows-host-matvec.json) · [PyTorch fixture](../v1.md#what-moved) · [Correctness and rollback](21-host-residency.md) · [CPU replay tests](../v1.md#what-moved)
 
 ## PyTorch with one fixed CUDA pointer
 
@@ -48,6 +50,6 @@ python -B experiment/host_matvec.py --replay
 
 Each process warms both modes for all six cases, then alternates which goes first in each pair and rotates the case order. A separate two-pair pilot is excluded. Every measured output matched a CPU calculation exactly. The generated FP32 operands contain small integers so all dot products are exactly representable. Each stored timing pair gives microseconds through restore and microseconds through the last synchronized product, measured from the same start.
 
-For the separate application check, use the developer [stack fixture](../../experiment/compare_stack.py) with the local paths in [the fixture catalog](../../tray/default-apps.json), a disposable catalog and an idle GPU. Run `--mode sequential --steps 2 4 6` first. Use that report for both `--mode interrupt --steps 2 4 6 --reference PATH` trials. The last trial adds `--transfer split,zero,gpu-check,delta,overlap,stream`.
+For the separate application check, use the developer [stack fixture](../v1.md#what-moved) with the local paths in [the fixture catalog](../v1.md#what-moved), a disposable catalog and an idle GPU. Run `--mode sequential --steps 2 4 6` first. Use that report for both `--mode interrupt --steps 2 4 6 --reference PATH` trials. The last trial adds `--transfer split,zero,gpu-check,delta,overlap,stream`.
 
-The first packaged synthetic trial failed when Windows temporarily denied access to an atomically replaced command marker. The [test harness](../../experiment/adaptive_smoke.py) now retries that read up to five times with 20 ms intervals. Persistent errors still fail the trial. After the fix, ordinary handoffs, a 64 MiB mapped host buffer, joint admission and changed-tile checks all passed. The original 4 MiB mixed-write exercise also reproduced the [earlier result](21-host-residency.md).
+The first packaged synthetic trial failed when Windows temporarily denied access to an atomically replaced command marker. The [test harness](../v1.md#what-moved) now retries that read up to five times with 20 ms intervals. Persistent errors still fail the trial. After the fix, ordinary handoffs, a 64 MiB mapped host buffer, joint admission and changed-tile checks all passed. The original 4 MiB mixed-write exercise also reproduced the [earlier result](21-host-residency.md).

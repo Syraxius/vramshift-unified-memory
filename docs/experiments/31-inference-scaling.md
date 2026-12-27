@@ -1,10 +1,12 @@
 # Experiment 31 · Scheduling CPU work during GPU inference
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **A local 35B model finished 23.2% sooner on the original prompts and 25.3% sooner on fresh prompts when much of its expert work ran on the CPU.** We kept the same eight-core budget. Using six expert workers and spreading the available CPUs across four L2 caches helped when the GPU expert cache held 4,096 slots. At 9,000 slots the same changes did not qualify.
 
 [Experiment 32](32-inference-placement.md) compares a seventh worker, automatic core discovery and per-thread placement on the same machine.
 
-[Raw observations](../../evidence/inference-scaling-4090.json) · [Offline comparison](../../tools/replay_inference_scaling.py) · [CPU layout launcher](../../experiment/cache_layout.py) · [Windows fixture](../../experiment/basalt_inference.py)
+[Raw observations](../../evidence/inference-scaling-4090.json) · [Offline comparison](../v1.md#what-moved) · [CPU layout launcher](../v1.md#what-moved) · [Windows fixture](../v1.md#what-moved)
 
 ## Separate the two effects
 
@@ -36,7 +38,7 @@ The same model and precision ran with a 6,913 MiB expert cache at 4,096 slots an
 | 9,000 | Six short prompts with long replies | 99.33% | 12.05 |
 | 9,000 | Six long prompts | 94.61% | 9,886.02 |
 
-The [volume profiler](../../experiment/copy_volume.py) counts bytes requested through intercepted one-dimensional CUDA copy calls. The table covers entire requests, including prefill. Internal graph traffic, mapped CPU reads, two-dimensional copies and driver migrations are outside that count. The hit rates use total hits divided by total lookups. We saw the same copy counts and byte totals per prompt group for four and six workers at 4,096 slots. Feeding the CPU expert pool more effectively helped even though little explicit upload traffic appeared during the short-prompt requests.
+The [volume profiler](../v1.md#what-moved) counts bytes requested through intercepted one-dimensional CUDA copy calls. The table covers entire requests, including prefill. Internal graph traffic, mapped CPU reads, two-dimensional copies and driver migrations are outside that count. The hit rates use total hits divided by total lookups. We saw the same copy counts and byte totals per prompt group for four and six workers at 4,096 slots. Feeding the CPU expert pool more effectively helped even though little explicit upload traffic appeared during the short-prompt requests.
 
 At 9,000 slots, four workers and the first eight cores took 6.115 s. Spreading the four-worker case took 6.079 s and one reply changed. Increasing to six workers on the first eight cores took 5.891 s and one reply changed. Keep the high-residency baseline. The smaller cache is useful for studying offload, and reducing an already working 9,000-slot cache to 4,096 would slow down this model.
 

@@ -1,5 +1,7 @@
 # Experiment 47 · Let a returning client join a resident process
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 The returning server needs its data back. The server already using the GPU can often leave its allocations in place. With two Qwen3 4B processes we cut the number of full restores needed to reach simultaneous residency from two to one.
 
 ## First four replies after warmup
@@ -17,7 +19,7 @@ A cold client arriving behind an exclusive owner can take the shared lease and *
 
 The resident client needs [two stable readings](46-quiet.md) under exclusive access, a waiting joiner, no ordinary waiter and a safe boundary. Windows uses its existing context completion check. Linux confirms that CUDA locked the process and returned to the running state before checking memory again. The resident then releases one slot and keeps the other. The joiner must still own a slot, pass the ordinary restore controls and wait for a verified restore before admitting submissions. Both apps keep the original growth and capture guards.
 
-The [Lean model](../../VRAMShift/Automatic.lean) proves that owning both slots excludes a second reader, returning one slot preserves admission of the original owner, two distinct owners cannot grow concurrently and the two observed bounds fit with the reserve. These results assume OS lock exclusion, valid memory observations and complete interception of the relevant growth events. The [lock fixture](../../tests/auto_pair_stub.c) checks partial acquisition, competing demand and a departed joiner. The [Linux driver fixture](../../tests/test_auto_linux.py) checks a resident transition without a save, and a 64 MiB drift that requires parking.
+The [Lean model](../../VRAMShift/Automatic.lean) proves that owning both slots excludes a second reader, returning one slot preserves admission of the original owner, two distinct owners cannot grow concurrently and the two observed bounds fit with the reserve. These results assume OS lock exclusion, valid memory observations and complete interception of the relevant growth events. The [lock fixture](../../tests/auto_pair_stub.c) checks partial acquisition, competing demand and a departed joiner. The [Linux driver fixture](../v1.md#what-moved) checks a resident transition without a save, and a 64 MiB drift that requires parking.
 
 ## Pressure and reproduction
 

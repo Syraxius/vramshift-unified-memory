@@ -1,5 +1,7 @@
 # Experiment 51 · Scheduling repeated graph launches from two CUDA processes
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Keep native scheduling as the default.** When two busy Windows servers each had one request slot, alternating short periods of CUDA graph submission improved group completion within the same processes. The benefit varied across fresh launches, and we found little benefit on the Linux laptop. Graph pacing is confined to a separate lab build.
 
 If all the tasks use the same model, [one server with several slots](49-local-agents.md) still gives the engine a chance to batch them. This test covers two independent local processes. It measures inference for a code review, patch, tests and documentation. The worker sees CUDA calls, without reading prompts or changing model settings.
@@ -53,7 +55,7 @@ On Windows, [seven pressure and recovery controls](../../evidence/auto-graph-gua
 
 24 December 2026. [Hardware and versions](45-polling.md#reproduce) match experiment 50. The standard control is the worker tested in `c696e51`. Build the optional libraries in a separate directory. Windows uses `bash experiment/build_windows_tool.sh --inference --graph-pacing` or `--graph-crossover` in place of `--graph-pacing`. These write `build/nvsb-pacing.dll`. On Linux use `bash packaging/linux-gate.sh OUT /lib/x86_64-linux-gnu/libcuda.so.1 --graph-pacing` or `--graph-crossover` with the correct absolute driver path. Keep each binary separately.
 
-Use [the four-client harness](../../experiment/auto_fanout.py) and [the same model, seed and streaming settings](50-arrival.md#reproduce). The default test asks for 128 tokens per task. `--uneven` adds 48 queue submissions to the input and requests 64, 256, 96 and 160 tokens. The first server handles 160 tokens and its peer handles 416. Both servers retain 2,048 context tokens per slot.
+Use [the four-client harness](../v1.md#what-moved) and [the same model, seed and streaming settings](50-arrival.md#reproduce). The default test asks for 128 tokens per task. `--uneven` adds 48 queue submissions to the input and requests 64, 256, 96 and 160 tokens. The first server handles 160 tokens and its peer handles 416. Both servers retain 2,048 context tokens per slot.
 
 ```sh
 python experiment/auto_fanout.py --server SERVER --model MODEL --servers 2 --library WORKER --delay-ms 0 --single-slot

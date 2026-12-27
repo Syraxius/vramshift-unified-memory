@@ -1,8 +1,10 @@
 # Experiment 35 · What stacks with the framework?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **A 27 GiB language model in llama.cpp and a ComfyUI render shared a 24 GiB RTX 4090.** The model used llama.cpp’s CPU expert offload. VRAMShift checked whether the two workers could stay resident. Overlapping independent requests saved **35.0%** compared with sending them one at a time to the same warm servers.
 
-[Measurements](../../evidence/alpha4.json) · [Offline replay](../../tools/replay_release.py) · [Release](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.4) · [Plan a launch](../cli.md#plan-a-shared-launch)
+[Measurements](../../evidence/alpha4.json) · [Offline replay](../v1.md#what-moved) · [Release](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.4) · [Plan a launch](../cli.md#plan-a-shared-launch)
 
 ## What we ran
 
@@ -32,7 +34,7 @@ The two commands together took **6.864, 6.867 and 6.914 seconds** of wall time i
 
 We then used an existing Qwen3.5-35B-A3B Q6_K file without starting llama.cpp. `tune inspect` found 733 tensors and 40 expert layers of 630 MiB each. Given example reserves of 4,000 MiB for the rest of the LLM and 15,360 MiB for a second app, [`tune capacity`](../cli.md#plan-a-shared-launch) suggested **3 expert layers on the GPU and 37 on the host**. The planned 5,890 MiB includes the LLM reserve. Measure your own peaks before applying the split.
 
-All three profiles had zero apps and the same catalog revision before and after testing. [Recorded checks and plans](../../evidence/first-run-windows.json) · [Replay the samples](../../tools/replay_release.py)
+All three profiles had zero apps and the same catalog revision before and after testing. [Recorded checks and plans](../../evidence/first-run-windows.json) · [Replay the samples](../v1.md#what-moved)
 
 ## llama.cpp and ComfyUI
 
@@ -63,11 +65,11 @@ We used the same two engines, command lines, CPU allowance and eight input pairs
 
 The concurrent runs averaged **4.45 s per pair Standalone** and **4.48 s with VRAMShift**. Across the 16 concurrent pairs per mode, VRAMShift took **0.54% longer** overall. Its lowest sampled free VRAM was **2,963 MiB higher** (3,806 versus 843 MiB). The 35% time saving above comes from overlapping requests. Here the main benefit of the budgets was keeping more VRAM free at similar speed. All images and replies matched across both launch modes. Each setting repeated the same eight inputs twice.
 
-The [runner](../../experiment/joint_windows.py) sampled physical free VRAM across the whole card through NVML about every 50 ms during each timed request pair. We excluded warmup and used the minimum over all concurrent samples for each setting. Other GPU activity and sampling intervals can affect these readings. The two engines can adapt their own memory use. We did not measure a third job in this test.
+The [runner](../v1.md#what-moved) sampled physical free VRAM across the whole card through NVML about every 50 ms during each timed request pair. We excluded warmup and used the minimum over all concurrent samples for each setting. Other GPU activity and sampling intervals can affect these readings. The two engines can adapt their own memory use. We did not measure a third job in this test.
 
 ## Basalt inference
 
-We used Qwen4-35B-A3B NVFP4 and Basalt’s own expert streaming with a 4,096-slot GPU cache. The engine ran directly or with the published Windows worker in compact mode using the [inference fixture](../../experiment/basalt_inference.py). This isolates the worker without a competing app or the desktop. The [CPU planner](../cli.md#plan-a-shared-launch) suggested the spread mask. The launcher and CPU guard applied the corresponding masks to both native and managed controls.
+We used Qwen4-35B-A3B NVFP4 and Basalt’s own expert streaming with a 4,096-slot GPU cache. The engine ran directly or with the published Windows worker in compact mode using the [inference fixture](../v1.md#what-moved). This isolates the worker without a competing app or the desktop. The [CPU planner](../cli.md#plan-a-shared-launch) suggested the spread mask. The launcher and CPU guard applied the corresponding masks to both native and managed controls.
 
 | Basalt configuration | 12 original | 12 fresh |
 | --- | ---: | ---: |
@@ -109,7 +111,7 @@ All 45 replies and 15 decoded videos matched. Both interruption modes completed 
 
 ## Memory and priority
 
-- **One buffer.** [A Windows test](../../experiment/adaptive_smoke.py) wrote and read 25 GiB through one CUDA allocation across 16 GiB of VRAM and 9 GiB of RAM. A kernel inverted 64 MiB across the boundary. Two other CUDA workers took turns, and all bytes verified afterwards. This tests an allocation, independently of model offload.
+- **One buffer.** [A Windows test](../v1.md#what-moved) wrote and read 25 GiB through one CUDA allocation across 16 GiB of VRAM and 9 GiB of RAM. A kernel inverted 64 MiB across the boundary. Two other CUDA workers took turns, and all bytes verified afterwards. This tests an allocation, independently of model offload.
 - **Three applications.** With [Performance settings](24-three-performance.md), Glimmer 1.5 30B at 16K context replied during Qwen Image sampling, itself interrupting a 33-frame Wan 2.1 video. The first token arrived in 1.250 s, the reply completed in 1.703 s and image step 3 arrived after 3.547 s. Video time including both interruptions was 227.594 s. This was one release run. Tokens, decoded image and video matched the references. All three workers kept their identities.
 - **8 GiB GPU.** On Linux, Basalt ran a 34,384,265,959-byte Qwen model using its own streaming. VRAMShift handed the GPU to llama.cpp and restored the original Basalt process. Its two response hashes matched. This was a handoff test, separate from the Windows throughput test.
 - **File backing.** The [earlier Glimmer snapshot](16-file-backing.md) in the README illustrates a different feature. It measures private snapshot bytes replaced by file references. The operating system may cache those pages. No total workload larger than system RAM plus VRAM was benchmarked here.
@@ -125,6 +127,6 @@ Use a verified [alpha.4 kit](../install.md) on an idle GPU and isolated catalogs
 | Windows memory and three-way handoff | Run `python experiment/adaptive_smoke.py KIT --extension --large` and the [three-process fixture](24-three-performance.md#reproduction) separately. |
 | Linux pair | [Experiment 34](34-planning.md#reproduce) using the release kit and the same launch order given above. |
 | Linux video | [Stack check](../test-your-stack.md) with the Wan graph and `--steps 5 20 35`. Use `--mode sequential` for the reference, then interrupt with and without [managed memory](../linux.md#cuda-unified-memory-for-llamacpp), [adaptive](20-adaptive.md) and concurrent Standalone. |
-| Linux Basalt | [Dedicated profile and runner](../../tools/linux_basalt_pair.py). |
+| Linux Basalt | [Dedicated profile and runner](../v1.md#what-moved). |
 
 Run `python3 tools/replay_release.py` from the checkout to check the archive without a GPU. Run `python3 tools/benchmark_charts.py --check` to verify that the published figures match it. The [320-trial development matrix](../qualification.md#320-trials-on-one-rtx-4090) has its own replay and is kept separate from these results.

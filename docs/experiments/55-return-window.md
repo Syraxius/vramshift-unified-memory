@@ -1,5 +1,7 @@
 # Experiment 55 · Glimmer answers while ComfyUI renders
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **During a Qwen Image render, Glimmer generated 128 tokens from a three-file prompt in 5.76 seconds with VRAMShift and 20.16 seconds directly on Windows.** The fixed-length run finished sooner in both orders. The [earlier candidate](#alpha6-candidate) sometimes stalled on this prompt. We investigated the stall, [reserved more room for the desktop](#extra-space-for-the-desktop) and repeated the comparison.
 
 ## Alpha.6 source build
@@ -140,14 +142,14 @@ On 25 December 2026 we used a GeForce RTX 4090, Windows 11 build 26300, NVIDIA 6
 
 Each launch started fresh processes in a private profile. We started llama.cpp, recorded a standalone response, started ComfyUI 0.49.0, ran an uninterrupted render, sent a control request and submitted a second render with the same seed. We used the progress event for that job to trigger the question. Both processes stayed up for another control request after completion. Decoding used 128 output tokens, greedy sampling, seed 42, prompt caching disabled and EOS ignored. We compared hashes of token IDs and text, all decoded RGB frames and the three 16-token control replies within each launch.
 
-- **Glimmer** used Muse Glimmer 1.5 30B INT4 Q4_K, a 131,072-token context, one slot, three CPU threads and `-ngl 999`. The [short review](../../experiment/auto_fanout.py) used 197 input tokens. The [longer review](../../experiment/source_review.py) used three complete files.
+- **Glimmer** used Muse Glimmer 1.5 30B INT4 Q4_K, a 131,072-token context, one slot, three CPU threads and `-ngl 999`. The [short review](../v1.md#what-moved) used 197 input tokens. The [longer review](../v1.md#what-moved) used three complete files.
 - **Qwen** used a 26.87 GiB Qwen3.5 35B A3B Q6_K file with one 8,192-token slot, four CPU threads and `--cache-ram 0`. We let llama.cpp choose the offload split. All sixteen paired Qwen 35B launches logged a 21,315.24 MiB CUDA model buffer. The user asked for a new shot of the same scene in a 139-token prompt.
 - **ComfyUI** ran the [Qwen Image 2.1 workflow](../../workflows/qwen.json) at 1024 × 1024 with an eight-step LoRA or the [Wan 2.1 workflow](../../workflows/wan.json) at 320 × 192 for nine frames and 24 steps. The question arrived at step 2 or 6 respectively. Both sides used the native PyTorch allocator and disabled dynamic VRAM, async offload, pinned memory, custom nodes, previews and graph caching. The test compares identical engine settings. Changing ComfyUI memory options can change the image and the timings.
 - **Controls** used the same Windows CUDA driver. We cleared inherited injection in both launch environments. Only managed workers received the test DLL, with high priority for llama.cpp and normal for ComfyUI. We checked loaded modules by process ID and sampled both processes independently throughout the run.
 
 ## Recheck the experiment
 
-[Replay the paired evidence](../../evidence/auto-return-4090.jsonl) on any CPU. The [validator](../../tools/replay_return_window.py) checks launch order, input size, output comparisons, driver observations, GPU returns, individual token arrivals and timing arithmetic. The raw timed series is separate from the exploratory runs used to choose the policy.
+[Replay the paired evidence](../../evidence/auto-return-4090.jsonl) on any CPU. The [validator](../v1.md#what-moved) checks launch order, input size, output comparisons, driver observations, GPU returns, individual token arrivals and timing arithmetic. The raw timed series is separate from the exploratory runs used to choose the policy.
 
 ```sh
 python3 tools/replay_return_window.py
@@ -156,7 +158,7 @@ python3 tools/benchmark_charts.py --check
 
 ### Run it with your own models
 
-The [render test](../../experiment/auto_render.py) supports the Glimmer image and video cases on Windows. It starts private, temporary copies of both servers on free ports. Use an idle GPU, an existing installation of each app, and ComfyUI's Python environment with `psutil`, `aiohttp` and Pillow. Set the paths below to the local server executable, GGUF, ComfyUI folder, model path YAML and VRAMShift controller. Keep your usual account preferences in place.
+The [render test](../v1.md#what-moved) supports the Glimmer image and video cases on Windows. It starts private, temporary copies of both servers on free ports. Use an idle GPU, an existing installation of each app, and ComfyUI's Python environment with `psutil`, `aiohttp` and Pillow. Set the paths below to the local server executable, GGUF, ComfyUI folder, model path YAML and VRAMShift controller. Keep your usual account preferences in place.
 
 ```powershell
 $inputs = @('--server', $server, '--model', $gguf, '--comfy', $comfy, '--paths', $paths,
@@ -173,7 +175,7 @@ To repeat the desktop pressure test, add `--pressure-mib 384` to **both** launch
 
 ### Check memory under pressure
 
-The optional [Windows pressure fixture](../../experiment/auto_return_check.py) needs an idle 24 GiB GPU. Build the packaged worker in WSL with CUDA headers and Zig, then run the fixture in a Windows Python environment. The dense idle-expiry test also needs 64 GiB of free RAM and commit.
+The optional [Windows pressure fixture](../v1.md#what-moved) needs an idle 24 GiB GPU. Build the packaged worker in WSL with CUDA headers and Zig, then run the fixture in a Windows Python environment. The dense idle-expiry test also needs 64 GiB of free RAM and commit.
 
 ```sh
 bash experiment/build_windows_tool.sh --inference

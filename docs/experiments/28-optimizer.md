@@ -1,14 +1,16 @@
 # Experiment 28 · Tuning one oversized model
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 Windows RTX 4090, one disposable process at a time. We used the [same hardware, local models and software](../oversize.md#windows-pilot-on-23-december-2026) as experiment 27. The CLI ran offline. The experimental node ran inside a separate ComfyUI instance. No other app shared the GPU. These are development measurements. Background builds overlapped parts of the runs.
 
-[Raw results](../../evidence/optimizer-4090.json) · [Offline replay](../../tools/replay_optimizer.py) · [Research and follow-ups](../optimizer.md)
+[Raw results](../../evidence/optimizer-4090.json) · [Offline replay](../v1.md#what-moved) · [Research and follow-ups](../optimizer.md)
 
 ## llama.cpp
 
 The best choice depended on reply length. On the original 12 requests, larger batches and explicit placement reduced time to first token. Extending the test with six longer replies reduced the advantage considerably. For this mix we kept native automatic fitting.
 
-For each fresh server, warm up once with six tokens. Run both [prompt sets](../../experiment/oversize_probe.py) in order, with 96 tokens per reply, cache disabled and greedy decoding. Use the [original launch settings](../oversize.md#qwen35-35b-a3b-q6_k) and `--moe-cache-fit`. In the table the batch applies to both `-b` and `-ub`. Explicit placement means `-ncmoe 19` unless noted.
+For each fresh server, warm up once with six tokens. Run both [prompt sets](../v1.md#what-moved) in order, with 96 tokens per reply, cache disabled and greedy decoding. Use the [original launch settings](../oversize.md#qwen35-35b-a3b-q6_k) and `--moe-cache-fit`. In the table the batch applies to both `-b` and `-ub`. Explicit placement means `-ncmoe 19` unless noted.
 
 Use `python experiment/oversize_probe.py --port PORT --suite short --profile native --round-id first` on a disposable loopback server for the first sweep. Use `--suite mixed` for the second. This sends one warmup and either 12 or 18 measured requests to an already running server. Use the same round ID for all profiles being paired. Put the native profile under `baseline` and the alternatives in `candidates` for [the comparison CLI](../oversize.md#confirm-an-optimization). Change the round ID for a new measurement.
 
@@ -39,7 +41,7 @@ All second-round hashes matched. The 19-layer, 2,048-batch setting took 11.57 s 
 
 ## ComfyUI
 
-Use the [isolated procedure](26-prefetch.md#reproduce-the-experiment) with four native offload streams and the [experimental node](../../experiment/vramshift_prefetch). Enable just one policy per process. Keep the model frozen, the same numeric modes throughout, and only one sampler active. The test assumes the framework correctly versions weight changes. Avoid hooks, graph capture, concurrent edits and untracked writes. Temporary casting uses the framework's ordinary forward on a shallow module copy, leaving the original VBAR mapping untouched.
+Use the [isolated procedure](26-prefetch.md#reproduce-the-experiment) with four native offload streams and the [experimental node](../v1.md#what-moved). Enable just one policy per process. Keep the model frozen, the same numeric modes throughout, and only one sampler active. The test assumes the framework correctly versions weight changes. Avoid hooks, graph capture, concurrent edits and untracked writes. Temporary casting uses the framework's ordinary forward on a shallow module copy, leaving the original VBAR mapping untouched.
 
 | Mode | What changes |
 | --- | --- |
@@ -51,7 +53,7 @@ Use the [isolated procedure](26-prefetch.md#reproduce-the-experiment) with four 
 
 **Privacy and lifetime.** Both repeat modes hold prompt-derived tensors in GPU memory across requests in a single private experiment. The cache belongs to the patch. Changing conditioning triggers native computation and invalidates the cached entry. Restart the disposable process to discard the cache. Leave repeat modes disabled on shared servers. The 896 MiB cap is for retained tensors. The new replacement rule uses weight bytes per output byte as a proxy for value and requires a strict increase in the total weight bytes represented. The current 790 MiB workload fits without replacement.
 
-**Transfer planning.** The [planner](../../experiment/vramshift_prefetch/schedule.py) estimates overlap as the smaller of the preceding compute window and the observed wait. It charges 30 µs for each participating group, sharing hook costs across adjacent transfers. A dynamic program selects one-step prefetches with a maximum of 512 MiB in modeled staging and a 384 MiB free-memory reserve. It can select nothing. This is a bound on estimated staging bytes. New faults, unrelated allocations and timing variation can change actual resource use. The [Lean lemma](../../VRAMShift/TransferProofs.lean) covers adjacent selected sizes under the accounting model. Exhaustive tests compare the planner against every subset for 2,178 small inputs.
+**Transfer planning.** The [planner](../v1.md#what-moved) estimates overlap as the smaller of the preceding compute window and the observed wait. It charges 30 µs for each participating group, sharing hook costs across adjacent transfers. A dynamic program selects one-step prefetches with a maximum of 512 MiB in modeled staging and a 384 MiB free-memory reserve. It can select nothing. This is a bound on estimated staging bytes. New faults, unrelated allocations and timing variation can change actual resource use. The [Lean lemma](../../VRAMShift/TransferProofs.lean) covers adjacent selected sizes under the accounting model. Exhaustive tests compare the planner against every subset for 2,178 small inputs.
 
 The first short sweep compared temporary casting (12.124 s), an early version of cold scheduling with temporary casts (12.229 s), native (10.736 s) and single-sample reuse (10.055 s) across four warm clips each. Temporary casts alone cost time. For later tests we separated the cold scheduler from the temporary-cast experiment.
 

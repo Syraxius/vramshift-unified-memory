@@ -1,5 +1,7 @@
 # Can a local agent read images after a long session?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 On a 24 GiB RTX 4090, Basalt hosted Muse Glimmer while ComfyUI generated an image. The new Windows worker passed **five post-render vision requests** with another 3 GiB allocated on the GPU. In a separate check within one of those jobs, Glimmer also read three test images before the render finished. All five output tensors matched their standalone references.
 
 26 December 2026 · Windows build 26300 · NVIDIA driver 621.47 · Local development build, separate from the alpha.6 download. [Results and hashes](../../evidence/auto-execution-4090.json) · [Execution model](../execution.md)
@@ -16,7 +18,7 @@ The Windows worker can now consolidate a shared turn, recall optional caches and
 - **Context.** Fill the cache with a long text request once at the start of each session. The first session submitted 104,175 prompt tokens. Two fresh sessions using the installed build each submitted 117,645. These are separate requests from the later image reads.
 - **Render.** ComfyUI 0.49.0, PyTorch 2.11.0+cu128, default asynchronous allocator, Qwen Image 2.1 INT8 ConvRot, Qwen3-VL 8B INT8 ConvRot encoder, BF16 VAE and ChatRLabs Omni Turbo at strength 1. Eight Euler steps, simple schedule, CFG 1, denoise 1. Use a solid 896 × 1536 panel with RGB `0077aa` or `0077ab`, seed 77 or 78 and prompt “A single yellow ceramic bowl on a blue table 0” or the same ending in “1”.
 - **Output.** Decode and re-encode with the same VAE. Check finite, nonconstant values and SHA-256 of the raw tensor with shape `[1, 64, 96, 56]`. The two seeds have distinct reference hashes. The vision input uses three separate solid-color PNGs, each 896 × 1536, with small RGB variations. Check the expected color name. This separates encoder availability from image interpretation quality.
-- **Pressure.** After each render, hold three independent 1 GiB allocations using [the CUDA pressure fixture](../../experiment/pressure_driver.py). Fill each buffer and synchronize before the vision request. Release them before checking the capital of Japan in a new text request. Confirm stable PIDs, fresh GPU turns, the intended worker in both servers and an empty ComfyUI queue.
+- **Pressure.** After each render, hold three independent 1 GiB allocations using [the CUDA pressure fixture](../v1.md#what-moved). Fill each buffer and synchronize before the vision request. Release them before checking the capital of Japan in a new text request. Confirm stable PIDs, fresh GPU turns, the intended worker in both servers and an empty ComfyUI queue.
 
 | Session | Seed | Render including any interruption | Post-render vision | Next text |
 | --- | ---: | ---: | ---: | ---: |
@@ -61,7 +63,7 @@ For the allocation probe, use a Windows x64 development worker and an idle GPU. 
 cargo run --release --locked --manifest-path runtime/Cargo.toml --example pressure -- (Resolve-Path -LiteralPath .\build\nvsb-apps.dll).Path
 ```
 
-To repeat the fitting workload, supply the same llama.cpp server and GGUF paths to [auto_solo](../../experiment/auto_solo.py) and [auto_inference](../../experiment/auto_inference.py). The first harness warms up and streams twelve 96-token and six 384-token replies. The second primes both servers twice, then requests 16 tokens per reply. Use the GPU backend with full layer offload. Replace `--native` with `--library` and an absolute DLL path for each worker. Rotate direct → previous → rebuilt by one position per round.
+To repeat the fitting workload, supply the same llama.cpp server and GGUF paths to [auto_solo](../v1.md#what-moved) and [auto_inference](../v1.md#what-moved). The first harness warms up and streams twelve 96-token and six 384-token replies. The second primes both servers twice, then requests 16 tokens per reply. Use the GPU backend with full layer offload. Replace `--native` with `--library` and an absolute DLL path for each worker. Rotate direct → previous → rebuilt by one position per round.
 
 ```powershell
 python experiment/auto_solo.py --native --server $server --model $model --context 4096 --suite mixed --threads 4

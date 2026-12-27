@@ -1,5 +1,7 @@
 # GPU sharing benchmarks for local AI
 
+**Historical evidence.** These measurements and original reproduction commands belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.
+
 Choose the question your machine needs to answer. Each study identifies the hardware, build, control and output checks. Times describe those workloads. A failure to allocate memory has no completion time.
 
 | Decision | What to compare | Evidence |
@@ -34,7 +36,7 @@ Choose the comparison that answers your question. Use the same model, context, G
 
 ### Replay without a GPU
 
-From a trusted checkout, run `python3 tools/replay_return_window.py` for the Windows handoff experiments or `python3 tools/evaluate.py --os windows` for the platform report. Use `--os linux` for Linux. These commands run on the CPU and need no models.
+Use `vramshift-lab evidence` from the repository root to verify the archived bytes and recompute selected comparisons.
 
 For the [alpha.6 comparison](experiments/55-return-window.md#alpha6-source-build), read `automatic.return_window.alpha6_source` in the Windows report. Each task lists `direct` and `high` medians in milliseconds. The adjacent `alpha6_source_pairs` field gives the number of launch pairs per task. `alpha6_faster_pairs` counts how often VRAMShift was quicker for each metric across the ten pairs. It includes the standalone reply and first control after the reference render.
 
@@ -46,7 +48,7 @@ For the [alpha.6 comparison](experiments/55-return-window.md#alpha6-source-build
 | `sequence` | From submitting the earlier reference render, including the control request |
 | `solo` | Time for the same reply before the renderer starts |
 
-The Windows `automatic.alpha5` section covers earlier video reviews. Run `python3 tools/replay_release.py` for alpha.4 or see `alpha4` in the report. The Windows report also includes `headroom` and `first_run`. The separate `windows_matrix_d433ab5` study distinguishes completion and output checks from timing targets. [Evidence index](../evidence/README.md)
+The `automatic.alpha5` section covers earlier video reviews. See [the archived tools](v1.md#what-moved) for the original measurements.
 
 To measure another machine, [compare your own launch modes](test-your-stack.md#run-once) and [prepare a local summary](test-your-stack.md#contribute-another-gpu). Include your RAM capacity and free VRAM, app versions, model settings and GPU driver. Keep unsuccessful runs with the settings that produced them.
 
@@ -104,7 +106,7 @@ The [strengthened checks](experiments/18-word-check.md#replaying-accidental-chan
 
 ## Three questions during one render
 
-The [test client](../tools/check_stack.py) starts a timer at each sampler milestone in one continuous ComfyUI job. In the Performance runs it asks Glimmer immediately and the render pauses for each reply. In the queued control, the client records the same milestones, lets ComfyUI finish the image, then asks all three questions in order. Each timer stops at the first token of its own reply. The final column includes the image and all three complete replies.
+The [test client](v1.md#what-moved) starts a timer at each sampler milestone in one continuous ComfyUI job. In the Performance runs it asks Glimmer immediately and the render pauses for each reply. In the queued control, the client records the same milestones, lets ComfyUI finish the image, then asks all three questions in order. Each timer stops at the first token of its own reply. The final column includes the image and all three complete replies.
 
 | When Glimmer answered | Step 2 (s) | Step 4 (s) | Step 6 (s) | All work done (s) |
 | --- | ---: | ---: | ---: | ---: |
@@ -131,7 +133,7 @@ In [one Windows trial](experiments/09-three-workers.md), Wan was sampling a vide
 
 ![Measured GPU grants for three simultaneous servers](media/three-way.svg)
 
-The [raw trace](../evidence/three-way-4090.json) includes the cost of switching. Glimmer took 4.125 seconds to answer. The next image step arrived 8.047 seconds after the request. The [earlier attempt](../evidence/three-way-late-4090.json) missed its timing window. Run `python tools/evaluate.py --os windows` to replay these checks offline.
+The [raw trace](../evidence/three-way-4090.json) includes the cost of switching. Glimmer took 4.125 seconds to answer. The next image step arrived 8.047 seconds after the request. The [earlier attempt](../evidence/three-way-late-4090.json) missed its timing window. Run [the archived reproducer](v1.md#what-moved) to replay these checks offline.
 
 ## What has actually worked?
 
@@ -168,4 +170,4 @@ In a separate test, two PyTorch processes took turns with **4.5 GiB of synthetic
 | Wan video on Windows | On the 4090, [the unrestricted run changed pixels](qualification.md#why-pixel-equality-is-still-a-gate). With 8.5 GiB reserved, the 320-trial comparison matched all outputs. Windows results on 12 and 16 GiB GPUs are pending. |
 | Arbitrary CUDA programs, distributed multi-process serving, SSD spill, attaching to running apps | Outside the current scope. |
 
-For a machine-readable answer, use [compatibility.json](../compatibility.json). Run `python3 tools/evaluate.py --os windows` or select `linux` or `wsl2`. This replays saved event checks and recalculates measured transfer medians offline. It makes no changes and downloads nothing.
+See [compatibility.json](../compatibility.json) for the measured scope.

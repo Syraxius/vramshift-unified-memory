@@ -1,6 +1,7 @@
 vramshift-lab development tools
   version
   evidence
+  abi CUDA_INCLUDE_DIR
   manifest KIT REVISION
   notices TARGET OUTPUT
   verify KIT

@@ -37,7 +37,7 @@ The shared [decision layer](../experiment/execution.h) takes observations and re
 | Yield only after confirmed save, admit only after successful restoration | [Windows worker](../experiment/auto_windows.h) records phase and ownership | [Linux worker](../experiment/auto_linux.c) checks driver process state |
 | Decide when to yield | `handoff_due` with the Windows [return window](../experiment/auto_window_policy.h) | `handoff_due` with the Linux quantum and drain state |
 
-To replace a checkpoint adapter, translate the backend's observed completion into the same ownership facts. A timeout, failed restore or contradictory receipt cannot authorize release or reopening. A backend without active relocation leaves that action out of its query mask. Do not wait for another owner while holding the reader count needed for that owner's save. Run [policy tests](../tests/execution_stub.c), [simulated Linux calls](../tests/test_auto_linux.py) and an actual save, restore and byte check on the target driver. An unsupported checkpoint result leaves that hardware check outstanding.
+To replace a checkpoint adapter, translate the backend's observed completion into the same ownership facts. A timeout, failed restore or contradictory receipt cannot authorize release or reopening. A backend without active relocation leaves that action out of its query mask. Do not wait for another owner while holding the reader count needed for that owner's save. Run [policy tests](../tests/execution_stub.c), [simulated Linux calls](v1.md#what-moved) and an actual save, restore and byte check on the target driver. An unsupported checkpoint result leaves that hardware check outstanding.
 
 ## Proof dependencies and cost
 

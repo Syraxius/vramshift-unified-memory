@@ -1,10 +1,12 @@
 # Hardware results and GPU handoff checks
 
+**Historical evidence.** These measurements and original reproduction commands belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.
+
 [Windows alpha.6 tests](experiments/55-return-window.md#alpha6-source-build) · [Alpha.5 on Windows](experiments/54-alpha5.md) · [Automatic sharing on Linux](experiments/52-agent-render.md) · [Alpha.4 measurements](experiments/35-release.md) · [How to read the comparisons](benchmarks.md#how-to-read-the-results) · [Machine-readable compatibility](../compatibility.json) · [Test your own apps](test-your-stack.md)
 
 ## Tested configurations
 
-For [alpha.6](experiments/55-return-window.md#alpha6-source-build), we verified GitHub attestations for both installers and both portable kits from [build 51711613115](https://github.com/Syraxius/vramshift-unified-memory/actions/runs/51711613115). We upgraded a Windows 11 account from alpha.5 with automatic sharing enabled. On the RTX 4090, the installed kit passed its offline inventory check and all five GPU checks. Three processes switched 11 times and verified 72 MiB. Two unregistered clients then passed four full-buffer checks. The [installed worker](../experiment/auto_return_check.py) also restored the expected bytes after an idle timeout, a growing allocation and the arrival of a third process. Its SHA-256 was `dd8ebca1c32142fd54218a467bca27fecc8265dac4fec0f91b19761be0bc0d55`. The Start menu shortcut and automatic sharing both pointed to the new version. The account rules stayed unchanged.
+For [alpha.6](experiments/55-return-window.md#alpha6-source-build), we verified GitHub attestations for both installers and both portable kits from [build 51711613115](https://github.com/Syraxius/vramshift-unified-memory/actions/runs/51711613115). We upgraded a Windows 11 account from alpha.5 with automatic sharing enabled. On the RTX 4090, the installed kit passed its offline inventory check and all five GPU checks. Three processes switched 11 times and verified 72 MiB. Two unregistered clients then passed four full-buffer checks. The [installed worker](v1.md#what-moved) also restored the expected bytes after an idle timeout, a growing allocation and the arrival of a third process. Its SHA-256 was `dd8ebca1c32142fd54218a467bca27fecc8265dac4fec0f91b19761be0bc0d55`. The Start menu shortcut and automatic sharing both pointed to the new version. The account rules stayed unchanged.
 
 The [alpha.5 installation checks](experiments/54-alpha5.md#installation-and-recovery) cover the public Windows and Linux downloads. On the RTX 4090 we verified the installed worker with two normally launched llama.cpp servers and compared code reviews during a Wan render against direct CUDA.
 
@@ -56,7 +58,7 @@ The following measurements use the earlier **9486f4e development build**.
 
 ## Windows 11 · RTX 4090 · 24 GiB
 
-The [packaged launcher test](../experiment/tray_check.py) adds two ordinary entries in an isolated catalog through the agent helper. It checks that a second preview reuses them. It starts a 131,072-token Glimmer server, warms a long prefix and starts ComfyUI. It sends a text request after sampler step 2 and rejects a Stop during the active render. Both the prompt ID and original server instances must survive. After rendering, it stops ComfyUI independently, checks another Glimmer request and stops Glimmer.
+The [packaged launcher test](v1.md#what-moved) adds two ordinary entries in an isolated catalog through the agent helper. It checks that a second preview reuses them. It starts a 131,072-token Glimmer server, warms a long prefix and starts ComfyUI. It sends a text request after sampler step 2 and rejects a Stop during the active render. Both the prompt ID and original server instances must survive. After rendering, it stops ComfyUI independently, checks another Glimmer request and stops Glimmer.
 
 | Run | First token | Full reply | Gap between steps 2 and 3 | Render duration |
 | --- | ---: | ---: | ---: | ---: |

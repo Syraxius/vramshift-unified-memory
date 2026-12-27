@@ -1,5 +1,7 @@
 # Experiment 50 · Parallel requests while the GPU is busy
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 Four local coding tasks arrived as soon as the second model server finished warming up. The first server was parked and the second was busy. The previous scheduler looked for an idle interval to decide if the two servers could share VRAM. On the laptop, that interval never came during the test.
 
 The updated worker can check the working set while its peer waits for a real request. Both servers stayed resident after the first restore on both systems. The test uses unmodified llama.cpp. The CUDA worker receives no prompts, model identities, slot counts or framework settings.

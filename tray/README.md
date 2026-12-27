@@ -77,12 +77,12 @@ On Windows, open **Edit → Memory, address and environment**. Leave **GPU budge
 
 ## Configuration and privacy
 
-The Windows runtime reads the existing XML catalog on the first launch and creates a versioned JSON copy next to it. Linux uses the XDG configuration directory. The old XML stays intact for rollback. Changes to one format do not propagate to the other.
+The v1 source build uses [explicit migration and rollback](../docs/v1.md#import-an-explicit-catalog). Automatic sharing keeps account preferences independently.
 
 | Platform | Active catalog | Local logs |
 | --- | --- | --- |
-| Windows | %LOCALAPPDATA%\\VRAMShift\\apps.v1.json | %LOCALAPPDATA%\\VRAMShift\\logs |
-| Linux | $XDG_CONFIG_HOME/vramshift/apps.v1.json, normally ~/.config/vramshift/apps.v1.json | The same vramshift directory |
+| Windows | %LOCALAPPDATA%\\VRAMShift\\apps.v2.json | %LOCALAPPDATA%\\VRAMShift\\logs |
+| Linux | $XDG_CONFIG_HOME/vramshift/apps.v2.json, normally ~/.config/vramshift/apps.v2.json | The same vramshift directory |
 
 Arguments and environment variables are stored as plain text. Use one NAME=value per line, with NAME=@file:/absolute/path for a value read at launch. Keep credentials out of arguments. **Diagnostics → Export diagnostics** writes a local summary without raw commands or application logs. Review it before sharing.
 
@@ -91,7 +91,7 @@ Arguments and environment variables are stored as plain text. Use one NAME=value
 ## Compatibility
 
 - Windows uses a per-process CUDA tool for a limited single-context API set. Use **CUDA executable** for a direct worker or a server integration for readiness checks. Launching a wrapper that starts an unrelated GPU process can defeat tracking.
-- **Basalt bridge** on Windows requires the compatible external server layout and launch script. The optional test profiles in [default-apps.json](default-apps.json) illustrate that layout. No engine, model or key is bundled. Cache resizing remains an isolated experiment.
+- **Basalt bridge** on Windows requires the compatible external server layout and launch script. The optional test profiles in [default-apps.json](../docs/v1.md#what-moved) illustrate that layout. No engine, model or key is bundled. Cache resizing remains an isolated experiment.
 - Linux uses native driver checkpointing for [tested loopback servers](../docs/linux.md). To let a higher-priority llama.cpp request pause a render, use [alpha.2 or a newer verified Linux build](../docs/linux.md#experimental-render-interruption) and enable the option in the shared ComfyUI row before launching. Otherwise switches wait for idle.
 - Choose **Standalone** explicitly when you need an independent launch. A failure to enroll a shared worker will be reported.
 
@@ -99,4 +99,4 @@ Under **Memory, address and environment**, Windows supports a per-app GPU budget
 
 ## Development
 
-The shared frontend is in [desktop](../desktop). The earlier .NET tray in this folder remains a development fixture and rollback reference. See the [build and hardware checks](../docs/release.md).
+The [Tauri desktop](../desktop/) uses the versioned [Rust controller](../runtime/). The [original launcher](../docs/v1.md#what-moved) is archived.

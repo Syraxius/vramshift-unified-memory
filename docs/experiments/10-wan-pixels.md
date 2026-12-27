@@ -1,5 +1,7 @@
 # Why the Windows Wan frames changed
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 The [first 131K Wan comparison](../../evidence/windows-wan-131k-mismatch.json) failed exact equality. We reproduced the unusual standalone output on the RTX 4090 by changing how ComfyUI grouped its predictions at **steps 3, 6 and 15**. The reproduction ran without Glimmer, VRAMShift injection or a GPU handoff. The original comparison remains failed.
 
 ## What changed
@@ -14,7 +16,7 @@ The standalone worker loaded the full model. The managed workers offloaded 3,521
 
 1. We found three unusual intervals in the standalone progress events. Steps 3, 6 and 15 took 9.08, 8.77 and 8.59 seconds. The steps immediately after took 5.92, 6.02 and 5.94 seconds. Other middle steps typically took about 7.14 seconds. These are gaps between progress callbacks. Timing suggested where to probe.
 2. On this graph ComfyUI can run the two guidance predictions together or separately. The pinned sampler checks whether the memory estimate for the pair multiplied by 1.5 is strictly below the available memory reported by the model patcher. The measured cutoff was 7,764.33 MiB. The reported free memory includes reusable PyTorch memory, so a desktop GPU monitor can show a different number.
-3. We used a [disposable sampler probe](../../experiment/batch_trace.py) to split only those three steps. The input latent matched the [paired reference](../../evidence/wan-sampler-4090.json) through step 3. The first different input was at step 4. All 33 decoded frames matched the failed standalone run exactly. A different batch shape can change floating-point results, and the next sampling step consumes those results.
+3. We used a [disposable sampler probe](../v1.md#what-moved) to split only those three steps. The input latent matched the [paired reference](../../evidence/wan-sampler-4090.json) through step 3. The first different input was at step 4. All 33 decoded frames matched the failed standalone run exactly. A different batch shape can change floating-point results, and the next sampling step consumes those results.
 4. We repeated the experiment with the same reserve and ComfyUI's own batch selection. We allocated 768 MiB on the GPU during each of the three memory checks and released it before the model ran. ComfyUI split predictions at exactly those steps. The input hashes for all 23 model calls and the final decoded pixels matched the forced replay.
 
 | Step | Free MiB in forced replay, before splitting | Free MiB with temporary allocation | ComfyUI choice under pressure |
@@ -57,7 +59,7 @@ $common = @('-B', 'experiment\pilot.py', '--execute', '--workload', 'wan',
 & $python @common --modes interrupt --reserve-vram 8.5
 ~~~
 
-To regenerate the report, supply the original wan-131072 directory followed by the four pilot directories in order. [The comparison tool](../../tools/wan_replay.py) requires Pillow and NumPy. It checks the archives and input settings and rehashes all decoded frames. For a passive trace use --batch-probe 0. Timing and free memory vary between runs. The diagnostic steps refer to one-based sampler calls in this particular graph.
+To regenerate the report, supply the original wan-131072 directory followed by the four pilot directories in order. [The comparison tool](../v1.md#what-moved) requires Pillow and NumPy. It checks the archives and input settings and rehashes all decoded frames. For a passive trace use --batch-probe 0. Timing and free memory vary between runs. The diagnostic steps refer to one-based sampler calls in this particular graph.
 
 ~~~powershell
 & $python -B tools\wan_replay.py $original $split $pressure $reserve $interrupt

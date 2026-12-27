@@ -6,7 +6,7 @@ Your local LLM can write an image prompt, but keeping it open leaves too little 
 
 ## Watch a real Codex session
 
-[Watch the uncut MP4](https://raw.githubusercontent.com/Syraxius/vramshift-unified-memory/main/docs/media/agent-session.mp4) · [Check the events and frame hashes](../evidence/agent-4090/codex-session.json) · [Recording client](../experiment/record_agent.py)
+[Watch the uncut MP4](https://raw.githubusercontent.com/Syraxius/vramshift-unified-memory/main/docs/media/agent-session.mp4) · [Check the events and frame hashes](../evidence/agent-4090/codex-session.json) · [Recording client](v1.md#what-moved)
 
 One Windows 11 RTX 4090, two servers, one continuous take. Codex CLI used a fresh project and a local llama.cpp provider running Muse Glimmer 1.5 30B at 131K context. The dashboard shows live events, sampled GPU ownership, available VRAM and the actual outputs. The recording starts with the servers ready and holds the final review for eight seconds. The video preview loops the 33 generated frames.
 
@@ -23,7 +23,7 @@ One Windows 11 RTX 4090, two servers, one continuous take. Codex CLI used a fres
 
 The host controls two fixed ComfyUI graphs and validates the model’s choices. It uses four local Codex CLI calls for planning and visual reviews. The two timeouts go directly to the same Glimmer server through its chat API. The host waits for the fifth video sample before asking the second question. This is a bounded workflow with a live dashboard, separate from the desktop launcher. The recording uses kit `7277b96`. The [earlier run](#from-a-still-to-a-video) below has its own timings.
 
-To check the event order, recording digest and matching image input offline, run `python tools/evaluate.py --os windows`. To capture a new take on the provisioned maintainer host, add `--video-models DIRECTORY --record NEW_FOLDER` to [the Windows tray test](release.md#windows-checks). Run `node record-agent.cjs NEW_FOLDER` from `desktop` in a second terminal with Playwright installed. Use the same absolute directory in both commands. The recording fixture also needs Codex CLI and the local model catalog. Review the output before sharing. Keep the test profile and logs private.
+Run `vramshift-lab evidence` from the checkout root to check the archived assets.
 
 ## Example setup for Codex and ComfyUI
 
@@ -55,7 +55,7 @@ On a Windows RTX 4090, two servers stayed open for three models. Muse Glimmer 1.
 
 Each job triggered an early alarm. Both times the model chose to keep waiting. The host only accepted predefined choices. It checked the input SHA-256 against ComfyUI's embedded LoadImage hash in **every frame**. The initial verifier rejected this extra metadata, so the rerun required it explicitly. The MP4 was encoded separately at 16 fps. The final review used the last frame.
 
-The [maintainer fixture](../experiment/tray_check.py) requires the same provisioned Windows stack as the test below. To add video, use `--video-models DIRECTORY` pointing to the [pinned Wan 2.2 files](../workflows/i2v-models.json). The optional `python workflows/fetch.py DIRECTORY --i2v` downloads and verifies missing weights. Review the [model requirements](https://docs.comfy.org/tutorials/video/wan/wan2_2) and budget about 18 GB for a new directory. The fixture saves private PNGs and does not download models automatically.
+Run [the graph test](test-your-stack.md) with existing dedicated local servers and an approved graph.
 
 ## One job, two wake-ups
 
@@ -71,9 +71,9 @@ The [maintainer fixture](../experiment/tray_check.py) requires the same provisio
 | 29.36 s | Completion woke the host. It checked the PNG dimensions and embedded graph, then sent the actual image to Glimmer. |
 | 43.39 s | Glimmer finished its [visual review](../evidence/rust-pilot/review.txt). Both server instances survived. |
 
-[Recorded events and hashes](../evidence/rust-pilot/agent-loop.json) · [Host implementation](../experiment/agent_loop.py) · [Qwen workflow](../workflows/qwen.json)
+[Recorded events and hashes](../evidence/rust-pilot/agent-loop.json) · [Host implementation](v1.md#what-moved) · [Qwen workflow](../workflows/qwen.json)
 
-This used a local Windows GNU development kit and one image. The alarm tests the decision path while the renderer is busy. It does not demonstrate a real hang or automatic recovery. The [developer fixture](../experiment/tray_check.py) uses an isolated catalog and local model paths. On a provisioned test host run `python experiment/tray_check.py --package KIT --agent-loop`. For your own models follow the workflow below.
+This used a local Windows GNU development kit and one image. The alarm tests the decision path while the renderer is busy. It does not demonstrate a real hang or automatic recovery. The [developer fixture](v1.md#what-moved) uses an isolated catalog and local model paths. On a provisioned test host run [the archived reproducer](v1.md#what-moved). For your own models follow the workflow below.
 
 ## What the agent needs
 

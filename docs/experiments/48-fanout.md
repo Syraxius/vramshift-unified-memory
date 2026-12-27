@@ -1,5 +1,7 @@
 # Experiment 48 · Four local coding tasks at once
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A coding agent can ask for a bug review, a patch, tests and documentation in parallel. When those requests hit two local inference processes, a few MiB of extra workspace used to make one process evict the other. Both servers now stay resident through both bursts in this test.
 
 This measures **local inference**. The test harness sends requests directly to unmodified llama.cpp. It runs no Codex sessions, tools or cloud inference. It measures time to receive the replies, without assessing their usefulness.
@@ -29,7 +31,7 @@ The [Windows](../../evidence/auto-fanout-guard-4090.jsonl) and [Linux](../../evi
 
 ## Reproduce
 
-24 December 2026. [Hardware, drivers, llama.cpp builds and Qwen3 4B Q4_K_M checksum](45-polling.md#reproduce). Use 2,048 context tokens per request slot and three CPU threads per server. The [harness](../../experiment/auto_fanout.py) warms each process with 32 tokens, waits 400 ms, then issues two bursts against a small Python queue. Each request names its server slot. Streaming uses greedy decoding, seed 42, prompt caching disabled and exactly 128 generated tokens. A barrier releases all four clients together. Each finish time includes dispatch delay from that barrier.
+24 December 2026. [Hardware, drivers, llama.cpp builds and Qwen3 4B Q4_K_M checksum](45-polling.md#reproduce). Use 2,048 context tokens per request slot and three CPU threads per server. The [harness](../v1.md#what-moved) warms each process with 32 tokens, waits 400 ms, then issues two bursts against a small Python queue. Each request names its server slot. Streaming uses greedy decoding, seed 42, prompt caching disabled and exactly 128 generated tokens. A barrier releases all four clients together. Each finish time includes dispatch delay from that barrier.
 
 Run direct, previous (`6884943`), updated, updated, previous, direct in fresh processes on an otherwise idle GPU. Supply the worker DLL on Windows or `libcuda.so.1` on Linux. Use a separate profile for each run. The harness isolates the automatic worker and records time, counts and SHA-256 digests without storing conversations.
 

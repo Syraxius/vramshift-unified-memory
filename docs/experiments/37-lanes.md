@@ -1,8 +1,10 @@
 # Experiment 37 · Keep one server resident while two others switch
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 Three local servers were ready to answer, but their measured memory budgets only allowed two at once. We gave the busiest server its own **lane** on the GPU. The other two could exchange places without evicting it. That change alone reduced time to the last reply by **61% on Windows** and **40% on Linux** across six batches.
 
-[CLI guide](../cli.md#compare-memory-layouts-and-run-more-than-two-apps) · [Raw timings and hashes](../../evidence/lanes.json) · [Replay](../../tools/replay_lanes.py) · [Verification](../verification.md#what-lean-verifies)
+[CLI guide](../cli.md#compare-memory-layouts-and-run-more-than-two-apps) · [Raw timings and hashes](../../evidence/lanes.json) · [Replay](../v1.md#what-moved) · [Verification](../verification.md#what-lean-verifies)
 
 ![The same 18 replies on each platform, using alpha.4 and two GPU lanes](../media/gpu-lanes.svg)
 
@@ -81,7 +83,7 @@ python3 tools/benchmark_charts.py --check
 
 Use a source build of `vramshiftctl tune balance study.json` on the intended machine with the GPU idle. Set the CPU pool and limits to local values. The example uses a conservative 8 GiB host allowance per 4B server. Other exports are `windows-solo`, `windows-threads`, `linux-solo` and `linux-pair`. The preview changes no saved settings.
 
-To run a new hardware comparison, supply your own verified kit, local llama.cpp executable and GGUF. The [harness](../../experiment/lanes.py) starts disposable servers. Profile fields are GPU layers, GPU cache flag, CPU threads, peak MiB and lane with parked MiB. The following example reproduces the Linux 24K settings. Measure appropriate bounds before adapting it.
+To run a new hardware comparison, supply your own verified kit, local llama.cpp executable and GGUF. The [harness](../v1.md#what-moved) starts disposable servers. Profile fields are GPU layers, GPU cache flag, CPU threads, peak MiB and lane with parked MiB. The following example reproduces the Linux 24K settings. Measure appropriate bounds before adapting it.
 
 ```sh
 python3 experiment/lanes.py --execute --kit "$KIT" --server "$SERVER" --model "$MODEL" \

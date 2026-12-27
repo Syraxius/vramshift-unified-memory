@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git ls-files -- '*.py' '*.pyw' '*.pyi' '*.pyc' '*.ipynb')" ]]; then
+    echo "Keep Python host entrypoints in their external integration." >&2
+    exit 1
+fi
 # Local, unprivileged toolchains are optional. No changes to the login shell.
 version=$(sed 's/.*:v//' lean-toolchain)
 if [[ -x "$HOME/.cache/lean-local/lean-$version-linux/bin/lake" ]]; then
@@ -25,10 +29,11 @@ lake env lean -DwarningAsError=true --run tests/Handoff.lean | diff -u - "$trace
 "${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/checkpoint_stub.c -o "$trace_dir/step"
 "$trace_dir/step" > "$trace_dir/actual"
 lake env lean -DwarningAsError=true --run tests/Checkpoint.lean | diff -u - "$trace_dir/actual"
-for project in contracts runtime maintainer; do
+for project in contracts platform runtime maintainer; do
     cargo fmt --manifest-path "$project/Cargo.toml" --check
 done
 cargo test --locked --manifest-path contracts/Cargo.toml
+cargo test --locked --manifest-path platform/Cargo.toml
 VRAMSHIFT_TEST_LEAN=1 cargo test --locked --manifest-path runtime/Cargo.toml
 cargo run --quiet --locked --manifest-path runtime/Cargo.toml --example replay_execution
 VRAMSHIFT_POLICY="$PWD/.lake/build/bin/vramshift-policy" cargo test --locked --release --manifest-path maintainer/Cargo.toml -- --include-ignored

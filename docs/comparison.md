@@ -41,7 +41,7 @@ Windows 11, RTX 4090, driver 621.47, [Windows kit 8246145](https://github.com/Sy
 - The [llama-swap v285](https://github.com/mostlygeek/llama-swap/releases/tag/v285) arm uses one-at-a-time replacement with no idle TTL, the ComfyUI route to start the renderer, direct ComfyUI job tracking and the upstream route for completions. It collects the output before swapping away from a completed process. Other configurations may behave differently.
 - The VRAMShift arms leave both processes alive. The host verifies instance IDs and requires fresh save and restore events for both rows on every round trip. Repeated interruptions count only when all three replies arrive during rendering.
 
-Use the [stack checker](test-your-stack.md) with your own rows. For the provisioned developer machine the [fixture](../experiment/compare_stack.py) accepts `--package KIT --mode native --steps 2 4 6`. Repeat with `--mode interrupt` or `--mode sequential` and `--reference NATIVE_REPORT`. Run [the proxy fixture](../experiment/swap_check.py) with `--exe TRUSTED_LLAMA_SWAP --control NATIVE_REPORT`. For the required-reply table, add `--barriers` to the native and interrupt fixtures and use the new native report for both comparisons. The proxy selects the matching protocol from the report. [Segment construction](../experiment/step_barriers.py) keeps the noise seed fixed and adds noise only once. Use `python tools/evaluate.py --os windows` to replay the archived checks without a GPU.
+Use the [stack checker](test-your-stack.md) with dedicated workers and an approved local workflow.
 
 ### Earlier attempts
 

@@ -12,15 +12,7 @@ Choose a package for your machine. The installers include VRAMShift and its comm
 
 ## Verify a release download
 
-To download and verify an installer in one step, use Git, Python 3.10+ and an authenticated GitHub CLI. Run these commands in PowerShell or Bash, using `python3` on Linux. Start in a directory where the checkout and download folders do not already exist.
-
-~~~sh
-git clone --branch v0.1.0-alpha.6 --depth 1 https://github.com/Syraxius/vramshift-unified-memory.git
-cd vramshift-unified-memory
-python tools/prepare_kit.py ../VRAMShift-download --release v0.1.0-alpha.6 --revision "$(git rev-parse HEAD)" --installer
-~~~
-
-Check that the command exits successfully and returns `github_attestation_verified: true` before opening the installer it downloaded. Omit `--installer` to verify and extract the portable kit instead. The helper checks the published tag, SHA-256 checksum and GitHub build provenance. [Verification details](agents.md#check-a-package)
+For [0.1 alpha.6](https://github.com/Syraxius/vramshift-unified-memory/tree/v0.1.0-alpha.6), follow the [verified installation procedure at that tag](https://github.com/Syraxius/vramshift-unified-memory/blob/v0.1.0-alpha.6/docs/install.md#verify-a-release-download). Keep the installer and helper from the same version. Review the exact commit and provenance before running Setup. See [manual migration](v1.md) before installing a new major version.
 
 ## Automatic sharing
 
@@ -57,13 +49,13 @@ For a per-user installation use the [portable Linux build](linux.md#launch-local
 
 ## Verify a development download
 
-Follow [package preparation](agents.md#check-a-package) to select the latest successful upstream commit of `main`. From that checkout with Python 3.10+ and an authenticated GitHub CLI, run the following in PowerShell or Bash. Use `python3` on Linux.
+For a successful v1 main build, follow [package preparation](agents.md#check-a-package). From a trusted checkout with Cargo and an authenticated GitHub CLI, run the following in PowerShell or Bash.
 
 ~~~sh
-python tools/prepare_kit.py ../VRAMShift-download --main --installer --revision "$(git rev-parse HEAD)"
+cargo run --locked --release --manifest-path maintainer/Cargo.toml -- download main "$(git rev-parse HEAD)" installer ../VRAMShift-download
 ~~~
 
-The helper selects the current platform, verifies the checksum and GitHub attestation, and saves the installer in a new folder. Read the JSON only on exit code zero. Require `github_attestation_verified` to be true and use the returned `installer` path. It never launches the installer or elevates permissions. For a trusted release tag, replace `--main` with `--release TAG`. The helper verifies the tag against the exact commit.
+Check for exit code zero and `attestation_verified: true`. The installer is saved in the new directory and is never launched by the helper.
 
 If the installer artifact is missing or expired, try a verified portable kit or [build from source](alpha.md#reproduce-the-desktop). Stop on a failed signature or checksum verification.
 

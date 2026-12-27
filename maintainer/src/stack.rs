@@ -133,6 +133,13 @@ fn frames(port: u16, job: &str) -> Result<Vec<String>> {
     ensure!(!hashes.is_empty(), "No saved PNG frames");
     Ok(hashes)
 }
+fn endpoints(kit: &Path, pids: [u32; 2], ports: [u16; 2]) -> Result<Vec<(String, u64)>> {
+    let rows = inventory(kit, pids)?;
+    for ((pid, port), (birth, _)) in pids.into_iter().zip(ports).zip(&rows) {
+        vramshift_platform::require_endpoint(pid, birth.parse()?, port)?;
+    }
+    Ok(rows)
+}
 fn inventory(kit: &Path, pids: [u32; 2]) -> Result<Vec<(String, u64)>> {
     let o = Command::new(kit.join(format!("vramshiftctl{}", env::consts::EXE_SUFFIX)))
         .args(["auto", "status"])
@@ -170,9 +177,19 @@ struct Trial<'a> {
     pids: [u32; 2],
     kit: &'a Path,
     warmup: String,
+    identity: &'a [String],
 }
 impl Trial<'_> {
+    fn validate(&self) -> Result<()> {
+        let live = endpoints(self.kit, self.pids, self.ports)?;
+        ensure!(
+            live.iter().map(|(b, _)| b).eq(self.identity.iter()),
+            "Worker identity changed"
+        );
+        Ok(())
+    }
     fn render(&self, interrupt: bool) -> Result<V> {
+        self.validate()?;
         let [llm, comfy] = self.ports;
         let q = api(comfy, "queue", None)?;
         for k in ["queue_running", "queue_pending"] {
@@ -202,6 +219,7 @@ impl Trial<'_> {
         let mut pending: Option<Vec<(String, u64)>> = None;
         let mut returns = 0;
         let mut request = |step| -> Result<()> {
+            self.validate()?;
             let sent = start.elapsed().as_millis();
             let reply = ask(llm)?;
             ensure!(reply == self.warmup, "Reply changed");
@@ -266,6 +284,7 @@ impl Trial<'_> {
             replies.len() == self.steps.len() && (!interrupt || returns == self.steps.len()),
             "Missing requested handoff or return"
         );
+        self.validate()?;
         Ok(
             json!({"render_ms":elapsed,"total_ms":start.elapsed().as_millis(),"requests":replies,"round_trips":returns,"frames":frames(comfy,id)?}),
         )
@@ -290,7 +309,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     );
     let kit = Path::new(kit);
     let manifest = package::verify(kit)?;
-    let live = inventory(kit, pids)?;
+    let live = endpoints(kit, pids, ports)?;
     let born = live.iter().map(|r| r.0.clone()).collect::<Vec<_>>();
     let token = digest(&serde_json::to_vec(&json!([
         manifest, graph, node, steps, ports, pids, born
@@ -315,13 +334,13 @@ pub fn run(args: &[&str]) -> Result<()> {
         pids,
         kit,
         warmup: ask(ports[0])?,
+        identity: &born,
     };
     let control = trial.render(false)?;
     let interrupted = trial.render(true)?;
-    let end = inventory(kit, pids)?;
+    let end = endpoints(kit, pids, ports)?;
     ensure!(
-        end.iter().zip(born).all(|(row, id)| row.0 == id)
-            && control["frames"] == interrupted["frames"],
+        end.iter().map(|(b, _)| b).eq(born.iter()) && control["frames"] == interrupted["frames"],
         "Instance or frames changed"
     );
     println!(

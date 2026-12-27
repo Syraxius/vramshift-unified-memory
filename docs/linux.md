@@ -78,7 +78,7 @@ Give llama.cpp higher priority. On the shared ComfyUI row, enable **Let higher-p
 
 When the selected request comes from a higher-priority llama.cpp server, the guardian checks the running grant and epoch with [Lean](../VRAMShift/Desktop.lean). It closes the receive gate before requesting a CUDA checkpoint. The 1.8 second timeout covers [driver lock acquisition](https://docs.nvidia.com/cuda/cuda-driver-api/structCUcheckpointLockArgs.html) only. Work already submitted can take time to drain. The guardian marks the interrupted job as waiting to resume, even with no new network reads. A busy stop is refused. It reopens the gate after a verified restore and admission or after a failed save with a verified running state. Unknown driver states keep the gate closed.
 
-The [package test](../packaging/linux_resume_smoke.py) uses a simulated driver, real loopback sockets, the Rust guardian and the compiled Lean policy. It exercises a timeout, three consecutive interruptions, automatic resume without client polls, and stop refusals. Lean checks the decision given host observations. It cannot establish the accuracy of those observations or guarantee driver progress.
+The [package test](v1.md#what-moved) uses a simulated driver, real loopback sockets, the Rust guardian and the compiled Lean policy. It exercises a timeout, three consecutive interruptions, automatic resume without client polls, and stop refusals. Lean checks the decision given host observations. It cannot establish the accuracy of those observations or guarantee driver progress.
 
 ### CUDA Unified Memory for llama.cpp
 
@@ -135,38 +135,16 @@ Use interruption when an answer is worth extending the render. When all replies 
 Each interrupted report records 12 ordered operations. For each request the driver saved ComfyUI, restored llama.cpp, saved llama.cpp and restored ComfyUI. The client followed sampler events on one WebSocket without polling the job or resubmitting it. The nine 320×192 video frames and the 640×512 still were compared by dimensions and decoded RGBA bytes. The control uses the same managed servers with replies deferred until after the render. It does not test an unmanaged launch.
 
 In a [separate Wan run](../evidence/linux-interrupt-4070/wan-pressure.json), an independent PyTorch process held a 256 MiB byte tensor filled with 27. Free VRAM dropped from 7,729 to 7,319 MiB including overhead. A Stop targeting the interrupted ComfyUI instance was refused while it waited to resume. Three handoffs completed, all frames and replies matched the control, and every tensor byte still equalled 27. This modest load leaves severe memory pressure and driver failures untested.
-
-**Reproduce the measurements.** Use native Linux Mint 22.3, kernel 7.0.0-44-generic, an RTX 4070 Laptop GPU with 8,188 MiB, driver 595.112.07, 31,708 MiB of host RAM and no swap. The test used llama.cpp b13533 with Qwen3 4B Q4_K_M, a 2,048-token context and one slot. ComfyUI ran at `d165b10a4d38dd71a2e3202429fe8ce187b2cfb5` with PyTorch 2.11.0+cu128. The packaged controller manifest SHA-256 was `e074f7da4906e4621116b871779f678e36ef7eea90bf46bc8cd9c10d050ea95a`.
-
-Use the flags above and give the two stopped test rows IDs `q` and `img` in a dedicated profile, or substitute your IDs. The [stack checker](test-your-stack.md) starts llama.cpp first, warms it up, starts ComfyUI, disables prompt caching and requests up to eight greedy tokens per reply. With the same profile and working directory, run the following from the checkout using Bash. For Qwen, substitute `workflows/qwen.json`, steps `2 4 6` and new report names. Review the graphs and local model paths first.
-
-~~~bash
-args=(--ctl ../VRAMShift-main/vramshiftctl --llm q --comfy img --workflow workflows/wan-4070.json --node 14 --steps 5 20 35)
-python3 tools/check_stack.py "${args[@]}"
-python3 tools/check_stack.py "${args[@]}" --run --report control.json
-python3 tools/check_stack.py "${args[@]}" --run --mode interrupt --reference control.json --report interrupt-a.json
-python3 tools/check_stack.py "${args[@]}" --run --mode interrupt --reference control.json --report interrupt-b.json
-~~~
-
-Replay the archived results without a GPU with `python3 tools/evaluate.py --os linux`. The pilot stays opt-in pending independent cards, drivers and longer jobs. The earlier idle tests below used a shorter Wan graph.
+The commands for the original runs live in the [pre-v1 checkout](v1.md#what-moved). On v1 use the [automatic graph test](test-your-stack.md) and report separate results.
 
 ### Reproduce the laptop comparison
 
-The test used llama.cpp b13533, Qwen3 4B Q4_K_M with a 2,048-token context, Qwen Image 2.1 at 640×512 with eight steps, and Wan 2.1 1.3B FP16 at 320×192 with nine frames and five steps. The [test](../tools/linux_pair.py) reads the two workflow files and hashes decoded RGB bytes. It checks the original worker IDs, short deterministic completions and an independent stop. The [two reports](../evidence/linux-pair-normal-4070.json) cover both [start orders](../evidence/linux-pair-reverse-4070.json). For the separate [standalone reference](../evidence/linux-solo-4070.json), the same two rows ran one at a time with Standalone enabled in a separate profile. The short reply and decoded RGB hashes matched both shared runs. This comparison covers these small workflows and this device only.
+The test used llama.cpp b13533, Qwen3 4B Q4_K_M with a 2,048-token context, Qwen Image 2.1 at 640×512 with eight steps, and Wan 2.1 1.3B FP16 at 320×192 with nine frames and five steps. The [test](v1.md#what-moved) reads the two workflow files and hashes decoded RGB bytes. It checks the original worker IDs, short deterministic completions and an independent stop. The [two reports](../evidence/linux-pair-normal-4070.json) cover both [start orders](../evidence/linux-pair-reverse-4070.json). For the separate [standalone reference](../evidence/linux-solo-4070.json), the same two rows ran one at a time with Standalone enabled in a separate profile. The short reply and decoded RGB hashes matched both shared runs. This comparison covers these small workflows and this device only.
 
-Use a dedicated XDG_CONFIG_HOME for the test. Make a separate copy of a two-row catalog and give the llama and ComfyUI rows IDs q and img inside that copy. Start with both rows stopped. Use Python with Pillow for this harness.
-
-~~~sh
-export XDG_CONFIG_HOME="$PWD/test-profile"
-python3 -B tools/linux_pair.py --kit /path/to/vramshift-linux-x64 --out linux-pair-normal.json
-python3 -B tools/linux_pair.py --kit /path/to/vramshift-linux-x64 --out linux-pair-reverse.json --reverse
-~~~
-
-For a larger card, follow the [native Linux continuation](alpha.md#native-linux-continuation-on-the-larger-desktop).
-
+For the recorded comparison use the original revision. To test an existing llama.cpp build with the v1 kit, use `vramshift-lab pair KIT LLAMA_SERVER GGUF CONTEXT`.
 ### Incoming work during generation
 
-The [overlap test](../tools/linux_overlap.py) observed an active ComfyUI queue twice, one second apart, then sent a completion request directly to parked llama.cpp. The [response arrived 14.471 seconds later](../evidence/linux-overlap-4070.json), including a 592 ms llama.cpp restore. Both server instances survived. All nine frames and the completion matched the two-order run. This is a single wait measurement. A longer render can exceed a client's timeout. Run with the same isolated profile, --kit, --reference linux-pair-normal.json and a new --out path.
+The [overlap test](v1.md#what-moved) observed an active ComfyUI queue twice, one second apart, then sent a completion request directly to parked llama.cpp. The [response arrived 14.471 seconds later](../evidence/linux-overlap-4070.json), including a 592 ms llama.cpp restore. Both server instances survived. All nine frames and the completion matched the two-order run. This is a single wait measurement. A longer render can exceed a client's timeout. Run with the same isolated profile, --kit, --reference linux-pair-normal.json and a new --out path.
 
 ### Native Basalt pilot
 
@@ -178,7 +156,7 @@ Select **Basalt bridge**, choose a Python interpreter with the upstream server d
 -B serve/server.py --engine-bin /absolute/engine/bin/basalt --model /models/qwen.basalt --host 127.0.0.1 --port 28455 --alias test --resident-budget-gib 4 --max-context 1024 --vram-reserve-mib 768
 ~~~
 
-Use a dedicated profile containing only this server with ID b and the llama.cpp server with ID q. Use distinct ports. Run the [Basalt harness](../tools/linux_basalt_pair.py) with --kit and --out as above. The guardian confirms that the configured server owns its port and has exactly one direct child matching bin/basalt --serve. The receive gate is on the server. The CUDA checkpoint belongs to that child. The test checks server instance tokens, a successful peer completion, a recorded Basalt restore and the same greedy completion digest before and after. It does not measure throughput or test DeepSeek. No automatic cache resizing is enabled.
+For ordinary Basalt sharing verify the actual CUDA worker in `auto status` after a fresh launch.
 
 ## Synthetic hardware test
 
@@ -228,21 +206,4 @@ A separate stop test left an incomplete report and released the workers. A reque
 
 ## Optional PyTorch test
 
-Use native Linux, one idle NVIDIA GPU, a CUDA-enabled PyTorch environment and a driver exposing the CUDA process checkpoint functions. Run the offline package check first. Run the following commands from the matching source checkout with its compiled Lean executable. The optional PyTorch fixture is a separate development benchmark. Use new report names. Start small and keep the machine on AC power.
-
-```sh
-python3 -B experiment/linux_checkpoint.py --mib 256 --rounds 2 --report small.json
-python3 -B experiment/linux_checkpoint.py --mib 4608 --rounds 3 --duration-seconds 50 --report paired.json
-python3 -B experiment/checkpoint_report.py paired.json
-```
-
-The larger test checks for 6,144 MiB free VRAM and 13,312 MiB available host RAM before **each** turn, including when both host snapshots exist. Allow extra RAM for the two snapshots, PyTorch and driver overhead. The test stops on a sampled GPU temperature of 80 °C or above, insufficient resources, a failed check or loss of AC at a turn boundary. Workers are disposable and discarded at exit. No system CUDA settings change.
-
-For a timed stability run, keep the machine awake. This command spans 721 pairs of restores at two-minute intervals. It records one line per grant, including both startup grants. It takes slightly over 24 hours including startup and the last pair.
-
-```sh
-python3 -B experiment/linux_checkpoint.py --mib 4608 --rounds 721 --duration-seconds 86400 --report soak.json
-python3 -B experiment/checkpoint_report.py soak.json
-```
-
-Create `soak.stop` next to the report to end the run early. Inspect `soak.progress.jsonl` during the run. Cancellation, suspension or a missed interval cannot satisfy the timed test. A completed report still requires review of RAM, file descriptors and latency over time. This fixture is separate from the real application and Windows release checks.
+Use the [graph test](test-your-stack.md) on a dedicated existing environment. Older PyTorch checkpoint stress tests are available in the [pre-v1 tree](v1.md#what-moved).

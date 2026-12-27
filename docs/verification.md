@@ -4,39 +4,13 @@ See [the controller review](controller-refactor.md#verification) for the handoff
 
 ## Run the checks
 
-Run from the repository root in Ubuntu or WSL2. The default command needs Lean and Lake at the version in [lean-toolchain](../lean-toolchain), Python 3.10 or later, and either a system C compiler with development headers or Zig. It runs without CUDA or a GPU.
-
-```sh
-./check.sh
-```
-
-The script builds the executable with warnings as errors, replays project modules in Lean's kernel, [audits axiom dependencies](../tests/Audit.lean), checks [example terms](../tests/Policy.lean), runs [protocol cases](../tests/protocol.py) and discovers the Python tests. [GitHub Actions](../.github/workflows/check.yml) runs the same command on pushes and pull requests.
-
-The optional GPU runs add Zig 0.14.1, NVIDIA's `cuda.h`, a GPU supporting CUDA virtual memory management, and the fixture's PTX kernel (SM 7.0 or later). Windows tests use WSL interop and Windows Python. Set `CUDA_INCLUDE` to the Linux-visible directory containing the header if necessary. The local scripts also look for Lean and Zig in the user's private cache.
-
-```sh
-./check.sh --multi --rounds 3
-./check.sh --multi --rounds 32 --bursts
-./check.sh --windows --multi --rounds 32 --bursts
-./check.sh --transparent --multi --rounds 32 --bursts
-```
-
-Each GPU command runs the single-buffer control first. `--multi` adds three workers with different layouts. The last command uses the CUDA 12.3 SDK demo suite and downloads a pinned, checksum-verified copy of MinHook on the first build. See [the device check](experiments/02-windows-interception.md#reproduce) for the separate llama.cpp diagnostic.
-
-The harness checks for at least 1,500 MiB free and at most 20% utilization before startup. Between the regular and multi-buffer runs it allows up to 30 seconds for headroom to return. These checks do not reserve resources. Each worker needs additional GPU memory for its own CUDA context and module.
-
-The live experiment uses separate processes and a dedicated control channel. Run `./check.sh --live --rounds 3` for that Windows test. See [the live protocol](experiments/04-live-handoff.md#how-a-handoff-works) and [the live broker tests](../tests/test_residency.py).
+Run `./check.sh` in a trusted Linux checkout. It builds the policy, checks dependencies, compares Lean and native decisions, runs Rust and native fixtures and checks the historical artifacts. See [kit qualification](release.md) for Windows and GPU tests.
 
 ## What happens during a synthetic test turn
 
-1. A [single-buffer](../experiment/driver_client.py) or [multi-buffer](../experiment/multi_client.py) process requests device memory. The [interposer](../experiment/slot.c) reserves a virtual address range, then waits for a numbered grant before mapping it.
-2. The [supervisor](../experiment/run.py) asks the [Lean executable](../Main.lean) to choose among pending clients. The highest priority is LLM, followed by image and video. The scheduler accepts requests only from the current owner with the current grant number.
-3. For each allocation the scheduler chooses the earliest fitting gap and charges a multiple of 256 bytes. The worker returns the base address plus the chosen offset. A free synchronizes the context before returning space. Each client can observe only its own charges through the intercepted memory query.
-4. At a checkpoint the worker drains the context, copies its arena to host RAM and unmaps the GPU backing. It reports a save only after those calls succeed. On its next grant it maps fresh storage at the same virtual address, restores all bytes and resumes. The last free ends that worker's test.
-5. In the default schedule, higher classes arrive after video's first checkpoint. Each available higher class runs to completion in priority order. With `--bursts` the harness makes one request per higher class available after each video step. This arrival pattern exercises many handoffs. Strict priority can starve a lower class under sustained load.
+The hardware check compares sequential and interrupted execution across three disposable workers. Check output and turn counts. The [pair and stack tests](test-your-stack.md) use real local programs.
 
-WSL2 uses `LD_PRELOAD` with process-global driver symbols. `--windows` selects an explicit DLL. `--transparent` uses CUDA's per-launch tooling mechanism for the supplied Windows programs. The SDK sample yields before kernel launch and uses the same allocator as the Python fixtures. These synthetic fixtures use a single application thread and one context per client. Experiment 04 adds a control thread and a gate around selected submissions.
-
+[Linux checkpoint decisions](../VRAMShift/Checkpoint.lean) compile into [native policy](../experiment/automatic.h). The [C fixture](../tests/checkpoint_stub.c) and [Lean reference](../tests/Checkpoint.lean) enumerate all 80 phase, driver, ownership and receipt combinations. The [Windows fixture](../tests/handoff_stub.c) compares 1,080 inputs against [its Lean reference](../tests/Handoff.lean). See [the implementation boundary](v1.md#where-a-decision-lives).
 ## What Lean verifies
 
 Start with the [automatic execution model](execution.md) for the proof dependencies, driver assumptions and platform interfaces. The [Windows study](experiments/56-execution.md) separates the physical capacity test, image-encoder regression and inference timings.
@@ -87,7 +61,7 @@ The Linux guardian asks the compiled policy to [admit a request](../VRAMShift/De
 ## Developing with verification
 
 - For each scheduling or allocation change, state the property in Lean and prove it against the executable function. Include a rejection case, the corresponding success case and a regression test for the previous behavior.
-- Exercise the compiled protocol in [test_managed.py](../tests/test_managed.py). Its deterministic bitmap oracle is independent of the Lean gap search. Use [test_supervisor.py](../tests/test_supervisor.py) for process boundaries and [test_native.py](../tests/test_native.py) for C error handling.
+- Exercise the compiled protocol with the [independent reference tests](../maintainer/tests/policy.rs).
 - Run `./check.sh` during development. For CUDA or ABI changes, run the applicable hardware controls and record exactly which workload, environment and failure cases were exercised. Label any unverified assumption explicitly.
 - When upgrading Lean, update the toolchain file and CI archive digest together. The audit allows only `propext`, `Classical.choice` and `Quot.sound` as axiom dependencies in imported project declarations.
 
@@ -111,41 +85,17 @@ The automatic worker's standby signal can request a measurement while idle. Only
 
 ## Partial parking on Windows
 
-[ReturnWindow.lean](../VRAMShift/ReturnWindow.lean) bounds the retained spans, growth allowance and page-locked buffer slices in [Experiment 55](experiments/55-return-window.md). The final worker leaves at least one eighth of the remaining room free after the incoming request. The model bounds this margin in whole MiB. The partition proof covers arbitrary input order and repeated block sizes. The model assumes the operating system supplies coherent locks and the existing drained save and verified restore protocol succeeds. The [ledger tests](../tests/auto_credit_stub.c) simulate stale hints and failed locks. The [transfer ownership tests](../tests/auto_retention_stub.c) exercise the actual C helpers on both restore and retry. The [Windows CUDA test](../experiment/auto_return_check.py) checks pressure, subsequent access and idle expiry on hardware.
+[ReturnWindow.lean](../VRAMShift/ReturnWindow.lean) bounds the retained spans, growth allowance and page-locked buffer slices in [Experiment 55](experiments/55-return-window.md). The final worker leaves at least one eighth of the remaining room free after the incoming request. The model bounds this margin in whole MiB. The partition proof covers arbitrary input order and repeated block sizes. The model assumes the operating system supplies coherent locks and the existing drained save and verified restore protocol succeeds. The [ledger tests](../tests/auto_credit_stub.c) simulate stale hints and failed locks. The [transfer ownership tests](../tests/auto_retention_stub.c) exercise the actual C helpers on both restore and retry. The [Windows CUDA test](v1.md#what-moved) checks pressure, subsequent access and idle expiry on hardware.
 
 ## Automatic startup checks
 
-The source build adds [stream-ordered allocations](../experiment/auto_async.h). The Lean rules `async_mapping_safe`, `no_early_reuse` and `native_exit_safe` specify when the worker can use a private mapping, retire it or leave scheduling with its mappings intact. The [retirement test](../tests/auto_retire_stub.c) simulates busy and failed events, a changed context, graph capture, failed frees and reordered blocks. [Linux tests](../tests/test_auto_linux.py) check lock availability after a confirmed recovery and retention on an unknown driver state.
+The source build adds [stream-ordered allocations](../experiment/auto_async.h). The Lean rules `async_mapping_safe`, `no_early_reuse` and `native_exit_safe` specify when the worker can use a private mapping, retire it or leave scheduling with its mappings intact. The [retirement test](../tests/auto_retire_stub.c) simulates busy and failed events, a changed context, graph capture, failed frees and reordered blocks. [Linux tests](v1.md#what-moved) check lock availability after a confirmed recovery and retention on an unknown driver state.
 
 For Windows, [Desktop.direct_snapshot_iff](../VRAMShift/Desktop.lean) combines the two generated mapping decisions. A direct mapping must be complete, accessible and the only view, with either the original handle released or a single private reference. The [VMM tests](../tests/vmm_stub.c) exercise failed maps, failed access changes, stale handles, distinct retained handles and unmapping multiple aliases in one call. The model assumes the worker sees the relevant handle operations. It does not establish that all CUDA clients use those paths.
 
 [Automatic.lean](../VRAMShift/Automatic.lean) models stable application identity after restore, retry after rollback, the finite pool retry budget and separate accounting for driver-owned bytes. [ReturnWindow.query_never_invents](../VRAMShift/ReturnWindow.lean) requires the new driver result after a cache recall. Neither a successful park nor a memory query guarantees that the next allocation will succeed.
 
-When an exclusive return qualifies for the Windows cache and takes at least 280 ms to restore, a normal-priority client can use up to 3 seconds of busy time. A protected client can bridge a gap of up to one third of its restore time, capped at 1 second. [ReturnWindow.lean](../VRAMShift/ReturnWindow.lean) proves the gap bound, the unchanged low-priority budget and the deadline for requesting a pause. These rules never authorize an early unmap. Actual pause latency still depends on reaching a safe CUDA boundary.
-
-On an idle Windows GPU, run the following against the built DLL. Each uses separate local settings and two disposable CUDA clients. The first three check regular memory, stream-ordered frees and a live VMM handle reused for properties, a second address and release. The last two check driver-managed memory and a custom pool. Both processes must verify their data while the other is still open.
-
-```powershell
-python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator sync
-python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator async
-python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator vmm
-python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator opaque
-python -B experiment/auto_smoke.py --library build/nvsb-apps.dll --allocator custom
-```
-
-[Automatic.lean](../VRAMShift/Automatic.lean) proves the switch timing bounds, encoding of the generated decision tables, exclusive admission given a unique OS lock owner, and the release and reopen rules for both platforms. The Linux close table covers all 32 combinations of demand timing, initialization, in-flight calls, graph capture and eligibility. A successful close requires a due handoff, an initialized eligible process, zero calls in flight and no open capture. The first-launch policy requires a matching, successful five-step check, 75,497,472 verified bytes, at least nine switches and no existing preference. [Setup cases](../tests/Setup.lean) exercise all 64 combinations of the six conditions against the Rust decision in `check.sh`. The hardware tests cover the implementation boundary. The proofs assume accurate driver completion reports and OS lock semantics. They do not verify native code or NVIDIA drivers.
-
-From the repository, supply the absolute controller path from a complete built kit. Use an idle test GPU. Each script creates a temporary profile and passes the CUDA tool path to its own children only. Neither edits login settings. Substitute the Windows executable paths as appropriate.
-
-```sh
-python3 -B experiment/auto_smoke.py --controller /path/to/vramshiftctl
-python3 -B experiment/auto_servers.py --controller /path/to/vramshiftctl --server /path/to/llama-server --model /path/to/model.gguf
-```
-
-For additional Linux contention coverage, add `--contend` to the first command. It runs three workers, verifies eight rounds of simultaneous requests, terminates the current test owner and checks that both waiting processes can finish another kernel. It never targets existing processes.
-
-The first test writes distinct 16 MiB buffers and verifies every byte after CUDA kernels. Live mode checks four completed operations, including the first client's return. The controller test also exercises exclusions and turning sharing off. The second test starts two local servers on unused loopback ports with identical weights and deterministic completions. The first server must resume. The second can keep its original grant if [both are active](experiments/47-join.md). On Linux, `--library /path/to/build/vramshift-auto.so` in the first test exercises the queue fallback and abrupt exit. [Offline Linux tests](../tests/test_auto_linux.py) cover concurrent callers, stream capture, checkpoint refusal, a misleading success code, a busy driver, retry, unfamiliar compute entry points and driver shutdown.
-
+Use [native fixtures](../tests/native.sh) for adversarial driver sequences, then [exercise the packaged controller](release.md#windows-checks) and run the [real workload checks](test-your-stack.md).
 ### Windows vision handoff regression
 
 Use an idle GPU and isolated servers on unused loopback ports. On Windows, check both the worker list and actual GPU usage first. An unregistered process can still hold most of the device. This test is separate from the five startup checks and needs the models already installed.
@@ -165,7 +115,7 @@ The [offline regression](../tests/pressure_stub.c) runs the production relocatio
 
 During [one physical reboot on Linux Mint 22.3](../evidence/linux-headless-4070.json), a system service running under an unprivileged account and a service from that account’s user manager shared an 8 GiB RTX 4070 Laptop GPU. Both finished before the first SSH login. A fresh Bash SSH command then ran the same check alongside another user service. Each pair verified six 16 MiB buffers over three returns to each worker. Two llama.cpp servers launched over SSH also returned matching completions after switching.
 
-To reproduce, follow [SSH and boot services](linux.md#ssh-and-boot-services) on a dedicated machine. Run [auto_headless.py](../experiment/auto_headless.py) twice, in separate services, with the same private empty folder. Pass `user /path/to/folder` in the user service and `system /path/to/folder` through `vramshift-run` in the system service. Use absolute paths and the same non-root account. Start both at boot. The test writes per-role JSON records named for that boot. Confirm that both have `passed` set, each has three increasing GPU turns and both finished before the first login. Compare against the journal's monotonic timestamps. Remove the test units afterward.
+For a new run follow [SSH and boot services](linux.md#ssh-and-boot-services) and capture the new worker identities and GPU turn counts.
 
 To check the actual SSH environment with existing llama.cpp weights, add `--inherited` to the two-server command above. It reads the active profile without changing the sharing settings. Preserve the inherited library search path when adding any libraries required by llama.cpp.
 
@@ -173,23 +123,14 @@ To check the actual SSH environment with existing llama.cpp weights, add `--inhe
 
 On Linux Mint 22.3 with an RTX 4070 Laptop GPU (8 GiB) and driver 595.112.07, the development kit ran llama.cpp build 13533 with Qwen3 4B alongside ComfyUI d165b10 with PyTorch 2.11.0+cu128 and Wan 2.1 1.3B. Both servers joined through inherited CUDA settings. The test used the original loopback APIs, no catalog entries and no custom nodes.
 
-The [test](../experiment/auto_render.py) first rendered nine 320 × 192 frames with a fixed seed. It then submitted the same workflow with caching disabled. A sampler progress event at step 6 of 24 triggered a request to the LLM on the [recorded build](../evidence/linux-automatic-4070.json). The reply arrived before the job finished. ComfyUI regained the GPU and completed that same prompt ID. Both PIDs survived. All four deterministic replies matched, and the hashes of the decoded RGB pixels matched frame by frame.
+The [test](v1.md#what-moved) first rendered nine 320 × 192 frames with a fixed seed. It then submitted the same workflow with caching disabled. A sampler progress event at step 6 of 24 triggered a request to the LLM on the [recorded build](../evidence/linux-automatic-4070.json). The reply arrived before the job finished. ComfyUI regained the GPU and completed that same prompt ID. Both PIDs survived. All four deterministic replies matched, and the hashes of the decoded RGB pixels matched frame by frame.
 
 The [eight-trial follow-up](experiments/38-automatic.md#a-local-llm-answers-during-a-comfyui-video-job) also compares the text and generated token IDs across builds. Add `--result FILE.json` to record the results after successful verification.
 
-To reproduce, use the Python from a local ComfyUI environment with aiohttp and Pillow. Supply a trusted extra model paths file containing the Wan diffusion model `wan2.1_t2v_1.3B_fp16.safetensors`, `umt5_xxl_fp8_e4m3fn_scaled.safetensors` and `wan_2.1_vae.safetensors`. Use an idle, native Linux test system with enough free RAM for checkpoints. The test uses temporary directories and only stops its own two servers.
-
-```sh
-/path/to/ComfyUI/.venv/bin/python -B experiment/auto_render.py \
-  --controller /path/to/vramshiftctl --server /path/to/llama-server \
-  --model /models/qwen3-4b.gguf --comfy /path/to/ComfyUI --paths /models/extra.yaml
-```
-
-The [four-request experiment](experiments/52-agent-render.md) adds a direct system-driver control, verifies the reported slot count and context, and checks each batch against per-task output hashes. Use `--agents parallel` or `--agents serial` with `--slot-context 2048` or `8192`. A failed direct render can write a failure record and still exits with an error.
-
+To test a current automatic pair use [the graph client](test-your-stack.md) against a dedicated instance.
 ### Linux admission with concurrent callers
 
-[Automatic.lean](../VRAMShift/Automatic.lean) models the packed 30-bit reader count, recent activity and fence flags. It checks bounds and count extraction, successful admission, return without borrowing from the flags and the race between an admission and a fence. Under a mutex that excludes reopening, a fenced stripe can only lose readers. A successful close requires zero ordinary and slow callers (`striped_close`). This assumes the C atomic operations are sequentially consistent and each admitted outer call returns once. [Stress tests](../tests/auto_readers_stub.c) exercise the C operations. [Driver tests](../tests/test_auto_linux.py) hold a call across a request to park, force a failed restore and verify waiting callers see the correct result or terminal driver error.
+[Automatic.lean](../VRAMShift/Automatic.lean) models the packed 30-bit reader count, recent activity and fence flags. It checks bounds and count extraction, successful admission, return without borrowing from the flags and the race between an admission and a fence. Under a mutex that excludes reopening, a fenced stripe can only lose readers. A successful close requires zero ordinary and slow callers (`striped_close`). This assumes the C atomic operations are sequentially consistent and each admitted outer call returns once. [Stress tests](../tests/auto_readers_stub.c) exercise the C operations. [Driver tests](v1.md#what-moved) hold a call across a request to park, force a failed restore and verify waiting callers see the correct result or terminal driver error.
 
 ### Detecting queued work
 
@@ -217,6 +158,6 @@ On restore, a separate fill pass requires at least one complete empty tile per 1
 
 When eligible, the worker fills adjoining empty tiles in one command. An independent verifier reads every 32-bit word in contiguous 64 KiB segments. A bitwise OR can be zero only when every word is zero. The controller clears the result buffer first, orders the fills and checks on the same stream, synchronizes, then requires the matching positive index for every segment. If any result is missing, the whole restore uses ordinary host verification. A failed CUDA command or fence prevents admission. Nonzero data and tails retain the byte-for-byte host comparison. The ordinary Linux path uses the driver's checkpoint format.
 
-[Lean](../VRAMShift/TransferProofs.lean) covers row partitioning, vote bounds, bitwise OR, exact reconstruction, packed segment placement, payload size and rejection of incomplete checks. It assumes faithful execution of the [kernels](../experiment/auto_zero.h), successful stream fences, stable mappings and no concurrent mutation. The proofs do not verify the driver or compiled PTX. The [hardware test](../experiment/auto_zero_test.py) exercises 38,816 save votes and 67,584 restore votes, including deliberate single-bit errors at every offset in a 64 KiB segment. The [fill test](../tests/auto_fill_stub.c) injects missing and misplaced results for every nonempty eight-tile mask and checks ordered completion before the votes are inspected. [Results and reproduction](experiments/44-fills.md)
+[Lean](../VRAMShift/TransferProofs.lean) covers row partitioning, vote bounds, bitwise OR, exact reconstruction, packed segment placement, payload size and rejection of incomplete checks. It assumes faithful execution of the [kernels](../experiment/auto_zero.h), successful stream fences, stable mappings and no concurrent mutation. The proofs do not verify the driver or compiled PTX. The [hardware test](v1.md#what-moved) exercises 38,816 save votes and 67,584 restore votes, including deliberate single-bit errors at every offset in a 64 KiB segment. The [fill test](../tests/auto_fill_stub.c) injects missing and misplaced results for every nonempty eight-tile mask and checks ordered completion before the votes are inspected. [Results and reproduction](experiments/44-fills.md)
 
-The [CPU test](../tests/auto_sparse_stub.c) checks each of 256 masks with all 128 tail lengths at reduced tile width, directory allocation failure, rollback and restoration after a retry. On Windows, run [auto_performance.py](../experiment/auto_performance.py) with a fresh worker DLL and `--sparse --clients 2 --mib 101 --pairs 3`. Repeat with each of the growth, third, exit, recovery and churn scenarios. Alternating inversion moves the empty tiles between saves. The last MiB always takes the ordinary copy path. Linux uses the driver's checkpoint format for live handoffs.
+The [CPU test](../tests/auto_sparse_stub.c) checks each of 256 masks with all 128 tail lengths at reduced tile width, directory allocation failure, rollback and restoration after a retry. On Windows, run [auto_performance.py](v1.md#what-moved) with a fresh worker DLL and `--sparse --clients 2 --mib 101 --pairs 3`. Repeat with each of the growth, third, exit, recovery and churn scenarios. Alternating inversion moves the empty tiles between saves. The last MiB always takes the ordinary copy path. Linux uses the driver's checkpoint format for live handoffs.

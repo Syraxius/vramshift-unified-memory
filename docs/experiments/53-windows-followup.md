@@ -1,5 +1,7 @@
 # Experiment 53 · A code review during a Windows video render
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Development build.** The [published alpha.5 repeat](54-alpha5.md) included extra handoffs on two of three managed launches with this prompt. Its median was slower than direct execution. Use the new study for the downloadable build.
 
 We ran the same local llama.cpp and ComfyUI servers with and without automatic GPU sharing. After warmup we asked Muse Glimmer to review a Python work queue while Wan was sampling. VRAMShift gave the LLM a turn and restored the renderer. Both methods kept their original processes alive.
@@ -21,12 +23,12 @@ Direct execution streamed sooner (2.20 s to the first token, compared with 4.13 
 
 Medians use three fresh launches per method on the same machine. In each launch the client sent the same question before and during rendering. It ran a reference video, started another video, sent the question at step 6 of 24 and checked the same job was still in progress when the answer finished. All 12 answers matched on generated token IDs and text. The 18 short control completions matched. All 108 decoded RGB frames across the 12 videos matched their respective reference frames.
 
-[All six launches in order](../../evidence/auto-muse-followup-4090.jsonl) · [Validation logic](../../tools/replay_agent_render.py) · [Render client](../../experiment/auto_render.py)
+[All six launches in order](../../evidence/auto-muse-followup-4090.jsonl) · [Validation logic](../v1.md#what-moved) · [Render client](../v1.md#what-moved)
 
 ## Settings
 
 - Windows build 26300, one NVIDIA GeForce RTX 4090 with 24 GiB VRAM, driver 621.47 and 128 GiB system RAM. The automatic worker came from development build [8bd71e6](https://github.com/Syraxius/vramshift-unified-memory/commit/8bd71e6). Its SHA-256 starts with `49f13145`. The Python client used a temporary profile, the ordinary CUDA registration path and High priority for llama.cpp. No app catalog or API proxy.
-- llama.cpp (server SHA-256 starts with `878a29c0`), Muse Glimmer 1.5 30B INT4 Q4_K, one slot, 131,072 tokens reserved, three CPU threads and full GPU offload. The [review prompt](../../experiment/auto_fanout.py) used **197 input tokens**. This measured a short question with a long context reservation. The client used a fixed 128-token output, greedy decoding, seed 42 and no prompt cache.
+- llama.cpp (server SHA-256 starts with `878a29c0`), Muse Glimmer 1.5 30B INT4 Q4_K, one slot, 131,072 tokens reserved, three CPU threads and full GPU offload. The [review prompt](../v1.md#what-moved) used **197 input tokens**. This measured a short question with a long context reservation. The client used a fixed 128-token output, greedy decoding, seed 42 and no prompt cache.
 - ComfyUI `d165b10`, PyTorch 2.11.0+cu128, Wan 2.1 T2V 14B FP8, 320 × 192, nine frames and 24 steps, seed 42. Both methods used the same [graph](../../workflows/wan.json), PyTorch native allocator, disabled dynamic VRAM, disabled async offload and disabled host pinning. These are explicit settings for this test. The script disables third-party nodes, uses local weights and starts isolated servers.
 
 ## Which setting should I try?

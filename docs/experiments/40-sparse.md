@@ -1,5 +1,7 @@
 # Experiment 40 · Long contexts and automatic GPU handoffs
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A short request can leave much of a long context window unused. Windows now checks which parts of the drained device memory actually contain data. **On a 32K Qwen server, private commit while parked fell from 7.99 to 3.55 GiB.** The worker reconstructs complete zero tiles on the GPU without storing a host copy. The app keeps its allocation addresses, token cache and launch settings.
 
 ## Two models sharing one GPU
@@ -60,7 +62,7 @@ Use `--suite original` and the default four threads and 4K context. On Windows a
 
 ## Reproduction
 
-24 December 2026. Windows 10.0.26300, GeForce RTX 4090 24 GiB, driver 621.47. Development worker `19d4372` compared with `8ca7682`. Use the inference worker from each revision with the current [pair harness](../../experiment/auto_inference.py). The recorded DLL hashes start with `049de267` and `18f19a4b`, respectively. Use an idle machine and a clean test shell. The harness launches private instances of llama.cpp build 13468 on loopback, with all layers offloaded, one slot, three CPU threads, a fixed seed and 16 greedy tokens per reply. Startup and the first reply per server are excluded from timing. Prompt numbers and digests are in the recordings.
+24 December 2026. Windows 10.0.26300, GeForce RTX 4090 24 GiB, driver 621.47. Development worker `19d4372` compared with `8ca7682`. Use the inference worker from each revision with the current [pair harness](../v1.md#what-moved). The recorded DLL hashes start with `049de267` and `18f19a4b`, respectively. Use an idle machine and a clean test shell. The harness launches private instances of llama.cpp build 13468 on loopback, with all layers offloaded, one slot, three CPU threads, a fixed seed and 16 greedy tokens per reply. Startup and the first reply per server are excluded from timing. Prompt numbers and digests are in the recordings.
 
 Provide existing local files. Set `$server`, `$qwen`, `$glimmer`, `$previous` and `$current` to the llama-server executable, Qwen3 4B Q4_K_M, Muse Glimmer 1.5 30B INT4 Q4_K, and the two DLL paths.
 

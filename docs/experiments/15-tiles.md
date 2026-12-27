@@ -1,5 +1,7 @@
 # Experiment 15 · How much really changes during a render?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 On a Windows RTX 4090 we asked Muse Glimmer the same short question at steps 2, 4 and 6 of an eight-step ComfyUI Qwen Image render. The inspection run compared each complete or partial 2 MiB chunk using exact byte comparisons. **82.91 GiB of 84.19 GiB with an earlier snapshot matched** across the trial. These are cumulative counts. The three identical requests favor reuse. A longer conversation or a changing expert cache could produce very different results.
 
 ## Measurements

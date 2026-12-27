@@ -1,6 +1,6 @@
 # Running a model larger than VRAM
 
-The tuning commands are available in alpha.4. The Python research tools run from source. Start with **one** app and a copy of its configuration. Check the same inputs, precision, outputs and memory headroom before combining two apps.
+Use the packaged tuning commands for current builds. Earlier experimental results use [the previous research tools](v1.md#what-moved).
 
 | What the engine knows | What VRAMShift can use across models |
 | --- | --- |
@@ -14,21 +14,10 @@ CUDA allocation sizes and addresses alone do not reveal the next layer or expert
 
 The [packaged planner](cli.md#plan-a-shared-launch) supports CPU placement and shared memory budgeting on Windows and Linux. The source launcher below also works with a command outside the catalog.
 
-If your GPU can hold more of the model safely, try that first. When a model depends on CPU compute, distributing the workers across shared L2 caches may improve inference. This is an optional [source launcher](../experiment/cache_layout.py). You can test it with an existing command, independently of VRAMShift's CUDA worker. Leave a running server alone and use an isolated launch.
-
-1. Choose a CPU budget that leaves room for your other work. Using Python with psutil, preview the two selections. The Windows test used eight efficiency cores on a hybrid processor. Replace the count and class to suit the machine.
+1. Set a CPU budget and select eligible processor IDs. Use `vramshiftctl tune cpus COUNT LOGICAL_ID_LIST` to plan placement.
 2. Compare the engine alone using its usual options, then change **only** CPU placement. On an engine with a CPU worker setting, test a second worker count separately. Where a host thread coordinates GPU work, a pool one smaller than the CPU budget is worth testing. Check the effective worker count in the engine log.
 3. Keep prompt data, cache size, precision, power policy and per-run CPU allowance fixed. Test both short and long prompts with a warm model. Repeat on fresh prompts in reverse order and compare outputs, first-token latency and total time [before adopting a change](#confirm-an-optimization).
 
-```sh
-python experiment/cache_layout.py --core-class efficiency --count 8 --first
-python experiment/cache_layout.py --core-class efficiency --count 8
-python experiment/cache_layout.py --core-class efficiency --count 8 -- my-engine --my-arguments
-```
-
-Replace the command after `--` with the executable and arguments you trust. With no command, the launcher prints JSON and exits. It changes its own CPU affinity before starting the child. Launch normally next time to undo the experiment. A process may subsequently change its own affinity.
-
-Automatic selection considers one hardware thread per physical core, within one NUMA node and the current affinity mask. It needs two or more reported performance classes. The Windows path uses the [CPU set inventory](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-system_cpu_set_information) on a single processor group. The Linux path uses sysfs capacity data when present. If the OS does not distinguish classes, use `--eligible` with an explicit list of equivalent logical CPUs on the same NUMA node. Skip SMT siblings. For example, `--eligible 0-3,8-11 --count 4` selects four from that list. CPU IDs are machine specific.
 
 See [experiment 32](experiments/32-inference-placement.md) for measured results on Windows. The helper is separate from the packaged desktop. The desktop still launches your configured command as usual.
 
@@ -75,7 +64,7 @@ The [Lean policy](../VRAMShift/ExpertFit.lean) chooses the largest fully residen
 
 For the separate experiment that discovers block structure without a model-specific cache, see [Predicting the next transfer](experiments/26-prefetch.md).
 
-The [optional ComfyUI node](../integrations/comfyui_vramshift) works inside ComfyUI. Copy the directory as `custom_nodes/comfyui_vramshift` in a disposable setup with the tested ComfyUI version. Restart ComfyUI and insert **VRAMShift · Stage Wan weights** between **Load Diffusion Model** and **ModelSamplingSD3**. Bypass the node to compare. Remove the directory and restart to uninstall.
+The [optional ComfyUI node](v1.md#import-an-explicit-catalog) lives in a separate host installation. Use a matching native library and entry module. In a disposable environment, insert **VRAMShift · Stage Wan weights** between **Load Diffusion Model** and **ModelSamplingSD3**. Bypass the node for a comparison. Ordinary automatic sharing requires no custom nodes.
 
 - The node caches the text keys and values for a single sampling call. It compares the embedded BF16 text byte for byte before reuse. Changes to the text, device or batch invalidate reuse. The cache and comparison copy have a 1 GiB size limit.
 - In dynamic VRAM mode it also stages the next block on ComfyUI's transfer streams. It waits before use and releases each block after its compute work is queued. Use at least two offload streams. In static mode ComfyUI handles all transfers.
@@ -103,7 +92,7 @@ The [GGUF](https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/blob/bc014a17be43
 | Native with `-b 512 -ub 512` | 428 ms | 1,184 ms | 22.44 s |
 | Same batch settings with suggested `-ncmoe 19` | 283 ms | 1,042 ms | 18.91 s |
 
-Each row covers three fresh processes, six requests per process, one fixed prompt order and 96 generated tokens per request. The launch orders were batch/native/placement, placement/native/batch and native/batch/placement. Use `-c 8192 -np 1 -fa on --cache-ram 0 -t 4 -tb 4`, then run `python experiment/oversize_probe.py --port PORT` against the disposable loopback server. The [probe](../experiment/oversize_probe.py) sends one six-token warmup, then the same six greedy prompts with prompt caching disabled. It reports wall time from request to first streamed token and to completion. Compare the digest of token IDs and decoded text per prompt. Startup and warmup are excluded.
+Each row covers three fresh processes, six requests per process, one fixed prompt order and 96 generated tokens per request. The launch orders were batch/native/placement, placement/native/batch and native/batch/placement. Use `-c 8192 -np 1 -fa on --cache-ram 0 -t 4 -tb 4`, then run [the archived reproducer](v1.md#what-moved) against the disposable loopback server. The [probe](v1.md#what-moved) sends one six-token warmup, then the same six greedy prompts with prompt caching disabled. It reports wall time from request to first streamed token and to completion. Compare the digest of token IDs and decoded text per prompt. Startup and warmup are excluded.
 
 The plan won 15 of 18 paired completion times against native fitting and all 18 against the batch-matched baseline. All outputs matched. The measured fit reported 25,200 MiB of experts and 19,474 MiB available for cache. Inside VRAMShift with a 20 GiB budget the cache estimate fell to 16,918 MiB. That plan selected 27 layers. A separate one-process-per-configuration comparison inside VRAMShift took 8.04 s for the six batch-matched baseline requests and 7.50 s for placement. A smaller budget can cost more time than the placement saves.
 

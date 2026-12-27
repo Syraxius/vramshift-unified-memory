@@ -1,8 +1,10 @@
 # Experiment 26 · Predicting the next transfer
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 Can VRAMShift hide model transfers behind inference? We tested two sources of information. A development DLL observed copies from unmodified apps. A separate ComfyUI experiment used the running model's module tree and actual block calls to schedule work. Only the second experiment issued prefetches.
 
-[Recorded results](../../evidence/prefetch-4090.json) · [Prefetch experiment](../../experiment/vramshift_prefetch) · [Lean model](../../VRAMShift/TransferProofs.lean)
+[Recorded results](../../evidence/prefetch-4090.json) · [Prefetch experiment](../v1.md#what-moved) · [Lean model](../../VRAMShift/TransferProofs.lean)
 
 ## Measured generation time
 

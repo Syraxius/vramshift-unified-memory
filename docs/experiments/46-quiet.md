@@ -1,5 +1,7 @@
 # Experiment 46 · Avoid a second trip through RAM when both apps fit
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 The [previous scheduler](45-polling.md) needed two successful handoffs per client to establish a stable footprint. For a quiet app, we can take two readings during its first exclusive turn. This eliminates one save and restore per qualifying process.
 
 ## Two Qwen3 4B servers
@@ -23,7 +25,7 @@ A real waiter and a quiet first grant trigger the check. The worker measures at 
 
 The [Windows worker](../../experiment/auto_windows.h) checks the submission generation. The [Linux worker](../../experiment/auto_linux.c) checks recent activity, including readers that arrived as the gate closed. A missed reading, intervening call, excessive drift, unconfirmed drain or busy checkpoint cannot qualify the pair through this path. The readings must be positive and agree within 32 MiB on the same capacity. Each peak is limited to half the card after reserving 1 GiB. Every checkpoint still needs a successful release. Restore checks and slot locks continue to apply. After shared growth, both fresh observations still require separate exclusive grants.
 
-[Lean](../../VRAMShift/Automatic.lean) verifies the decision tables, minimum interval, matching activity, capacity and drift bounds. It assumes correct telemetry and activity observations. No observation predicts future memory growth. The [native tests](../../tests/auto_pair_stub.c) check expiry, reuse, drift and every combination of flags. The [driver fixture](../../tests/test_auto_linux.py) simulates a clean return, a 64 MiB change, and a busy lock between observations.
+[Lean](../../VRAMShift/Automatic.lean) verifies the decision tables, minimum interval, matching activity, capacity and drift bounds. It assumes correct telemetry and activity observations. No observation predicts future memory growth. The [native tests](../../tests/auto_pair_stub.c) check expiry, reuse, drift and every combination of flags. The [driver fixture](../v1.md#what-moved) simulates a clean return, a 64 MiB change, and a busy lock between observations.
 
 ## Pressure controls
 

@@ -1,5 +1,7 @@
 # Experiment 18 · Detecting paired memory changes
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **One or two changed 32-bit words in a 64 KiB region are now always detectable in the arithmetic model.** Both Windows options, `delta` for saving and `gpu-check` for restoring, use the strengthened comparison. Exact verification remains the default. Linux checkpoint storage already performs full readback.
 
 ## What changed
@@ -27,7 +29,7 @@ The [CPU replay](../../experiment/scan_faults.cpp) uses 10,240 synthetic regions
 
 The miss count is conditional on these synthetic changes. It cannot estimate how often they occur in actual model data or the overall risk per GPU handoff.
 
-The Windows CUDA worker reproduced the old failure on a synthetic sign-bit move. The revised worker saved the one changed 2 MiB tile and restored the complete allocation byte for byte, both with RAM storage and with file backing. The [fixture](../../experiment/adaptive_smoke.py) also checks zero tiles, a partial last word and stable GPU addresses. A transient denial of access while reading the test's status file interrupted an earlier disk test. The fixture now retries that read for up to 100 ms.
+The Windows CUDA worker reproduced the old failure on a synthetic sign-bit move. The revised worker saved the one changed 2 MiB tile and restored the complete allocation byte for byte, both with RAM storage and with file backing. The [fixture](../v1.md#what-moved) also checks zero tiles, a partial last word and stable GPU addresses. A transient denial of access while reading the test's status file interrupted an earlier disk test. The fixture now retries that read for up to 100 ms.
 
 On the same RTX 4090 under WSL2 the production CUDA scan agreed with the scalar calculation on **6,140 stripe comparisons**. These include both versions of all 1,529 previous misses, a second stripe per launch, and boundary cases with all-zero and maximum-value words. The 62.9 million cases above ran on the CPU.
 

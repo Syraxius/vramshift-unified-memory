@@ -1,8 +1,10 @@
 # Experiment 36 · An 8 GiB Windows laptop, Qwen3 and Wan
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Qwen3 4B can answer questions while ComfyUI renders a Wan 2.1 video on Windows.** We used ComfyUI’s low-VRAM mode to run the text encoder on the CPU. That gave us two ways to keep the LLM available on an 8 GiB RTX 4070 Laptop. We could pause the render for each answer or keep both apps on the GPU together.
 
-[Timing and output records](../../evidence/windows-4070.json) · [Replay checks](../../tools/replay_release.py) · [Video workflow](../../workflows/wan-4070.json) · [Windows setup](../install.md)
+[Timing and output records](../../evidence/windows-4070.json) · [Replay checks](../v1.md#what-moved) · [Video workflow](../../workflows/wan-4070.json) · [Windows setup](../install.md)
 
 ## Two runs per mode
 
@@ -60,7 +62,7 @@ Package and GPU checks on an empty profile took 8.25 seconds. Three small worker
 1. With normal ComfyUI memory management, the shared run exhausted memory during a 1.96 GiB text-encoder allocation. Splitting large GPU allocations also failed. The split run reached just 29 MiB of available Windows commit, even though over 8 GiB of physical RAM was available. This laptop had no active page file.
 2. The Standalone run rendered all nine frames. Free VRAM stayed more than 2 GiB below the starting level after `/free`, so the checker stopped before collecting the replies.
 3. We added `--lowvram --cache-none` to ComfyUI and limited its OpenMP and MKL thread counts to six for every timed comparison. ComfyUI ran the 6.4 GiB text encoder on the CPU and used the GPU for denoising and decoding. This took longer to prepare the video and left enough memory for both applications. We kept the Windows settings unchanged.
-4. The original adaptive check expected two GPU owners before submitting the job. The renderer had been admitted but was still idle. The [updated checker](../../tools/check_stack.py) allows that startup state on Windows and verifies ownership on actual sampler progress. The initial check submitted no job.
+4. The original adaptive check expected two GPU owners before submitting the job. The renderer had been admitted but was still idle. The [updated checker](../v1.md#what-moved) allows that startup state on Windows and verifies ownership on actual sampler progress. The initial check submitted no job.
 
 The [archive](../../evidence/windows-4070.json) keeps all four setup outcomes separate from the timings.
 

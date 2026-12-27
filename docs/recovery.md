@@ -42,10 +42,5 @@ VRAMShift does not generate application checkpoints or automatically replay prom
 
 On Windows, the [RTX 4090 hardware run](../evidence/windows-scheduler-recovery-4090.json) used three workers with 8 MiB of random data each. We terminated the scheduler twice while two workers were parked. After each replacement, every worker read its original allocation back through CUDA. All six byte comparisons passed with the original instance IDs. This exercises scheduler recovery independently of any model or application checkpoint.
 
-To repeat it on an idle Windows machine with one NVIDIA GPU, use a source-built portable kit in place of `KIT` and an unused path for the report. The [test](../packaging/windows_recovery_gpu.py) creates an isolated profile, runs the GPU diagnostic, starts its own workers and terminates only its private scheduling processes.
-
-```powershell
-python packaging/windows_recovery_gpu.py KIT --gpu --report recovery-result.json
-```
-
-The [two-process test](../packaging/recovery_smoke.py) damages the command channel, kills a scheduler and verifies checkpoint continuation. The [Windows fixture](../packaging/gate_smoke.py) tests pressure rollback, stale acknowledgements and sibling isolation. The [Linux fixture](../packaging/linux_resume_smoke.py) corrupts transfers and checks that persistent mismatches keep the GPU reserved across scheduler replacement. Both use simulated GPU interfaces. The [Lean model](../VRAMShift/Recovery.lean) covers the decision rules under [explicit assumptions](verification.md#what-lean-verifies). The separate [hardware check](../tray/README.md#check-gpu-sharing) exercises real transfers on an idle NVIDIA GPU.
+For current builds use `vramshift-lab smoke KIT` and `vramshift-lab drivers KIT` in isolation. These exercise recovery with simulated processes. Record real hardware failures separately.
+The [two-process test](v1.md#what-moved) damages the command channel, kills a scheduler and verifies checkpoint continuation. The [Windows fixture](v1.md#what-moved) tests pressure rollback, stale acknowledgements and sibling isolation. The [Linux fixture](v1.md#what-moved) corrupts transfers and checks that persistent mismatches keep the GPU reserved across scheduler replacement. Both use simulated GPU interfaces. The [Lean model](../VRAMShift/Recovery.lean) covers the decision rules under [explicit assumptions](verification.md#what-lean-verifies). The separate [hardware check](../tray/README.md#check-gpu-sharing) exercises real transfers on an idle NVIDIA GPU.

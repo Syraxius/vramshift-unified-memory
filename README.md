@@ -11,9 +11,11 @@
 
 **Your local AI agent can keep working while ComfyUI renders, even when both models won’t fit in VRAM.** VRAMShift moves data between GPU memory and system RAM so [CUDA apps](#will-it-work-on-my-gpu) can share an NVIDIA GPU on Windows and Linux. Open llama.cpp, Basalt or ComfyUI as usual. No manual model swaps or API proxy.
 
-While ComfyUI rendered an image, Muse Glimmer generated [**128 tokens in 5.76 seconds**](#benchmarks) with VRAMShift, down from 20.16 seconds on the same RTX 4090 running directly on Windows.
+In a [pre-v1 benchmark](docs/benchmarks.md), while ComfyUI rendered an image, Muse Glimmer generated [**128 tokens in 5.76 seconds**](#benchmarks) with VRAMShift, down from 20.16 seconds on the same RTX 4090 running directly on Windows.
 
 **[Windows .exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/VRAMShift-Setup-x64.exe)** · **[Linux .deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/vramshift-linux-amd64.deb)** · **[Agent setup](#setup-with-an-agent)**
+
+The downloads above are **0.1 alpha.6**. Building **1.0** from source? See [what changed and how to migrate](docs/v1.md).
 
 > “Generate a hot air balloon over a lake. Check the image, then turn it into a video.”
 

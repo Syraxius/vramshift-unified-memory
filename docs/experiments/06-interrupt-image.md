@@ -6,7 +6,7 @@
 
 ## What happened
 
-The [test controller](../../experiment/interrupt_render.py) used the [Experiment 05](05-local-inference.md) environment and the exact same prompt, seed 42, 640 × 512 resolution, eight-step Qwen Image 2.1 graph and model files. Each trial used a new ComfyUI process with a clean queue. The solo worker ran without interception or another model. The managed trial warmed up Muse Glimmer 1.5 30B with a 16,384-token context and used the existing 20 GiB tracked limit.
+The [test controller](../v1.md#what-moved) used the [Experiment 05](05-local-inference.md) environment and the exact same prompt, seed 42, 640 × 512 resolution, eight-step Qwen Image 2.1 graph and model files. Each trial used a new ComfyUI process with a clean queue. The solo worker ran without interception or another model. The managed trial warmed up Muse Glimmer 1.5 30B with a 16,384-token context and used the existing 20 GiB tracked limit.
 
 The controller watched ComfyUI's own WebSocket for progress on KSampler node 14 of the submitted prompt. When step 2 completed it sent an ordinary HTTP completion request directly to llama.cpp. The controller never inserted a pending job into the broker or forced a switch. Both requests for GPU access came from intercepted CUDA operations.
 
@@ -45,6 +45,6 @@ The first solo run completed, but the initial comparator expected RGB. The actua
 
 Both original PNG files have SHA-256 `bde9f9a19c8c57edce00e4398652e40c7528c85cf3db258b7454d57cba9f839e`.
 
-[Offline checks](../../experiment/interrupt_evidence.py) reject skipped or repeated steps, a changed job ID, missing automatic demand, an unexpected lease sequence and a premature step 3. [Regression tests](../../tests/test_interrupt.py) cover negative cases. The [Lean theorem](../../VRAMShift/Residency.lean) `image_preemption_round_trip` composes the executable lease transitions for any initial epoch when the LLM is pending first, then yields with the image waiting and no new LLM request. It assumes successful, truthful notifications. Driver behavior, copies, queue observation, latency and image equivalence were tested empirically.
+[Offline checks](../v1.md#what-moved) reject skipped or repeated steps, a changed job ID, missing automatic demand, an unexpected lease sequence and a premature step 3. [Regression tests](../v1.md#what-moved) cover negative cases. The [Lean theorem](../../VRAMShift/Residency.lean) `image_preemption_round_trip` composes the executable lease transitions for any initial epoch when the LLM is pending first, then yields with the image waiting and no new LLM request. It assumes successful, truthful notifications. Driver behavior, copies, queue observation, latency and image equivalence were tested empirically.
 
 This single pair does not establish safety for ordinary tray launches, long contexts, repeated interruptions, other workflows or broker failure. The harness restored the normal Glimmer service after the test. The laptop and tray configuration did not change.

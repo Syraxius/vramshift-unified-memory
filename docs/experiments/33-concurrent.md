@@ -1,8 +1,10 @@
 # Experiment 33 · When two GPU jobs finish sooner together
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Qwen3.5 35B in llama.cpp and Qwen Image 2.1 in ComfyUI finished 38.9% sooner** when both requests were ready up front. When the question came at step 2 of an eight-step render, overlap saved 26.6%. Both jobs ran on one Windows RTX 4090. Giving the LLM a GPU expert cache changed the result and the development controller declined overlap for that configuration.
 
-[Measurements](../../evidence/concurrent-4090.json) · [Replay](../../tools/replay_joint.py) · [Windows runner](../../experiment/joint_windows.py) · [Rust controller](../../runtime/src/concurrent.rs) · [Lean proofs](../../VRAMShift/Concurrent.lean)
+[Measurements](../../evidence/concurrent-4090.json) · [Replay](../v1.md#what-moved) · [Windows runner](../v1.md#what-moved) · [Rust controller](../../runtime/src/concurrent.rs) · [Lean proofs](../../VRAMShift/Concurrent.lean)
 
 ![Mean time per mid-render question and image. The image takes a little longer but both outputs arrive 1.84 seconds sooner on average.](../media/concurrent-inference.svg)
 
@@ -80,7 +82,7 @@ The proofs cover the numerical conditions for accepting a study and the conditio
 
 ## Reproduce on Windows
 
-Use an idle test system, a trusted development kit and the [local fixture paths](../../experiment/local_fixtures.py). The test needs the existing [Qwen image files](../../workflows/qwen-models.json), the local llama.cpp server and the Q6_K GGUF in `VRAMSHIFT_MODELS`. Use the ComfyUI environment's Python with psutil, Pillow and aiohttp. Each command creates a new disposable catalog, uses loopback ports, and stops only its own instances. Keep the same CPU affinity, power settings and priorities across runs. To reproduce the core limit on compatible hybrid CPUs, prefix each command with `python experiment/cache_layout.py --core-class efficiency --count 8 --`.
+Use an idle test system, a trusted development kit and the [local fixture paths](../v1.md#what-moved). The test needs the existing [Qwen image files](../../workflows/qwen-models.json), the local llama.cpp server and the Q6_K GGUF in `VRAMSHIFT_MODELS`. Use the ComfyUI environment's Python with psutil, Pillow and aiohttp. Each command creates a new disposable catalog, uses loopback ports, and stops only its own instances. Keep the same CPU affinity, power settings and priorities across runs. To reproduce the core limit on compatible hybrid CPUs, prefix each command with `python experiment/cache_layout.py --core-class efficiency --count 8 --`.
 
 ```powershell
 $common = @("--execute", "--kit", $kit, "--qwen", "--layers", "99", "--tokens", "64", "--cases", "4")

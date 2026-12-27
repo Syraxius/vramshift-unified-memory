@@ -1,5 +1,7 @@
 # Experiment 45 · Keep two resident apps warm when their status checks overlap
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 On both Windows and Linux, a second scheduler checking for work could cause two idle clients to give up the GPU. We reproduced the problem by holding the same exclusive polling lock for 450 ms. Neither client submitted work during the overlap. Both had already received three grants and could run together.
 
 | Test | RTX 4090 on Windows | RTX 4070 Laptop on Linux |
@@ -24,7 +26,7 @@ Each run started two fresh llama.cpp processes with the same weights and compare
 
 The first four alternating replies cost 3.06–3.32 s on Windows and 5.64 s on Linux with sharing, compared with 0.34 s and 0.81 s directly. The next twelve cost 1.02–1.34 s and 2.38 s with sharing, compared with 1.07 s and 2.45 s directly. Both workloads fit here. This is a residency and output check. One native run per machine cannot establish a throughput advantage.
 
-The Linux server could say `offloaded 37/37 layers to GPU` with just CPU buffers when the CUDA runtime and cuBLAS were missing. We discarded that setup, verified a 2,375.91 MiB CUDA model buffer with the libraries present and repeated the tests. The [harness](../../experiment/auto_inference.py) now requires positive CUDA model storage and full layer offload. Both native controls and the final managed repetition per machine used this stricter check.
+The Linux server could say `offloaded 37/37 layers to GPU` with just CPU buffers when the CUDA runtime and cuBLAS were missing. We discarded that setup, verified a 2,375.91 MiB CUDA model buffer with the libraries present and repeated the tests. The [harness](../v1.md#what-moved) now requires positive CUDA model storage and full layer offload. Both native controls and the final managed repetition per machine used this stricter check.
 
 ## Reproduce
 

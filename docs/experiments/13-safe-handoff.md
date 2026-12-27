@@ -1,5 +1,7 @@
 # Experiment 13 · When can an application give up the GPU?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A [Basalt graph](11-basalt.md#what-could-stall-or-fail) can wait for a flag from the CPU. The CPU may need to submit more GPU work before it can set the flag. Blocking that submission and waiting for all streams to finish could leave both sides waiting.
 
 ## Windows handoff
@@ -15,7 +17,7 @@ Continuous submissions may delay a turn indefinitely. Driver calls can themselve
 
 ## Results on an RTX 4090
 
-The [Windows fixture](../../experiment/guard_smoke.py) launches a CUDA graph on a nonblocking stream. One thread waits on a CPU flag for at most 500 ms. The broker must refuse the first pause, keep the same owner and allow a 2D fill to be submitted **before** the CPU sets the flag. We also issue a cooperative launch, check the submission counter, then park, restore and read the fill back. This passed, as did capture into an existing graph and the live-handle tests. The packaged Rust hardware check reported seven switches and six verified restores.
+The [Windows fixture](../v1.md#what-moved) launches a CUDA graph on a nonblocking stream. One thread waits on a CPU flag for at most 500 ms. The broker must refuse the first pause, keep the same owner and allow a 2D fill to be submitted **before** the CPU sets the flag. We also issue a cooperative launch, check the submission counter, then park, restore and read the fill back. This passed, as did capture into an existing graph and the live-handle tests. The packaged Rust hardware check reported seven switches and six verified restores.
 
 We also asked Muse Glimmer to answer between Qwen Image sampler steps 2 and 3 in ComfyUI. All four [traces](../../evidence/windows-safe-handoff-4090.jsonl) preserve the original timing criterion. Each row is **one run**. The two short probes found safe handoffs too late. We included these failures so that a successful render alone cannot pass the test.
 

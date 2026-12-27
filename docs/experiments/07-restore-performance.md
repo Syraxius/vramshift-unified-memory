@@ -1,5 +1,7 @@
 # Experiment 07 · Faster restores on demand
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 On a Windows RTX 4090 with driver 621.47 we reduced the median time to **restore and check 16 GiB from 8.81 s to 2.60 s**. Allowing the complete snapshot to stay pinned reduced it to **1.87 s**. The broker still waits for demand. No workload prediction or early GPU reservation is involved.
 
 ## Where the time went
@@ -52,8 +54,8 @@ An app can opt in to pinning complete snapshot allocations through the [tray edi
 
 - [Lean](../../VRAMShift/Transfer.lean) proves chunk bounds, ring assignment, unique lane ownership, rejection of a failed comparison and per-block byte coverage given successful lane checks. The proof assumes the native comparison, CUDA synchronization and worker completion events are truthful.
 - [CPU tests](../../tests/transfer_stub.c) delay transfers until synchronization, exercise partial rings and mixed host allocations, return invalid output pointers on allocation failure and corrupt the final byte. Run `./check.sh` for these tests, the Lean audit, the policy checks and the reporting tests.
-- [Windows row tests](../../experiment/row_smoke.py) passed handoff, individual stops and restart with two 64 MiB PyTorch tensors. One row requested a 128 MiB pin allowance. A separate tensor fixture tested the Basalt lifetime manager.
-- The [small llama.cpp and PyTorch fixture](../../experiment/live.py) passed both startup orders with five rounds and forced partial-remap failures. It verified 25 restores covering 1,416,395,776 bytes and checked tokens, tensor values, virtual addresses, memory budgets, CUDA Graph replay and priority interruption. Use `./check.sh --live --rounds 5 --test-pressure` in WSL and repeat with `--image-first`.
+- [Windows row tests](../v1.md#what-moved) passed handoff, individual stops and restart with two 64 MiB PyTorch tensors. One row requested a 128 MiB pin allowance. A separate tensor fixture tested the Basalt lifetime manager.
+- The [small llama.cpp and PyTorch fixture](../v1.md#what-moved) passed both startup orders with five rounds and forced partial-remap failures. It verified 25 restores covering 1,416,395,776 bytes and checked tokens, tensor values, virtual addresses, memory budgets, CUDA Graph replay and priority interruption. Use `./check.sh --live --rounds 5 --test-pressure` in WSL and repeat with `--image-first`.
 
 Print the medians with `python3 experiment/restore_metrics.py` or pass one or more JSONL paths. Build the isolated benchmark in WSL with Zig 0.14.1 and the CUDA headers using `bash experiment/build_restore.sh`. On an idle Windows GPU with sufficient free VRAM, RAM and commit headroom, run from the project root in PowerShell.
 

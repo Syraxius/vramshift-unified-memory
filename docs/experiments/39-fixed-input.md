@@ -1,5 +1,7 @@
 # Experiment 39 · Repeated uploads from a fixed model file
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Windows development experiment.** Some inference engines send read-only pieces of a model from system RAM to the GPU throughout generation. Can the CUDA layer make those transfers cheaper while the engine keeps choosing the pieces?
 
 ## Results
@@ -14,7 +16,7 @@ All **72 measured replies** matched the native token IDs and text, as did the si
 
 The original six prompts went from 16.37 s with standard sharing to 12.71 s. The held-out six went from 15.07 s to 13.86 s. These are two process orders on one machine. The engine's own cache was off in this comparison. Its separate [cache-enabled controls](38-automatic.md#one-server-no-competing-work) were faster on the first six prompts and produced different replies on two of them. We have no evidence that registration adds a gain on top of that cache.
 
-[Raw timings, receipts and token digests](../../evidence/auto-fixed-4090.jsonl) · [Offline replay](../../tools/replay_automatic.py)
+[Raw timings, receipts and token digests](../../evidence/auto-fixed-4090.jsonl) · [Offline replay](../v1.md#what-moved)
 
 ## What changed
 
@@ -28,7 +30,7 @@ Only this special build contains the experiment. **An ordinary app can unload or
 
 One RTX 4090 24 GiB on Windows build 26300 with driver 621.47, i9-14900KF and 128 GiB system RAM. We ran llama.cpp build 13468 and Qwen3.5 35B A3B Q6_K with 19 expert layers placed on the CPU, four CPU threads, a single slot, 4,096 context and no prompt caching. The host model file was 28,852,861,568 bytes. CUDA registered 28,852,862,976 bytes including the final partial page. This is a cost against the host memory budget.
 
-The [streaming harness](../../experiment/auto_solo.py) starts a fresh server per build and checks full layer offload with CPU expert placement. Each run includes a 32-token warmup, then 12 independent 96-token requests. The second six include held-out coding, translation and log-analysis tasks. The timer covers all 12 streamed replies. Startup and warmup are recorded separately. A successful lab trial includes the expected registration size and an acknowledgement of release after the final reply. The replay compares a digest of the text and token IDs for every request within the same configuration.
+The [streaming harness](../v1.md#what-moved) starts a fresh server per build and checks full layer offload with CPU expert placement. Each run includes a 32-token warmup, then 12 independent 96-token requests. The second six include held-out coding, translation and log-analysis tasks. The timer covers all 12 streamed replies. Startup and warmup are recorded separately. A successful lab trial includes the expected registration size and an acknowledgement of release after the final reply. The replay compares a digest of the text and token IDs for every request within the same configuration.
 
 ## What the other approaches cost
 

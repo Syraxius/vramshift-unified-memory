@@ -1,8 +1,10 @@
 # Experiment 34 · Planning for two jobs on one GPU
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 With CPU offload on an 8 GiB RTX 4070 Laptop, distributing the same eight CPU cores differently and overlapping two independent requests cut total time by **32.1%**. The all-GPU control finished fastest on this model. There, overlap saved no time and the controller declined it.
 
-[Measurements](../../evidence/planning.json) · [Replay](../../tools/replay_planning.py) · [Linux runner](../../experiment/joint_linux.py) · [Windows runner](../../experiment/joint_windows.py) · [CLI](../cli.md#plan-a-shared-launch) · [Proofs](../../VRAMShift/Planning.lean)
+[Measurements](../../evidence/planning.json) · [Replay](../v1.md#what-moved) · [Linux runner](../v1.md#what-moved) · [Windows runner](../v1.md#what-moved) · [CLI](../cli.md#plan-a-shared-launch) · [Proofs](../../VRAMShift/Planning.lean)
 
 ![Time to both replies using 18 GPU layers on the background server.](../media/linux-planning.svg)
 
@@ -37,7 +39,7 @@ Both runs kept the two GPU grants, reported no handoffs during the recorded pair
 
 We ran on 23 December 2026 using local alpha.4 builds based on `d433ab5101452e3cc934abb6b2a55f2eb100078c`. The [archive](../../evidence/planning.json) identifies the exact local package manifests. These timings predate the hosted release builds.
 
-- **Linux Mint 22.3**, driver 595.112.07, RTX 4070 Laptop 8 GiB, i9-13900H, AC power. llama.cpp 1e74fb875, Qwen3 4B Instruct AWQ GGUF, SHA-256 `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`. The two L2 groups were 12–15 and 16–19. We also verified a 5 GiB allocation after a second process filled another 5 GiB with only 2,339 MiB initially free. This [managed memory test](../../experiment/managed_pressure.py) exercises the NVIDIA driver. The opt-in [allocator check](../../experiment/torch_allocator_probe.py) produced the same PyTorch output digest on native and managed allocations.
+- **Linux Mint 22.3**, driver 595.112.07, RTX 4070 Laptop 8 GiB, i9-13900H, AC power. llama.cpp 1e74fb875, Qwen3 4B Instruct AWQ GGUF, SHA-256 `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`. The two L2 groups were 12–15 and 16–19. We also verified a 5 GiB allocation after a second process filled another 5 GiB with only 2,339 MiB initially free. This [managed memory test](../v1.md#what-moved) exercises the NVIDIA driver. The opt-in [allocator check](../v1.md#what-moved) produced the same PyTorch output digest on native and managed allocations.
 - **Windows build 26300**, driver 621.47, RTX 4090 24 GiB, i9-14900KF. llama.cpp b4db4eb, ComfyUI d165b10a4d38dd71a2e3202429fe8ce187b2cfb5, eight steps, 640 × 512, greedy 64-token replies. We used below-normal priority and eight efficiency cores. The second run overlapped local build checks. The two Windows trials measure sequential versus concurrent requests within each configuration.
 - **Restoring data.** Linux passed 11 GPU switches and a separate device test of the transfer pipeline using full, zero, mixed and short tiles. One 2 MiB tile containing 91 nonzero bytes stored a 64 KiB payload. The new sparse representation applies only to custom streaming checkpoints without file matching. This laptop lacks the CUDA 13.5 custom checkpoint completion API. The isolated device test used a private GPU buffer. Full process checkpointing with custom storage requires a supporting driver. The default Linux checkpoint path is unchanged.
 - **Scope.** Lean proves the selection and capacity rules under supplied assumptions and the page encoding model. CUDA correctness, external app behavior and future performance require separate checks. The timings measure complete jobs. They do not identify simultaneous CUDA kernel execution.

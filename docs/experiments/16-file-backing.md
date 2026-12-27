@@ -1,5 +1,7 @@
 # Experiment 16 · File-backed snapshots under RAM pressure
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 The [Windows file option](../cli.md#optional-windows-file-backing) lets a parked worker release private snapshot pages for data already present in a local model file. This targets RAM use. The model still has to travel to VRAM. File reads and comparisons cost time.
 
 ## RTX 4090 results
@@ -44,7 +46,7 @@ A fresh save invalidates file offsets for rewritten chunks. Unchanged protected 
 
 [Lean](../../VRAMShift/Transfer.lean) checks the generated release decision and proves reconstruction given stable file contents and truthful comparisons. Windows file sharing, physical decommit, storage integrity, the index and the CUDA implementation are outside this model.
 
-The [three-worker fixture](../../experiment/adaptive_smoke.py) constructs a local source with one near-match differing at the final byte and another exact chunk starting 64 bytes inside a record. It requires 2 MiB of file backing, checks the entire restored allocation, attempts a conflicting write-open and rename, modifies the final byte of the matching tile on the GPU, and checks that file backing falls to zero. Only the temporary fixture attempts writes.
+The [three-worker fixture](../v1.md#what-moved) constructs a local source with one near-match differing at the final byte and another exact chunk starting 64 bytes inside a record. It requires 2 MiB of file backing, checks the entire restored allocation, attempts a conflicting write-open and rename, modifies the final byte of the matching tile on the GPU, and checks that file backing falls to zero. Only the temporary fixture attempts writes.
 
 An earlier test timed out when the third arrival triggered a pressure check on a parked worker without an initialized transfer pool. Pool creation now binds the worker context even when initiated after parking. The corrected run passed.
 

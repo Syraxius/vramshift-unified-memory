@@ -1,5 +1,7 @@
 # Experiment 01 results
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 19 December 2026 · NVIDIA GeForce RTX 4090 · 24,564 MiB · driver 621.47 · Windows WDDM and Ubuntu on WSL2
 
 ## Two processes and one mapped payload

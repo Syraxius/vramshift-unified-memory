@@ -1,12 +1,14 @@
 # Experiment 41 · Rewriting repeated uploads
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Lab result, 24 December 2026.** A GPU cache served 37.4% of the requested bytes in an oversized model test. The best plan took **43.54 s** for 18 replies versus **43.91 s** for pinned memory alone. That is one comparison with a difference under 1%. It does not justify reserving almost 4 GiB or changing the automatic worker.
 
 ## What we tried
 
 The same bytes can appear in different transfers. We turned 23,949 uploads from six prompts into a plan for the next six prompts, using only offsets and lengths within one immutable file. A cache that requires an entire request to hit would have served 2.03 GiB from the first plan. Splitting requests at page boundaries let it serve 11.29 GiB.
 
-The [planner](../../experiment/route_plan.py) ranks complete 1 MiB pages by the number of bytes requested, including partial reads. It keeps up to 4,096 pages in address order. We tried two ways to deliver each request. The first issues one copy per contiguous run of pages from the same source. The second uses a [GPU kernel](../../experiment/route_gather.ptx) to read from a table of pointers to host or device memory. Each thread copies an aligned 16-byte vector.
+The [planner](../v1.md#what-moved) ranks complete 1 MiB pages by the number of bytes requested, including partial reads. It keeps up to 4,096 pages in address order. We tried two ways to deliver each request. The first issues one copy per contiguous run of pages from the same source. The second uses a [GPU kernel](../../experiment/route_gather.ptx) to read from a table of pointers to host or device memory. Each thread copies an aligned 16-byte vector.
 
 The third plan prices every extra copy as 1 MiB of traffic. It can keep a less frequently used page when that avoids splitting many requests. For each page, keep the best score ending in RAM and the best ending in VRAM. Charge for a change of source at the boundary, once for each request crossing it. Subtract a common price per resident page and search over prices, retaining a feasible placement and an upper bound. The final partial page stays in RAM.
 
@@ -47,4 +49,4 @@ The test owner kept the entire file view mapped and immutable through the final 
 
 Run `python3 tools/replay_routes.py` to rebuild both plans from [relative ranges](../../evidence/auto-ranges-4090.csv) and check the [timings and counters](../../evidence/auto-routes-4090.jsonl). Sample 0 is training and 1 is validation. Units are 128 bytes. Repeated ranges are counted in order of first appearance, which preserves the tie break and total coverage. Timing order cannot be reconstructed from that histogram. It contains no file paths, pointers, model bytes or prompts.
 
-On an idle test GPU, run `python3 experiment/route_test.py` in a clean 64-bit environment without CUDA injection. It checks all-host, alternating and all-device sources against independent CPU data. The [unit tests](../../tests/test_route_plan.py) exhaust small placements and reject damaged receipts.
+On an idle test GPU, run `python3 experiment/route_test.py` in a clean 64-bit environment without CUDA injection. It checks all-host, alternating and all-device sources against independent CPU data. The [unit tests](../v1.md#what-moved) exhaust small placements and reject damaged receipts.

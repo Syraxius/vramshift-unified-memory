@@ -1,5 +1,7 @@
 # Experiment 38 · Automatic sharing without app profiles
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 ## Windows host memory before the first handoff
 
 On 24 December 2026 we ran two fresh process orders on Windows build 26300, an RTX 4090 24 GiB and driver 621.47. Each worker initialized CUDA, loaded a small kernel, then sampled its own private committed bytes immediately before and after one allocation. Windows can charge process commit for device memory too. This metric measures the impact on the system commit limit. It does **not** measure physical RAM or additional VRAM.
@@ -17,7 +19,7 @@ The [Lean model](../../VRAMShift/Automatic.lean) establishes the cache discard c
 
 ### Reproduction
 
-Use a clean shell with no inherited sharing path and an idle GPU. Build the worker with `bash experiment/build_windows_tool.sh --inference`. From Windows, run [auto_performance.py](../../experiment/auto_performance.py) with `--clients 1 --pairs 4 --mib 512` and repeat at 2048. Use `--native`, then `--library PATH` for each DLL and reverse that order. Each timed step includes a pipe round trip, a full-buffer inversion and a one-byte sequence check. Full output comparison happens after timing.
+Use a clean shell with no inherited sharing path and an idle GPU. Build the worker with `bash experiment/build_windows_tool.sh --inference`. From Windows, run [auto_performance.py](../v1.md#what-moved) with `--clients 1 --pairs 4 --mib 512` and repeat at 2048. Use `--native`, then `--library PATH` for each DLL and reverse that order. Each timed step includes a pipe round trip, a full-buffer inversion and a one-byte sequence check. Full output comparison happens after timing.
 
 As a regression check, run two clients with `--clients 2 --mib 512 --pairs 4` in original, deferred, deferred, original order. Each process received six grants including warmup and verification. The median step took 310.04 ms before and 309.70 ms after, including handoff. The result supports a memory saving. It does not establish a speedup. In another run with `--pairs 2 --idle 6`, the active process's private commit fell from 1,800,028,160 to 1,060,384,768 bytes. That aggregate includes driver allocations. Both buffers still passed after the next handoffs.
 
@@ -38,14 +40,14 @@ The reduction across all six pairs was 12.1% on Windows and 7.2% on Linux relati
 
 - Windows configuration as above, llama.cpp build 13468. [Inference samples](../../evidence/auto-inference-4090.jsonl) and [buffer samples](../../evidence/auto-turns-4090.jsonl). The new worker includes deferred snapshots.
 - Linux Mint 22.3, driver 595.112.07, RTX 4070 Laptop 8 GiB, llama.cpp build 13533. [Inference samples](../../evidence/auto-inference-4070.jsonl) and [buffer samples](../../evidence/auto-turns-4070.jsonl). A separate three-client test verified 26 buffers including recovery after the owner exited.
-- Run [auto_inference.py](../../experiment/auto_inference.py) with `--server PATH --model PATH` and either `--native` or `--library PATH` in native, old, new, new, old, native order. Use the server's CUDA runtime library path. The harness rejects runs without confirmed GPU offload. The initial Windows setup without runtime libraries and attempts at default log verbosity were rejected before timing.
+- Run [auto_inference.py](../v1.md#what-moved) with `--server PATH --model PATH` and either `--native` or `--library PATH` in native, old, new, new, old, native order. Use the server's CUDA runtime library path. The harness rejects runs without confirmed GPU offload. The initial Windows setup without runtime libraries and attempts at default log verbosity were rejected before timing.
 - For isolated handoffs, use `auto_performance.py --pairs 5` with 16 and 512 MiB per process, old, new, new, old per size. Median 512 MiB step time fell from 310 to 187 ms on Windows and from 647 to 483 ms on Linux. At 16 MiB, Windows stayed around 187 ms and Linux fell from 440 to 297 ms. The timer includes the kernel and pipe round trip. Recheck both sets with `python3 tools/replay_automatic.py`.
 
 ## Keeping a warm pair resident
 
 Two compatible processes can keep their CUDA contexts resident together after each has demonstrated a stable working set. This is automatic in source builds. Neither process names nor model metadata enter the decision.
 
-We repeated the Qwen3 setup above with [four extra alternating requests](../../experiment/auto_inference.py) before the twelve measured replies. Run with `--prime 2`. Compare native CUDA, the shorter-wait build at `9fe5279`, then the pair build, and reverse the order. The mean of the two rounds includes the same requests for each build. The sixteen-reply column includes the four extra requests. Neither column includes starting the servers or their initial warmup.
+We repeated the Qwen3 setup above with [four extra alternating requests](../v1.md#what-moved) before the twelve measured replies. Run with `--prime 2`. Compare native CUDA, the shorter-wait build at `9fe5279`, then the pair build, and reverse the order. The mean of the two rounds includes the same requests for each build. The sixteen-reply column includes the four extra requests. Neither column includes starting the servers or their initial warmup.
 
 | Platform | Mode | First four | Next twelve | All sixteen |
 | --- | --- | ---: | ---: | ---: |
@@ -111,7 +113,7 @@ A fast driver call helps only when it changes request time. We tested stock llam
 
 Each row averages two runs per build in opposite orders. Native and automatic matched on all 120 measured replies across the three tests, including the previous Linux gate (14.640 s). The differences in total time are small. **The cache setting belongs to llama.cpp.** Changing that setting changed two of the six outputs even on native CUDA. Compare across columns within a row. The Windows model exceeded VRAM through llama.cpp's own CPU expert placement. The server reported full layer offload with expert tensors placed separately.
 
-Reproduce with the existing local model and server builds listed above. Run the [solo harness](../../experiment/auto_solo.py) once for each library. On Windows use the [35B GGUF](../oversize.md#llamacpp-expert-placement) and llama.cpp build 13468. Compare native, automatic, automatic, native. Repeat with an additional `--fit` on every invocation. On Linux use build 13533 and the same Qwen3 4B model as in the pair test. Use native, previous, current, current, previous, native. The [requests](../../experiment/oversize_probe.py) include Python, SQL, translation, structured data and log analysis.
+Reproduce with the existing local model and server builds listed above. Run the [solo harness](../v1.md#what-moved) once for each library. On Windows use the [35B GGUF](../oversize.md#llamacpp-expert-placement) and llama.cpp build 13468. Compare native, automatic, automatic, native. Repeat with an additional `--fit` on every invocation. On Linux use build 13533 and the same Qwen3 4B model as in the pair test. Use native, previous, current, current, previous, native. The [requests](../v1.md#what-moved) include Python, SQL, translation, structured data and log analysis.
 
 ```sh
 python experiment/auto_solo.py --server SERVER --model GGUF --native --suite original --cpu-experts 19
@@ -135,7 +137,7 @@ Two clients each kept a 256 MiB buffer. After warming up, both requested an extr
 
 This isolates a scheduling cost with small CUDA buffers. Native CUDA can hold both buffers from the start. Neither initial qualification nor the simultaneous growth itself is in the timed interval. Keeping the clients resident avoided all further transfers by the fourth pair on both platforms. In a negative control with 64 MiB buffers and a new allocation on **every** turn, both clients continued to alternate exclusively through the final readback.
 
-Run the [harness](../../experiment/auto_performance.py) with `--mib 256 --pairs 3 --scenario recovery`. Use `--native`, then `--library WORKER` with the previous and new libraries, then reverse the three runs. The previous Windows build was `1f73829` and the previous Linux build was `fde3dea`. Repeat once with the new library and `--mib 64 --pairs 3 --scenario churn`. Run `python3 tools/replay_automatic.py` to check the grant sequences, timing coverage and byte counts.
+Run the [harness](../v1.md#what-moved) with `--mib 256 --pairs 3 --scenario recovery`. Use `--native`, then `--library WORKER` with the previous and new libraries, then reverse the three runs. The previous Windows build was `1f73829` and the previous Linux build was `fde3dea`. Repeat once with the new library and `--mib 64 --pairs 3 --scenario churn`. Run `python3 tools/replay_automatic.py` to check the grant sequences, timing coverage and byte counts.
 
 Both new workers also passed the simultaneous growth, third arrival and peer exit checks. A follow-up with the real models above matched the native tokens and text on all 16 two-server replies per machine, six single-server replies on Windows and twelve on Linux. Both pairs remained at three grants per process after priming. Those inference checks establish output agreement on these prompts. The percentage savings in the table apply only to the allocation test.
 
@@ -156,5 +158,5 @@ Each cell is the mean of four launches. We kept all observations, including the 
 
 - Linux Mint 22.3 x86-64, NVIDIA driver 595.112.07, one visible GPU. The [original gate](../../evidence/linux-automatic-4070.json) shipped in the earlier local development kit. The candidate used the same controller and fresh Linux gates built on the laptop from `ddeedec`. [Results in run order](../../evidence/auto-render-4070.jsonl) identify both libraries by SHA-256.
 - llama.cpp b13533, Qwen3 4B Q4_K_M, high priority, 2K context, one slot, three CPU threads. ComfyUI d165b10, normal priority, PyTorch 2.11.0+cu128, Wan 2.1 1.3B FP16, 320 × 192 pixels, seed 42, no custom nodes or workflow caching. See [environment and commands](../verification.md#linux-mid-render-test).
-- Run [auto_render.py](../../experiment/auto_render.py) with `--result FILE.json` and a fresh output file per trial. Use earlier, updated, updated, earlier, then reverse the worker labels and repeat. The harness uses a temporary profile and removes its own servers and outputs. The result file contains timings, grant counts and digests.
+- Run [auto_render.py](../v1.md#what-moved) with `--result FILE.json` and a fresh output file per trial. Use earlier, updated, updated, earlier, then reverse the worker labels and repeat. The harness uses a temporary profile and removes its own servers and outputs. The result file contains timings, grant counts and digests.
 - Measure from submitting the prompt to successful history retrieval, polling every 200 ms. Frame download and decoding happen afterward. The reply timer covers the entire HTTP completion request and is part of the second render time. Run `python3 tools/replay_automatic.py` to check both orders, progress steps, grant histories, token counts and digests.

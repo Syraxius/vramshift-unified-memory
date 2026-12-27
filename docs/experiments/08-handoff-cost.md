@@ -1,5 +1,7 @@
 # Experiment 08 · When does interruption save time?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Status** · Windows pilot on one RTX 4090. One matched set per reported order. No group qualifies for a timing claim yet. The question is how early the user gets a correct answer and how much later the render finishes.
 
 ## Measured Windows handoffs
@@ -40,8 +42,8 @@ In a separate [DeepSeek and ComfyUI trial](../../evidence/basalt-deepseek-comfy-
 | Check | What it establishes | What remains |
 |---|---|---|
 | [Recorded 16K trial](../../evidence/interruption-4090.json) | The original ComfyUI job continued from step 2 to step 3 and produced the same decoded pixels. Open the [interactive timeline](../trace.html) locally. | The trace predates the current transfer pipeline. It has no deferred-request control. |
-| [Windows kit](../../experiment/kit.py) and [Linux kit](../linux.md) | Known bytes in disposable CUDA workers survive switching. Windows tests alternate legacy and per-thread reads. Linux tests a separate fixed arena. | Neither uses real model weights. WSL2 and native Linux are distinct platforms. |
-| [Paired pilot](../../experiment/pilot.py) | Compares a single graph, seed, model build and context across four modes. A second completion checks the resumed server. | Run on dedicated hardware, review every failure and repeat on a smaller card with fitting workloads. |
+| [Windows kit](../v1.md#what-moved) and [Linux kit](../linux.md) | Known bytes in disposable CUDA workers survive switching. Windows tests alternate legacy and per-thread reads. Linux tests a separate fixed arena. | Neither uses real model weights. WSL2 and native Linux are distinct platforms. |
+| [Paired pilot](../v1.md#what-moved) | Compares a single graph, seed, model build and context across four modes. A second completion checks the resumed server. | Run on dedicated hardware, review every failure and repeat on a smaller card with fitting workloads. |
 
 The [packaged controller test](../../evidence/tray-131k-4090.json) used the tray's row commands with a temporary catalog. Glimmer reported a 131,072-token context and reused 65,538 of 65,548 prompt tokens. Stopping a busy renderer was refused. After it finished, stopping its row left Glimmer able to answer another prompt. This exercised real servers through the controller. The tray's graphical controls have separate tests.
 
@@ -58,7 +60,7 @@ The Windows run used 500 rounds, with zero pressure retries and a maximum observ
 
 ### Unsafe-operation checks
 
-The [guard fixture](../../experiment/guard_smoke.py) exercises ten Windows cases. Each worker writes a sentinel, tries to park, survives a deliberate Lean policy restart, refuses a second owner and checks the sentinel. The [fault fixture](../../experiment/fault_smoke.py) checks capacity refusal, a simulated allocation failure after a partial restore and real worker exit at each of five command boundaries. These are boundary tests, without killing a driver operation mid-copy.
+The [guard fixture](../v1.md#what-moved) exercises ten Windows cases. Each worker writes a sentinel, tries to park, survives a deliberate Lean policy restart, refuses a second owner and checks the sentinel. The [fault fixture](../v1.md#what-moved) checks capacity refusal, a simulated allocation failure after a partial restore and real worker exit at each of five command boundaries. These are boundary tests, without killing a driver operation mid-copy.
 
 | Observed operation | Tested behavior |
 |---|---|
@@ -76,7 +78,7 @@ An abrupt supervisor exit closed both disposable workers. Their work was lost. A
 - [Wan 2.1 T2V 14B](../../workflows/wan.json) uses 832 × 480, 33 frames, 20 steps and seed 42. The [model manifest](../../workflows/wan-models.json) pins three files. On Windows, opt in with `py -3.12 workflows/fetch.py "$env:LOCALAPPDATA\VRAMShift-Dev\models"`. Allow 19.82 GiB for these weights. Resume by repeating the command. Inspect partial files after a digest error.
 - The Windows pilot uses the same Glimmer server, 30B model, vision projection and adapter as [the original trial](06-interrupt-image.md). It records hashes of the actual server, DLLs, policy and weights. A 131,072-token configuration warms a repeated prefix, then requires evidence of at least 60,000 prompt tokens and 50,000 reused tokens.
 
-The API graphs can be inspected independently. The pilot currently expects a local llama.cpp installation and a pinned ComfyUI environment as described in [inference.py](../../experiment/inference.py). It uses no separate generation project or external prompt generator. The app tray and the small hardware kits do not require these installations.
+The API graphs can be inspected independently. The pilot currently expects a local llama.cpp installation and a pinned ComfyUI environment as described in [inference.py](../v1.md#what-moved). It uses no separate generation project or external prompt generator. The app tray and the small hardware kits do not require these installations.
 
 ## Run the Windows pilot
 
@@ -84,7 +86,7 @@ Set the following process environment variables for the developer harness. These
 
 | Variable | Directory or file |
 | --- | --- |
-| VRAMSHIFT_LLM_ROOT | Directory containing runtime and models as laid out in [the fixture](../../tray/default-apps.json). Basalt also needs the matching external tools/local_basalt.py module. |
+| VRAMSHIFT_LLM_ROOT | Directory containing runtime and models as laid out in [the fixture](../v1.md#what-moved). Basalt also needs the matching external tools/local_basalt.py module. |
 | VRAMSHIFT_COMFY_ROOT | Directory containing ComfyUI, source-revision.txt and the .venv Python environment. |
 | VRAMSHIFT_GLIMMER_HOME | For the original Codex fixture only, the directory holding local.key and codex/glimmer.json. The packaged test creates its own temporary key. |
 | VRAMSHIFT_TORCH_PYTHON | Optional Python executable for the tensor worker. Defaults to the image environment. |

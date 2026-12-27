@@ -1,4 +1,4 @@
-/* The real activity and UVM code is preloaded by test_linux_managed.py. This
+/* The real activity and UVM code is preloaded by tests/native.sh. This
  * library models the driver. No CUDA SDK or physical GPU is involved. */
 #include <stdint.h>
 #include <stdlib.h>

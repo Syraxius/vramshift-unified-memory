@@ -1,5 +1,7 @@
 # Experiment 42 · Reuse in quantized dot products
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Can we rewrite a repeated calculation to suit existing GPU instructions?** We tested the integer portion of a matrix-vector product using actual Qwen3 4B weights and generated signed-byte inputs. Two opportunities emerged. A frequently reused matrix benefits from a different layout. Several ready inputs can also share reads of the same weights. The second opportunity accounts for most of the throughput gain.
 
 These are isolated CUDA kernel results. The experiment ends before floating-point scaling, accumulation into the final rows, attention and sampling. It measures neither tokens per second nor performance against an inference engine. The automatic worker does not replace application kernels.
@@ -54,11 +56,11 @@ The [Lean proofs](../../VRAMShift/Affine.lean) cover the two signed digits, dist
 
 For fixed costs in nanoseconds, the smallest profitable use count is `floor(setup / (direct − transformed)) + 1` when the transformed call is cheaper. Otherwise there is no such count. Lean proves both directions, including ties. Prices estimated from samples can change.
 
-The [replay](../../tools/replay_block_math.py) compares the quickest original eight-lane sample with the slowest reordered sample of each kind, including the slowest setup estimate. It chooses the better reordered option from the first seed and reports the cost ratio using the second seed. For one input and one matrix this gave 58 calls on Windows and 37 on Linux. For one input streaming eight matrices it declined conversion on both. The 128-call test used a third seed and measured the whole sequence separately. These counts are specific to the measurements.
+The [replay](../v1.md#what-moved) compares the quickest original eight-lane sample with the slowest reordered sample of each kind, including the slowest setup estimate. It chooses the better reordered option from the first seed and reports the cost ratio using the second seed. For one input and one matrix this gave 58 calls on Windows and 37 on Linux. For one input streaming eight matrices it declined conversion on both. The 128-call test used a third seed and measured the whole sequence separately. These counts are specific to the measurements.
 
 ## Hardware, controls and reproduction
 
-24 December 2026, experiment based on `2e55988`. Windows build 26300 used an RTX 4090 24 GiB with driver 621.47. Linux Mint 22.3 used an RTX 4070 Laptop 8 GiB with driver 595.112.07. Both ran identical PTX compiled by NVRTC 12.3.103 for compute capability 8.9. The [fixture](../../experiment/block_math.py) checks the exact model digest before reading the first eight feed-forward gate matrices. No model bytes are distributed here.
+24 December 2026, experiment based on `2e55988`. Windows build 26300 used an RTX 4090 24 GiB with driver 621.47. Linux Mint 22.3 used an RTX 4070 Laptop 8 GiB with driver 595.112.07. Both ran identical PTX compiled by NVRTC 12.3.103 for compute capability 8.9. The [fixture](../v1.md#what-moved) checks the exact model digest before reading the first eight feed-forward gate matrices. No model bytes are distributed here.
 
 Two earlier Linux runs with eight matrices failed the first scalar check with zero results in the direct control. We found a missing ordering dependency. A [pageable upload can return before the device transfer completes](https://docs.nvidia.com/cuda/cuda-driver-api/api-sync-behavior.html). We moved uploads and destination initialization onto the consumer stream and explicitly waited for the inputs. Both seeds then passed on both systems, as did a third seed for the reuse test. We changed both operations together, so these results do not isolate the cause further.
 

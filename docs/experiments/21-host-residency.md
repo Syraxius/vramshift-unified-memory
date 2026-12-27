@@ -1,8 +1,10 @@
 # Experiment 21 · Keeping a CUDA pointer usable from RAM on Windows
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Can an unchanged CUDA kernel use one buffer that is partly in VRAM and partly in system RAM?** Yes, in this isolated Windows test. The kernel even wrote the part we expected it to skip. Those writes survived the next handoff and the return to VRAM.
 
-[Recorded result](../../evidence/windows-host-residency.json) · [Driver API fixture](../../experiment/host_residency.py) · [Lean model](../../VRAMShift/Remote.lean) · [Failure tests](../../tests/test_host_residency.py)
+[Recorded result](../../evidence/windows-host-residency.json) · [Driver API fixture](../v1.md#what-moved) · [Lean model](../../VRAMShift/Remote.lean) · [Failure tests](../v1.md#what-moved)
 
 See the [PyTorch timing comparison](22-host-matvec.md) for the effect of repeated reads. This is a feasibility test. The installed Windows launcher and its default restore policy are unchanged.
 
@@ -16,7 +18,7 @@ The fixture reserves one contiguous 4 MiB CUDA range. Each 2 MiB half has its ow
 
 ## Three turns on an RTX 4090
 
-Both trials start with the same deterministic data in VRAM. They use one reservation, the same kernel argument and the unchanged [invert kernel](../../experiment/driver_client.py). Each turn first parks both halves in system RAM. A half already there stays in place.
+Both trials start with the same deterministic data in VRAM. They use one reservation, the same kernel argument and the unchanged [invert kernel](../v1.md#what-moved). Each turn first parks both halves in system RAM. A half already there stays in place.
 
 | Turn | Kernel writes | Full restore | Mixed placement |
 | --- | --- | --- | --- |

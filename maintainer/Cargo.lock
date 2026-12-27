@@ -634,8 +634,17 @@ dependencies = [
  "tempfile",
  "tungstenite",
  "vramshift-contracts",
+ "vramshift-platform",
  "walkdir",
  "zip",
+]
+
+[[package]]
+name = "vramshift-platform"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "anyhow",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

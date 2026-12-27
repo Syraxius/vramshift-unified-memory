@@ -1,5 +1,7 @@
 # Can a coding assistant reply while Wan renders?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A developer asks Glimmer for a Rust regression test while ComfyUI is busy. With a video in progress the **full 256-token response arrived in 8.89 seconds**, about 143 seconds sooner than waiting for the render to finish. The video took 12.44 seconds longer. The two tasks together took 3.77 seconds longer.
 
 ## One matched pair per workload
@@ -23,7 +25,7 @@ The same ComfyUI job ID continued at step 3 after the interruption. Decoded imag
 
 [Inspect the four traces](../../evidence/coding-4090.json) or run `python tools/evaluate.py --os windows` offline. The checker recomputes times from the submitted job, sampler and inference events, validates their order and compares hashes.
 
-The [Windows fixture](../../experiment/tray_check.py) requires a provisioned [maintainer host](../release.md#windows-checks). Use the same verified kit and model files for every arm. For the recorded input, supply the six Rust modules from `7277b96` in a disposable copy of the current harness. The module list is in the fixture. Check the recorded prefix digest before comparing results. Never substitute a private working tree. Keep the GPU idle between runs.
+The [Windows fixture](../v1.md#what-moved) requires a provisioned [maintainer host](../release.md#windows-checks). Use the same verified kit and model files for every arm. For the recorded input, supply the six Rust modules from `7277b96` in a disposable copy of the current harness. The module list is in the fixture. Check the recorded prefix digest before comparing results. Never substitute a private working tree. Keep the GPU idle between runs.
 
 ~~~powershell
 foreach ($workload in 'qwen','wan') {

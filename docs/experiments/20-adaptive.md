@@ -1,5 +1,7 @@
 # Experiment 20 · Avoiding unnecessary GPU handoffs
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 An LLM and a video model sometimes fit on the same GPU for a particular workflow. Can we answer during a render, skip the checkpoint when there is room and recover priority scheduling when memory gets tight?
 
 **Yes, for this pair on native Linux.** We saw both paths on an 8 GiB RTX 4070 Laptop. Enabling the setting requires two explicit memory estimates. Standalone remains the simplest choice for apps that always fit.
@@ -46,7 +48,7 @@ The [formal model](../../VRAMShift/Adaptive.lean) proves inequalities on the sup
 
 The [standalone option](../linux.md#experimental-managed-allocation-for-standalone-apps) can make an existing dynamic CUDA client use driver-managed memory. The [runtime probe](../../experiment/allocator_probe.c) used ordinary `cudaMalloc`. The smaller allocation stayed on device. A 128 MiB allocation changed from pointer type 2 (device) to 3 (managed). We checked all bytes after 16 GPU writes. The CLI launch also produced types 2 and 3.
 
-The [PyTorch probe](../../experiment/torch_allocator_probe.py) used two 64 MiB tensors and 32 additions, then compared all 16,777,216 output elements to a CPU reference. Both pointers changed from type 2 to 3. Median elapsed time across three runs was 19.029 ms with device memory and 19.026 ms with managed memory. The smaller CUDA benchmark took 9.747 and 9.798 ms respectively. These warm, resident workloads show compatibility. They do not measure oversubscription or a speed increase from managed allocation.
+The [PyTorch probe](../v1.md#what-moved) used two 64 MiB tensors and 32 additions, then compared all 16,777,216 output elements to a CPU reference. Both pointers changed from type 2 to 3. Median elapsed time across three runs was 19.029 ms with device memory and 19.026 ms with managed memory. The smaller CUDA benchmark took 9.747 and 9.798 ms respectively. These warm, resident workloads show compatibility. They do not measure oversubscription or a speed increase from managed allocation.
 
 ## Windows transfer work
 

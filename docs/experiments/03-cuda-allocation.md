@@ -40,7 +40,7 @@ The six runs compared 3,840 MiB in total across 480 restores. This counts verifi
 
 ### Three-client workload
 
-The [fixture](../../experiment/multi_client.py) uses only CUDA calls to obtain and manipulate memory. Its checks are specific to this 8 MiB test. Initial block sizes in MiB are `1, 2, 3, 2` for video, `2, 2, 2, 2` for image and `3, 2, 1, 2` for LLM.
+The [fixture](../v1.md#what-moved) uses only CUDA calls to obtain and manipulate memory. Its checks are specific to this 8 MiB test. Initial block sizes in MiB are `1, 2, 3, 2` for video, `2, 2, 2, 2` for image and `3, 2, 1, 2` for LLM.
 
 1. Each worker fills its logical budget. Invalid frees and over-budget requests return CUDA errors without losing the existing layout.
 2. Freeing the second and fourth blocks produces two separate 2 MiB gaps. A 3 MiB request fails while the free-byte count remains 4 MiB. A 257-byte allocation consumes 512 bytes at the first gap. Releasing adjacent allocations lets the client reuse that whole gap.
@@ -54,7 +54,7 @@ With bursts enabled each video step makes two higher-priority requests available
 
 Two fresh copies of NVIDIA's `vectorAdd.exe` produced the same output as the baseline through the shared Lean allocator. The observer saw three 200,000-byte allocations and three frees. The SDK executable and original Python fixture retained their [previous SHA-256 values](02-windows-interception.md#full-buffer-comparison).
 
-A separate [llama.cpp device query](../../experiment/llama_device_check.py) reported 24,563 MiB total and 22,006 MiB free before the diagnostic, 4,096 MiB free during it, and 22,006 MiB free afterwards. The executable and CUDA backend remained unchanged. The existing server was left running. These diagnostic launches used only `--list-devices`.
+A separate [llama.cpp device query](../v1.md#what-moved) reported 24,563 MiB total and 22,006 MiB free before the diagnostic, 4,096 MiB free during it, and 22,006 MiB free afterwards. The executable and CUDA backend remained unchanged. The existing server was left running. These diagnostic launches used only `--list-devices`.
 
 ## Remaining risks
 

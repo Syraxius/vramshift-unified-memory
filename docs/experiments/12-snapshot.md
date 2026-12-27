@@ -1,5 +1,7 @@
 # Experiment 12 · Can we skip a transfer or compress it?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **Reuse won on protected data.** Eight matched rounds per input on one Windows RTX 4090. Each cycle parks 512 MiB, unmaps it, maps fresh memory at the original address, restores it and reads every byte back for comparison. The [224 observations](../../evidence/windows-snapshot-4090.jsonl) cover 112 GiB of verified restores. A separate 64 MiB Glimmer smoke test passed before measurement.
 
 ## Median cycle time in milliseconds

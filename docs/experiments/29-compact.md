@@ -1,10 +1,12 @@
 # Experiment 29 · Many allocations on one GPU
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **192 buffers used one 2 MiB mapping instead of 192 separate mappings.** On this RTX 4090, a resident workload that repeatedly allocated, filled, replaced and freed small buffers took 2.09 ms with compact mode, 50.77 ms with ordinary VRAMShift and 3.02 ms with the native CUDA driver. A second run gave 2.15, 52.72 and 3.00 ms respectively. The result depends strongly on allocation size.
 
 [Experiment 30](30-inference.md) tests the same worker during Qwen4 inference. It used 208 MiB less tracked GPU memory with little change in token throughput.
 
-[Samples](../../evidence/compact-4090.json) · [Offline replay](../../tools/replay_compact.py) · [Placement proofs](../../VRAMShift/Compact.lean) · [CUDA fixture](../../experiment/compact_bench.c)
+[Samples](../../evidence/compact-4090.json) · [Offline replay](../v1.md#what-moved) · [Placement proofs](../../VRAMShift/Compact.lean) · [CUDA fixture](../../experiment/compact_bench.c)
 
 ## When to try it
 
@@ -42,7 +44,7 @@ This separate run includes saving, unmapping, remapping, uploading and checking 
 
 One warmup precedes ten measured rounds. Within each mix, native runs first or last on alternating rounds, and the two worker settings alternate order within each pin budget. Each round allocates and fills the buffers, frees every third one, refills holes in reverse order with different lengths and values, then frees the set in reverse. Timings include synchronization and any worker verification. Independent full byte comparisons run outside the timer. All 600 measured cases passed. The warmup forces a remap failure and retry where at least two mappings exist. Additional checks exercise full capacity, invalid frees, retained-page trimming and layout changes after a GPU scan.
 
-A separate [packaged DLL check](../../experiment/compact_smoke.py) ran a CUDA inversion kernel on 96 live buffers over four pauses per configuration. The default, compact, and compact with stream, batch, zero, delta and GPU checks all passed. All 1,152 outputs matched, and the final report had zero live mappings and zero charge. This test drives the worker protocol with a disposable client.
+A separate [packaged DLL check](../v1.md#what-moved) ran a CUDA inversion kernel on 96 live buffers over four pauses per configuration. The default, compact, and compact with stream, batch, zero, delta and GPU checks all passed. All 1,152 outputs matched, and the final report had zero live mappings and zero charge. This test drives the worker protocol with a disposable client.
 
 ## Host work
 

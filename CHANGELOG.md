@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.0-alpha.1 · source preview
+
+Versioned CLI, catalog and package contracts. Manual catalog import and rollback. Instance-aware automatic status. Bounded policy requests and separate Windows and Linux transfer adapters. Lean-checked Linux checkpoint table. Rust discovery, packaging, simulations and workload checks. See the [upgrade guide](docs/v1.md) for host adapters and retired tools.
+
 ## Unreleased
 
 - The [controller](docs/controller-refactor.md) now reports waits separately from the last memory recovery. Windows publishes active and parked states after the corresponding gate and lease changes. Explicit sessions isolate device work by GPU group and keep reservations while completion is uncertain.

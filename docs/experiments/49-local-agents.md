@@ -1,5 +1,7 @@
 # Experiment 49 · How should four coding tasks share a local GPU?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 If the tasks use the same model, start with **one server and multiple request slots**. The inference engine can batch the requests, and the weights only need to be loaded once. If the tasks need separate processes, [VRAMShift can keep compatible servers resident](48-fanout.md).
 
 These experiments exercise the local inference part of an agent workflow. They time four short requests for a code review, patch, tests and documentation. Real agents can spend additional time on tools, coordination and longer prompts. Remote model inference uses the provider's GPU.

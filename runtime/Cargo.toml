@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 vramshift-contracts = {path="../contracts"}
+vramshift-platform = {path="../platform"}
 anyhow = "1"
 getrandom = "0.4"
 libloading = "0.9"

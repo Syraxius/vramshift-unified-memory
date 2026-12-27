@@ -1,5 +1,7 @@
 # Experiment 54 · Code review during a video render on Windows
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 We downloaded [v0.1.0-alpha.5](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.5) and tested the installed Windows worker against the same apps using the NVIDIA driver directly. The test client sends a question when a Wan render reaches step 6. We checked the complete answer, the video and whether the original processes continued.
 
 ## When did sharing help?
@@ -13,8 +15,8 @@ Before the video server launched, the same code reviews took **2.43 s** for a sh
 All four [release downloads](../install.md#verify-a-release-download) matched their SHA-256 files and GitHub attestations for [bdeb683](https://github.com/Syraxius/vramshift-unified-memory/commit/bdeb68329cd216e210d3202536525e3ad7505d67). The Windows installer SHA-256 starts with `82342f1948be`. The installed worker SHA-256 is `c38fe27d6228f54bca5505a47a716ec7c65df72b0cc3b68916ff837eb8c419d8`.
 
 - **Windows 11, RTX 4090.** The per-user upgrade passed all five GPU checks with three workers, 11 switches and 72 MiB verified. Running `auto setup` again reused the successful check. Turning sharing off, repeating setup and checking the login setting confirmed that Off persisted. We restored the original On setting and checked that the rules were unchanged.
-- **Normal launches.** Two unregistered CUDA clients passed four full-buffer checks. Two llama.cpp processes inherited automatic sharing from the account setting. We alternated four 16-token requests to Qwen3 4B. The two original servers returned matching replies. One parked and resumed on the same PID. [CUDA client test](../../experiment/auto_smoke.py) · [Server test](../../experiment/auto_servers.py)
-- **Packaging and recovery.** We tested the Windows installer in an isolated folder and checked installation and shortcut changes for the Linux portable kit in WSL. Both portable kits passed [recovery checks](../../packaging/recovery_smoke.py) including storage interruption, scheduler loss, stale commands and malformed input. Native Linux GPU results are reported separately in [Experiment 52](52-agent-render.md).
+- **Normal launches.** Two unregistered CUDA clients passed four full-buffer checks. Two llama.cpp processes inherited automatic sharing from the account setting. We alternated four 16-token requests to Qwen3 4B. The two original servers returned matching replies. One parked and resumed on the same PID. [CUDA client test](../v1.md#what-moved) · [Server test](../v1.md#what-moved)
+- **Packaging and recovery.** We tested the Windows installer in an isolated folder and checked installation and shortcut changes for the Linux portable kit in WSL. Both portable kits passed [recovery checks](../v1.md#what-moved) including storage interruption, scheduler loss, stale commands and malformed input. Native Linux GPU results are reported separately in [Experiment 52](52-agent-render.md).
 
 ## Workload
 
@@ -41,7 +43,7 @@ On launch 1, Glimmer finished the answer in one turn. On launches 4 and 5, the r
 
 ## The multi-file review
 
-We then asked Glimmer for a concrete design improvement after reading three complete [public Python files](../../experiment/source_review.py). The measured prompt contained **7,223 tokens**. We reversed the sequence of direct and managed launches from the short test.
+We then asked Glimmer for a concrete design improvement after reading three complete [public Python files](../v1.md#what-moved). The measured prompt contained **7,223 tokens**. We reversed the sequence of direct and managed launches from the short test.
 
 | Launch | LLM alone | First token | Answer | Both outputs | LLM turns during answer |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -80,7 +82,7 @@ The direct launch finished its uninterrupted video. The decoded frames had a dif
 
 ### Why the reference frames differed
 
-We repeated the uninterrupted controls with a [sampler diagnostic](../../experiment/batch_trace.py). It observed ComfyUI in temporary processes, without editing the installation or forcing either batch choice. It hashes the input to each model call, so we exclude these runs from timing results. Both [diagnostic traces](../../evidence/auto-alpha5-sampler-4090.jsonl) reproduced their original reference hashes.
+We repeated the uninterrupted controls with a [sampler diagnostic](../v1.md#what-moved). It observed ComfyUI in temporary processes, without editing the installation or forcing either batch choice. It hashes the input to each model call, so we exclude these runs from timing results. Both [diagnostic traces](../../evidence/auto-alpha5-sampler-4090.jsonl) reproduced their original reference hashes.
 
 At step 1, ComfyUI ran both guidance predictions together in both launches. The inputs still matched at step 2. At that step ComfyUI needed more than 7,764.33 MiB available to keep the pair together. It counted reusable PyTorch memory in the available amount.
 
@@ -93,7 +95,7 @@ We then kept VRAMShift on and [replayed the direct batch choices](../../evidence
 
 ## Reproduce
 
-Use the verified Windows release. Use the [test client](../../experiment/auto_render.py) from the repository revision containing this report and the public [input files](../../experiment/source_review.py). Follow the [model and environment setup](53-windows-followup.md#settings) on an idle card. Use the same local executable, graph, seed and ComfyUI options for both methods. The test uses temporary app profiles and shuts down only its own processes. Run the [six-launch command](53-windows-followup.md#reproduce) with these changes.
+Use the verified Windows release. Use the [test client](../v1.md#what-moved) from the repository revision containing this report and the public [input files](../v1.md#what-moved). Follow the [model and environment setup](53-windows-followup.md#settings) on an idle card. Use the same local executable, graph, seed and ComfyUI options for both methods. The test uses temporary app profiles and shuts down only its own processes. Run the [six-launch command](53-windows-followup.md#reproduce) with these changes.
 
 | Trial | Additional arguments | Order |
 | --- | --- | --- |
@@ -103,4 +105,4 @@ Use the verified Windows release. Use the [test client](../../experiment/auto_re
 | Sampler diagnostics | `--review-sources --wan-480p --probe-wan` | Shared, direct. One uninterrupted reference each |
 | Split control | `--review-sources --wan-480p --probe-wan --probe-split DIRECT_TRACE.json` | Shared only. Supply the file from the direct diagnostic |
 
-Choose new result paths for each run. For offline verification from the repository root, run `python tools/evaluate.py --os windows` and inspect `automatic.alpha5`. The [replay](../../tools/replay_agent_render.py) checks the package worker, launch order, prompt size, hash of the multi-file input, outputs, GPU turns and job progress. It reports medians in milliseconds for the repeated trials and an individual measurement for the full video. The code review check compares output tokens and text. It does not grade the answer.
+Choose new result paths for each run. For offline verification from the repository root, run `python tools/evaluate.py --os windows` and inspect `automatic.alpha5`. The [replay](../v1.md#what-moved) checks the package worker, launch order, prompt size, hash of the multi-file input, outputs, GPU turns and job progress. It reports medians in milliseconds for the repeated trials and an individual measurement for the full video. The code review check compares output tokens and text. It does not grade the answer.

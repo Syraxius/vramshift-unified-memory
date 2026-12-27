@@ -139,6 +139,12 @@ pub fn run(kit: &Path, server: &Path, model: &Path, context: u32) -> Result<()> 
         }
         let server = &servers[idx];
         let now = Instant::now();
+        let pid = server.0.id();
+        vramshift_platform::require_endpoint(
+            pid,
+            vramshift_platform::started(pid).context("Worker exited")?,
+            server.1,
+        )?;
         let result = fetch(server.1, true)?;
         let text = result["content"].as_str().context("No completion")?;
         ensure!(

@@ -1,5 +1,7 @@
 # Control VRAMShift Unified Memory without the tray
 
+**Source v1.** JSON responses use protocol 2. [Migrate explicit profiles manually](v1.md#import-an-explicit-catalog). `discover [--root PATH]` scans for candidates without launching them. Use `auto status` to confirm a worker.
+
 `vramshiftctl` is a local command-line interface for agents and scripts. The desktop and CLI share the automatic switch and rules. Use `auto status` for the live CUDA list. The separate saved launch catalog remains available through `status` and the app commands. App requests still go to the apps themselves.
 
 ## Find the command
@@ -86,7 +88,7 @@ Run `vramshiftctl tune balance study.json` on the intended machine while the GPU
 
 ```sh
 # Inspect a complete example from the Linux laptop test.
-python3 tools/replay_lanes.py --study linux-pair > study.json
+# Supply a measured study in the format below.
 ./vramshiftctl tune balance study.json
 ```
 

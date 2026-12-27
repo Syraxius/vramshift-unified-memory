@@ -1,12 +1,14 @@
 # Experiment 02 — Transparent interception on Windows
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 19 December 2026 · GeForce RTX 4090 · driver 621.47 · Windows x64 · CUDA toolkit 12.3
 
 **Result.** A newly launched Windows program can use its normal CUDA API and command line while VRAMShift intercepts selected calls inside the process. The test leaves the installed files and the parent environment unchanged. It requires control of the launch environment.
 
 ## llama.cpp device query
 
-The [device check](../../experiment/llama_device_check.py) ran the installed `glimmer-b4db4eb` build three times. All three launches used `llama-server.exe --list-devices` with the same cuBLAS 13 path. The tool was enabled for the middle launch only.
+The [device check](../v1.md#what-moved) ran the installed `glimmer-b4db4eb` build three times. All three launches used `llama-server.exe --list-devices` with the same cuBLAS 13 path. The tool was enabled for the middle launch only.
 
 | Launch | Total CUDA memory reported | Free CUDA memory reported |
 |---|---:|---:|
@@ -20,7 +22,7 @@ This demonstrates control of a memory query in the real llama.cpp build. No mode
 
 ## NVIDIA vector addition
 
-The SDK's unmodified `vectorAdd.exe` computes 50,000 sums and checks its answer. The [harness](../../experiment/run.py) compared three cases.
+The SDK's unmodified `vectorAdd.exe` computes 50,000 sums and checks its answer. The [harness](../v1.md#what-moved) compared three cases.
 
 1. A normal launch passed the sample's own validation.
 2. A pass-through observer saw three successful allocations of 200,000 bytes and three successful frees. Standard output matched the normal launch.
@@ -30,7 +32,7 @@ There were four grants, two changes of owner and two save/restore cycles. The sa
 
 ## Full-buffer comparison
 
-The [existing Python client](../../experiment/driver_client.py) used the same command line for both normal and managed launches, without the explicit library argument. It reported 24,563.5 MiB of total CUDA memory normally. The managed client saw a private 8 MiB test budget. Two clients each ran 32 kernels.
+The [existing Python client](../v1.md#what-moved) used the same command line for both normal and managed launches, without the explicit library argument. It reported 24,563.5 MiB of total CUDA memory normally. The managed client saw a private 8 MiB test budget. Two clients each ran 32 kernels.
 
 | Mode | Grants | Owner changes | Restores | Bytes verified |
 |---|---:|---:|---:|---:|

@@ -16,7 +16,7 @@ The Windows kit supports optional Authenticode signing via the build parameters 
 
 ## Reproduce the desktop
 
-Use Node 22, npm, Rust 1.91 or newer with Cargo and the [pinned Lean version](../lean-toolchain). Linux needs a C compiler, GTK 3, WebKitGTK 4.1, Ayatana AppIndicator, librsvg, pkg-config, dpkg-dev, OpenSSL development files and system Python with psutil. The Windows desktop needs WebView2. The Windows build uses PowerShell, .NET Framework, Python 3.10+ on PATH and the Lean download pinned in the [build script](../packaging/windows.ps1). Python is used for building, packaging and tests. The installed [Rust controller](../runtime) does not need an interpreter.
+Use Node 22, npm, Rust with Cargo and the [pinned Lean version](../lean-toolchain). The [CI workflow](../.github/workflows/check.yml) lists the toolchain, GTK, WebKitGTK, AppIndicator and packaging dependencies. Windows needs WebView2, PowerShell and .NET Framework. The [build script](../packaging/windows.ps1) pins the Lean download.
 
 Run these from a clean Linux checkout to exercise the UI and build the portable runtime.
 
@@ -45,7 +45,7 @@ Pop-Location
 
 The Windows build produces `VRAMShift-Setup-x64.exe` alongside the ZIP. Run the installer with `--test` for an isolated install, shortcut, rollback and removal check. This mode does not change the installed app.
 
-The locally tested Windows preview was cross-compiled with the Rust GNU Windows target and MinGW. When cross-compiling, generate desktop-notices.json beside the executable using packaging/notices.py with the matching Rust target and build `runtime/Cargo.toml` with the same target, then pass the paths with `-DesktopExe` and `-ControllerExe`. Keep WebView2Loader.dll next to the GNU executable. Recheck the native runner separately.
+For GNU Windows cross builds, use `vramshift-lab notices x86_64-pc-windows-gnu FILE` to generate desktop-notices.json next to the executable. Supply `-DesktopExe`, `-ControllerExe` and `-LabExe` for the same target and keep WebView2Loader.dll beside the desktop. Verify on native Windows.
 
 ## Historical local preview record
 
@@ -62,18 +62,7 @@ The native Linux package passed two independent [llama.cpp and ComfyUI launches]
 
 ## Conditions for a draft
 
-Use the recorded comparisons and the actual packaged applications. Record the 24-hour stability runs separately. A stopped run is incomplete.
-
-~~~sh
-python3 tools/evaluate.py --os linux
-python3 tools/evaluate.py --os windows
-python3 tools/alpha_check.py --revision "$(git rev-parse HEAD)" --artifacts /path/to/kit-and-results --matrix /path/to/matrix
-~~~
-
-The offline checker reads the two packages, adjacent SHA-256 sidecars, the comparison directory and JSON result summaries named linux-pair-normal, linux-pair-reverse, linux-basalt, windows-glimmer, windows-basalt-qwen, windows-basalt-deepseek, windows-image and windows-video with a .json extension. Each summary must identify the packaged revision, exact manifest digest and a passing result. The checker verifies packaged controller and native component digests in the comparison, Windows interruption order, reference outputs, Basalt round trips and Linux startup orders. Keep the underlying traces and independently review the workload, device, timing, output identity and process lifetime. A passing summary alone cannot verify these facts. The checker has no publishing action.
-
-**Earlier failed comparison on Windows.** The [first 131K Wan group](../evidence/windows-wan-131k-mismatch.json) in the 320-trial comparison failed exact output equality. All three managed runs matched. [Experiment 10](experiments/10-wan-pixels.md) reproduced the standalone output by briefly reducing free VRAM at three sampling steps. The sampler can change batch shape even with identical model placement and a fixed 6.5 GiB reserve. Keep the failed comparison. The [repeat using 8.5 GiB](qualification.md#320-trials-on-one-rtx-4090) passed all 320 observations for the earlier development build. For a fresh qualification use a separate directory, the same reserve in every mode, stock ComfyUI and the original exact pixel check. Diagnostic replays do not count toward qualification.
-
+Follow the [candidate checklist](release.md#candidate-review). The previous series has its own archived qualification scripts and receipts. A new revision needs its own results.
 ## Native Linux continuation on the larger desktop
 
 The 8 GiB test used reduced video dimensions and a smaller LLM. For the full comparison, boot the 24 GiB desktop into native Linux when convenient. Preserve the running Windows trial checkpoint first. Confirm a single idle GPU, sufficient host RAM for the snapshots, and the same model hashes as the Windows test. Record kernel, driver, CUDA and application versions. Use a separate XDG_CONFIG_HOME and private loopback ports. Run the Linux package checks and small two-server test in [the Linux guide](linux.md) before trying the large models.

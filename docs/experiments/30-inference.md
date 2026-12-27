@@ -1,10 +1,12 @@
 # Experiment 30 · Does compact mode speed up inference?
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **The engine used 208 MiB less tracked GPU memory. Reply speed was essentially unchanged.** The [small-buffer benchmark](29-compact.md) spent most of its time allocating and freeing memory. During generation, the model kept its working set resident across requests. No VRAMShift handoff occurred.
 
 [Experiment 31](31-inference-scaling.md) follows up with a smaller GPU expert cache, measured CUDA copy volume and a CPU placement comparison.
 
-[Measurements](../../evidence/inference-4090.json) · [Offline replay](../../tools/replay_inference.py) · [Windows runner](../../experiment/basalt_inference.py)
+[Measurements](../../evidence/inference-4090.json) · [Offline replay](../v1.md#what-moved) · [Windows runner](../v1.md#what-moved)
 
 ## Results
 

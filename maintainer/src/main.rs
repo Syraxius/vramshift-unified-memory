@@ -1,3 +1,4 @@
+mod abi;
 mod archive;
 mod download;
 mod evidence;
@@ -49,6 +50,7 @@ fn main() -> Result<()> {
             download::fetch(source, rev, kind, Path::new(dest))
         }
         ["help"] | ["--help"] => Ok(println!("{}", include_str!("../usage.txt"))),
+        ["abi", include] => abi::generate(Path::new(include)),
         ["evidence"] => evidence::verify(),
         ["stack", args @ ..] => stack::run(args),
         ["models", name, folder] => models::fetch(name, Path::new(folder)),

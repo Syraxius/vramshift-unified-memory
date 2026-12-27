@@ -27,52 +27,17 @@ These are client configuration examples. [Hardware results](qualification.md) na
 
 ## Check a package
 
-For [single-file installers](install.md), use the same trusted commit and add `--installer` to the verification command. The installer is downloaded but never launched by the helper. Use the portable kit for per-user headless operation with no administrator rights.
-
-Use Python 3.10 or newer and an authenticated, current GitHub CLI with [attestation verification](https://cli.github.com/manual/gh_attestation_verify). Choose a new portable directory under an existing user-owned folder.
-
-**Published releases.** Check [GitHub Releases](https://github.com/Syraxius/vramshift-unified-memory/releases) for a published alpha. From the trusted tag checkout use the tag and its full commit. The helper verifies that the tag resolves to that commit and downloads only this system’s archive and sidecar. This path works after the original Actions artifacts expire.
+Use [release setup](install.md#verify-a-release-download) and the matching setup skill for published installers. For v1 use a trusted checkout, Git, Rust and an authenticated GitHub CLI. From a successful main checkout run the following in PowerShell or Bash.
 
 ~~~sh
-python tools/prepare_kit.py ../VRAMShift-portable --release "$(git describe --tags --exact-match HEAD)" --revision "$(git rev-parse HEAD)"
+cargo run --locked --release --manifest-path maintainer/Cargo.toml -- download main "$(git rev-parse HEAD)" kit ../VRAMShift-portable
 ~~~
 
-**Development builds on Windows and native Linux.** If you need a change newer than the published alpha, use the [latest successful push to main](https://github.com/Syraxius/vramshift-unified-memory/actions/workflows/check.yml?query=branch%3Amain+event%3Apush+is%3Asuccess). The build badge can stay green while a newer commit is still building. The helper checks the exact commit. From a folder where you want a fresh checkout, run the following in PowerShell or Bash. Use `python3` on Linux.
-
-~~~sh
-git clone https://github.com/Syraxius/vramshift-unified-memory.git
-cd vramshift-unified-memory
-gh run list --repo Syraxius/vramshift-unified-memory --workflow check.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha'
-~~~
-
-Replace `FULL_SHA` with the printed commit after confirming it matches the upstream run. Use a fresh checkout if your existing one has work in progress. If the archive expired, [build from source](alpha.md#reproduce-the-desktop).
-
-~~~sh
-git switch --detach FULL_SHA
-python tools/prepare_kit.py ../VRAMShift-portable --main --revision "$(git rev-parse HEAD)"
-~~~
-
-**Release candidates.** The protected release build branch is still named `release/alpha-1`. Use the exact revision in the release notes and omit `--main` for builds from that branch. The historical alpha.1 candidate switches at idle on Linux. Alpha.2 adds [Linux render interruption](linux.md#experimental-render-interruption).
-
-~~~sh
-python tools/prepare_kit.py ../VRAMShift-portable --revision "$(git rev-parse HEAD)"
-~~~
-
-Before opening the ZIP or tarball, the helper requires GitHub to verify the archive against `.github/workflows/check.yml`, the selected branch, the full source SHA and a GitHub-hosted runner. It then checks the SHA-256 sidecar, manifest, inventory and notices. The output must say `github_attestation_verified: true` for a public download. The helper never launches code from the kit. Continue with the offline and GPU checks in the setup skill.
-
-**Private preview only.** GitHub [limits private attestations to Enterprise Cloud](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). For a private preview, if you trust the upstream Actions run, append `--unattested-private` to the `release/alpha-1` development command. Builds from `main` always require attestation. This requires confirmation of private visibility from GitHub and reports `github_attestation_verified: false`. Windows binaries are unsigned. An attestation identifies the build source and workflow. It supplies no Windows publisher certificate or assurance of runtime safety.
-
-If the build is pending, wait for it. If a package has expired after seven days, use a newer trusted build or [build from source](alpha.md#reproduce-the-desktop). Stop on a verification failure. The offline command `python tools/verify_kit.py ARCHIVE --revision FULL_COMMIT` checks local contents against the adjacent checksum and checkout. It cannot establish provenance or replace attestation verification.
+The helper checks the exact successful main workflow, GitHub attestation, archive digest and manifest, then extracts the kit. For an installer, substitute `installer` for `kit`. For a future v1 tag, substitute the full version tag for `main` from the matching checkout. Stop on failure. If the build expired, build from source or use a verified release. Local builds are not attested.
 
 ## Choose local apps
 
-For automatic sharing, check the live processes with `vramshiftctl auto status`. If the user wants help finding existing tools for a test, follow the [discovery skill](../skills/vramshift-discover/SKILL.md). Run the optional read-only inventory from a trusted checkout.
-
-~~~sh
-python skills/vramshift-discover/scripts/discover.py
-~~~
-
-With `--root PATH`, the scan stays within the specified app folder. Repeat for more folders. Results describe launch candidates and integration hints. They do not confirm CUDA support. Keep the list local. Use existing models and approved workflows for a requested test. If the user wants a real handoff, [verify it with the apps they already open](automatic.md#verify-your-apps).
+Use `vramshiftctl auto status` to identify live workers after a CUDA call. For a requested inventory, use `vramshiftctl discover` with optional repeated `--root PATH` arguments. Confirm the executable, model and intended settings with the user. Automatic sharing requires no catalog. Only add profiles on request.
 
 ## Add apps from a file
 
@@ -118,7 +83,7 @@ Create a private JSON file outside the checkout. This example assumes two **exis
 
 Each entry is an ordinary editable row. The helper adds or reuses entries in one atomic catalog write. Preview binds the proposed fields and existing catalog revision. If a row name already has different settings, use `update ID FILE --revision REV` for an intended edit or choose a different name. Rows sharing a port are alternatives. Check for outside listeners before starting. For keys use an existing restricted file, for example `"Variables":"LLAMA_API_KEY=@file:C:/private/local.key"`. Never put secrets in the example, process arguments or reports.
 
-For a saved Windows launcher profile, the Basalt helper needs the matching local RTX40 integration, its Python dependencies and an existing local_basalt.py host configuration. Point its interpreter at the kit's `experiment/basalt_host.py` with `--loopback --port 8090 --model ALIAS` and the engine working folder. Keep the server's configured cache intact. See [native Linux Basalt](linux.md#native-basalt-pilot) for the separate Linux command. Unsupported app layouts must be reported as untested.
+Ordinary Windows Basalt launches use automatic sharing. A managed Basalt row requires a separately installed [host integration](v1.md#import-an-explicit-catalog).
 
 ## Verify a real handoff
 
@@ -132,4 +97,4 @@ For existing llama.cpp and ComfyUI rows, [preview and run the stack checker](tes
 4. Repeat the LLM request, verify the response and report any difference. Use `status` to check original PIDs, changes of owner and new `restored` or `Restored` transfers for this run. Distinguish waiting for idle from interrupting active sampling. Without a verified transfer, report the specific applications tested and leave GPU sharing unconfirmed. Without a matched solo run, pixel equality is unknown.
 5. Unless asked to leave them running, use `stop ID --instance INSTANCE` on the disposable instances in reverse order. Recheck status. If a process changed or is busy, preserve it. For rollback, remove only your own new stopped rows using `remove ID --revision REV` from fresh status. Keep original app settings, model files and older kits.
 
-For an automated example see the [Windows packaged test](../experiment/tray_check.py) and [Linux two-server test](../tools/linux_pair.py). Those scripts assume dedicated test profiles and pinned local fixtures. The regular installer does not download weights or copy the maintainer's profiles.
+See [local workload checks](test-your-stack.md) for dedicated automatic workers.

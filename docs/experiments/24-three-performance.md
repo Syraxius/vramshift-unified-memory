@@ -1,8 +1,10 @@
 # Experiment 24 · An LLM reply during two local ComfyUI renders
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 On a Windows RTX 4090 with 24 GiB of VRAM, Muse Glimmer started replying in **1.22 s** and finished a 24-token reply in **1.66 s**. These are medians from three fresh launches using the Windows Performance preset.
 
-[Run records](../../evidence/three-performance.json) · [Offline checks](../../tools/replay_three.py) · [Windows fixture](../../experiment/performance_three.py) · [Earlier three-worker run](09-three-workers.md)
+[Run records](../../evidence/three-performance.json) · [Offline checks](../v1.md#what-moved) · [Windows fixture](../v1.md#what-moved) · [Earlier three-worker run](09-three-workers.md)
 
 ![Time from the request to the first token, reply completion and next image step](../media/three-performance.svg)
 
@@ -34,7 +36,7 @@ The [earlier 3.672 s result](09-three-workers.md) used parallel saves, a fixed 8
 
 Run `python3 tools/replay_three.py` from the repository root for the recorded comparisons. Use `python3 tools/benchmark_charts.py --check` to compare the chart with the underlying events.
 
-To repeat the hardware test, use an idle Windows GPU and a disposable verified kit. The fixture expects the local model layout from [the original experiment](../../experiment/inference.py), a matching Python environment with aiohttp, Pillow and psutil, and the files listed in [the Qwen](../../workflows/qwen-models.json) and [Wan manifests](../../workflows/wan-models.json). Set `VRAMSHIFT_LLM_ROOT`, `VRAMSHIFT_COMFY_ROOT` and `VRAMSHIFT_WAN_MODELS` to those local roots. Run each trial separately.
+To repeat the hardware test, use an idle Windows GPU and a disposable verified kit. The fixture expects the local model layout from [the original experiment](../v1.md#what-moved), a matching Python environment with aiohttp, Pillow and psutil, and the files listed in [the Qwen](../../workflows/qwen-models.json) and [Wan manifests](../../workflows/wan-models.json). Set `VRAMSHIFT_LLM_ROOT`, `VRAMSHIFT_COMFY_ROOT` and `VRAMSHIFT_WAN_MODELS` to those local roots. Run each trial separately.
 
 ```powershell
 python -B experiment/performance_three.py --kit PATH_TO_KIT --execute

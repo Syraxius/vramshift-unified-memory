@@ -1,5 +1,7 @@
 # Experiment 43 · Sizing a cache under GPU memory pressure
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 **The same engine chose the same 5,880 MiB cache with and without a 1 GiB background allocation on Windows.** A launch-time reading of physical headroom gave it a reason to choose a smaller cache. This avoided a slowdown in two sets of six requests. Direct llama.cpp with the same settings achieved similar times.
 
 ## Where the time went

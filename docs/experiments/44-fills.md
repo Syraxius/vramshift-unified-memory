@@ -1,5 +1,7 @@
 # Experiment 44 · Verify reconstructed zeros on the GPU
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A 2 MiB tile of zeros can be restored with a CUDA fill. The [previous worker](40-sparse.md) then brought all 2 MiB back to the host for verification. The new Windows worker checks the same bytes on the GPU and reads **128 bytes of results per empty tile**. Each 32-bit result covers a separate 64 KiB segment. This reduces the verification payload by 16,384× for that tile. It says nothing about the cost of copying the rest of the model.
 
 ## Two live inference servers
@@ -55,7 +57,7 @@ The [Lean proofs](../../VRAMShift/TransferProofs.lean) cover slice coverage, tag
 
 Each sample is the wall time per scan over ten launches including flag clearing and synchronization. We alternated the launch order, discarded two warmup samples and took the median of the next ten. Large regions showed little difference. On the laptop, even the 64 MiB empty scan changed by less than 1%. The Linux numbers cover the same PTX running in isolation. Linux automatic sharing leaves storage to the driver. Its optional [custom storage](https://docs.nvidia.com/cuda/cuda-driver-api/cuda_driver_api/group__CUDA__CHECKPOINT.html) path needs a newer API than the laptop's CUDA 13.2 driver exposes.
 
-On each GPU the [kernel test](../../experiment/auto_zero_test.py) checked 38,816 save votes and 67,584 restore results. It detected a single set bit at all 65,536 possible byte offsets within a segment. The [Windows scenarios](../../evidence/auto-grid-pressure-4090.jsonl) checked simultaneous growth, a third client, early exit, continuing churn, recovery and shared residency with 101 MiB per client and alternating empty regions.
+On each GPU the [kernel test](../v1.md#what-moved) checked 38,816 save votes and 67,584 restore results. It detected a single set bit at all 65,536 possible byte offsets within a segment. The [Windows scenarios](../../evidence/auto-grid-pressure-4090.jsonl) checked simultaneous growth, a third client, early exit, continuing churn, recovery and shared residency with 101 MiB per client and alternating empty regions.
 
 A [separate disposable build](../../evidence/auto-grid-damage-4090.json) wrote a nonzero byte at the end of every filled run before checking it. Each of four restores detected an absent tag and used the ordinary path. The final 202 MiB comparison passed. To reproduce in a private test copy, enqueue a one-byte fill of 0x40 at the run's final address on the same stream immediately after the zero fill in [auto_fill.h](../../experiment/auto_fill.h). Record the first failing tag and expected tag count, and fail the test if a corrupted mapping passes. Use the 101 MiB sparse case with three request pairs.
 

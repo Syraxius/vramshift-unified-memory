@@ -1,8 +1,10 @@
 # Experiment 27 · Single-app reuse
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 A prefetch can hide part of a transfer. Can we avoid the transfer altogether? We tested two ways to do that on a single Windows RTX 4090, one process at a time. Both model files exceed 24 GiB. The [models, builds and machine](../oversize.md#windows-pilot-on-23-december-2026) are the same as the earlier pilot. These are direct app runs with an offline placement suggestion or an isolated ComfyUI test node. Neither requires GPU sharing.
 
-[Measurements](../../evidence/solo-4090.json) · [Replay](../../tools/replay_solo.py) · [Header reader](../../runtime/src/inspection.rs) · [Projection cache](../../experiment/vramshift_prefetch/reuse.py)
+[Measurements](../../evidence/solo-4090.json) · [Replay](../v1.md#what-moved) · [Header reader](../../runtime/src/inspection.rs) · [Projection cache](../v1.md#what-moved)
 
 ## Expert placement in llama.cpp
 

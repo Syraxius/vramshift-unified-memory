@@ -89,19 +89,7 @@ Since alpha.6 on Windows, a returning high-priority process can get up to two mo
 
 ## Try without changing login settings
 
-**Ask your agent for a test run** if you want to check the GPU before you install. This uses the portable kit, temporary CUDA processes and no models.
-
-```text
-Test VRAMShift v0.1.0-alpha.6 on this machine without installing it or changing sign-in. Use the matching tag from https://github.com/Syraxius/vramshift-unified-memory and verify the portable kit with tools/prepare_kit.py and GitHub attestations. When the GPU is idle run experiment/auto_smoke.py with that kit’s controller and Python assertions on. Leave my apps, models and settings alone. Report what passed and whether the kit supports live swapping.
-```
-
-For the same check by hand, use the [verified portable archive](agents.md#check-a-package) with the matching source checkout. With assertions enabled, run the following from the checkout using Python 3.10+ and the controller in the verified kit. Substitute the Windows path to `vramshiftctl.exe` on Windows.
-
-```sh
-python3 -B experiment/auto_smoke.py --controller /absolute/path/to/vramshiftctl
-```
-
-A full pass reports two CUDA clients and four full-buffer checks. The test uses a private temporary configuration. A scheduling-only check proves less than a live switch. [What the test covers](verification.md#automatic-startup-checks)
+Run `vramshiftctl check` from the verified kit. On an idle GPU, run `vramshiftctl check-gpu` for a three-worker hardware check. This leaves login registration alone. For an additional live test with existing weights, see [test your stack](test-your-stack.md).
 
 ### Test your own apps for one session
 

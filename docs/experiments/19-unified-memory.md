@@ -1,5 +1,7 @@
 # Experiment 19 · CUDA Unified Memory and GPU handoffs
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 Can the driver move just the pages it needs while VRAMShift decides which app gets the GPU? On the tested Linux laptop, **yes**. This shortened the wait for a reply in both workloads. Video also finished sooner. For the image workload, the choice depends on how soon you need that reply.
 
 [Timings, component digests and output hashes](../../evidence/unified-memory.json) · [Linux opt-in and rollback](../linux.md#cuda-unified-memory-for-llamacpp) · [Windows settings](../cli.md) · [Verification](../verification.md#what-lean-verifies)
