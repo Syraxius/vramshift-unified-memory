@@ -1,6 +1,8 @@
 # GPU sharing benchmarks for local AI
 
-**Historical evidence.** These measurements and original reproduction commands belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.
+**v1 source experiment.** [Two warm llama.cpp servers](experiments/57-residency.md) generated 128 tokens each on an RTX 4070 Laptop and an RTX 4090. Both stayed resident with adaptive reservations. The study compares direct launches, fixed shares and adaptive shares, then measures a single server and a concurrent Wan render separately.
+
+Run `vramshift-lab evidence` from the current source root to check the new records and the historical archive. The older measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved).
 
 Choose the question your machine needs to answer. Each study identifies the hardware, build, control and output checks. Times describe those workloads. A failure to allocate memory has no completion time.
 

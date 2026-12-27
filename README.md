@@ -81,6 +81,14 @@ On a 24 GB Windows GPU, VRAMShift tracked **34.2 GiB across llama.cpp and ComfyU
 
 The previous worker ran out of room before the image encoder could start. The new worker can move eligible buffers from the active app into GPU-accessible RAM, then ask CUDA how much space it actually recovered. [Five renders, a single allocation larger than VRAM and direct llama.cpp comparisons](docs/experiments/56-execution.md) · [What Lean proves](docs/execution.md)
 
+### Can two llama.cpp servers share VRAM without taking turns?
+
+**v1 experiment · opt-in.** A long chat and a short background task rarely need equal shares of GPU memory. With adaptive reservations, both Qwen3 4B servers stayed on the GPU during all ten timed runs on each machine. On the 8 GiB laptop, both replies finished in **3.10 s** at the median, compared with **3.29 s** for direct llama.cpp and **6.14 s** with fixed shares.
+
+![Median time for both 128-token replies on Linux and Windows. Adaptive reservations took 3.10 s on the RTX 4070 Laptop and 1.51 s on the RTX 4090.](docs/media/resident-pair.svg)
+
+A single server ran close to native speed. A larger video workload still needed handoffs and ran faster directly. [See the controls, output checks and limits](docs/experiments/57-residency.md).
+
 ## Will it work on my GPU?
 
 **Start here if each model runs well alone but the second one causes a CUDA out of memory error or stalls the first.** Allow system RAM for parked data. If both already fit, [compare your own workload](docs/automatic.md#verify-your-apps) before enabling sharing everywhere.

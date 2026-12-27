@@ -1,0 +1,262 @@
+{
+  "os": "linux",
+  "gpu": "RTX 4070 Laptop",
+  "driver": "595.112.07",
+  "llama_cpp": "b13533",
+  "inputs": {
+    "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    "launcher": "8cb18467ba6cbe84a3f7eb41887b7cba552980a658b42c009b0a11989dce1c79"
+  },
+  "trials": [
+    {
+      "context": "10240",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "manifest": "266b4e107c983baf029150493651615aa027f635ae28c160265c4792b69a83c2",
+      "matched": true,
+      "measurement": {
+        "replies": [
+          {
+            "done_us": 3258878,
+            "first_us": 49463,
+            "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+          },
+          {
+            "done_us": 3270096,
+            "first_us": 70735,
+            "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+          }
+        ],
+        "total_us": 3270253
+      },
+      "mode": "native",
+      "revision": "eb1edebdbfb7fc74893ade13d913fc5e23aa9025-dirty",
+      "schema": 1,
+      "second_context": "512",
+      "steps": [
+        [],
+        []
+      ],
+      "warmup": [
+        {
+          "done_us": 1632052,
+          "first_us": 53289,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 1652295,
+          "first_us": 60121,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "workload": "pair"
+    },
+    {
+      "context": "10240",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "manifest": "266b4e107c983baf029150493651615aa027f635ae28c160265c4792b69a83c2",
+      "matched": true,
+      "measurement": {
+        "replies": [
+          {
+            "done_us": 3400504,
+            "first_us": 1869829,
+            "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+          },
+          {
+            "done_us": 6248651,
+            "first_us": 41227,
+            "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+          }
+        ],
+        "total_us": 6248755
+      },
+      "mode": "current",
+      "revision": "eb1edebdbfb7fc74893ade13d913fc5e23aa9025-dirty",
+      "schema": 1,
+      "second_context": "512",
+      "steps": [
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 4335534080,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "oversize",
+              "reserved_bytes": 0
+            },
+            "state": "parked",
+            "turns": 3
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 2890596352,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 2890596352
+            },
+            "state": "active",
+            "turns": 3
+          }
+        ],
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 4335534080,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "oversize",
+              "reserved_bytes": 0
+            },
+            "state": "parked",
+            "turns": 4
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 2890596352,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 0
+            },
+            "state": "active",
+            "turns": 4
+          }
+        ]
+      ],
+      "warmup": [
+        {
+          "done_us": 1632550,
+          "first_us": 52682,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 1655599,
+          "first_us": 58142,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "workload": "pair"
+    },
+    {
+      "context": "10240",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "manifest": "266b4e107c983baf029150493651615aa027f635ae28c160265c4792b69a83c2",
+      "matched": true,
+      "measurement": {
+        "replies": [
+          {
+            "done_us": 3404785,
+            "first_us": 1874518,
+            "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+          },
+          {
+            "done_us": 6266150,
+            "first_us": 41270,
+            "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+          }
+        ],
+        "total_us": 6266236
+      },
+      "mode": "adaptive",
+      "revision": "eb1edebdbfb7fc74893ade13d913fc5e23aa9025-dirty",
+      "schema": 1,
+      "second_context": "512",
+      "steps": [
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 4335534080,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 0
+            },
+            "state": "parked",
+            "turns": 3
+          },
+          {
+            "admission": {
+              "conflicts": 1,
+              "deferred": 1,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 2890596352,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "conflict",
+              "reserved_bytes": 0
+            },
+            "state": "active",
+            "turns": 3
+          }
+        ],
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 4335534080,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 0
+            },
+            "state": "parked",
+            "turns": 4
+          },
+          {
+            "admission": {
+              "conflicts": 1,
+              "deferred": 1,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 2890596352,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 2890596352
+            },
+            "state": "active",
+            "turns": 4
+          }
+        ]
+      ],
+      "warmup": [
+        {
+          "done_us": 1587854,
+          "first_us": 51939,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 1655632,
+          "first_us": 60188,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "workload": "pair"
+    }
+  ]
+}

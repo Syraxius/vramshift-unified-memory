@@ -36,6 +36,10 @@ Use a trusted workload you already run. Keep existing ports, prompts, arguments 
 
 The [catalog checker](test-your-stack.md#separate-catalog-tests) is a separate tool for explicitly saved launch profiles. Automatic sharing works without it.
 
+## Read a reservation
+
+In a v1 source build, **Diagnostics** and `auto status` can show an `admission` record for each worker. Check `policy`, `reason` and `reserved_bytes` alongside `turns`. The observed peak is a memory estimate. A reservation records the worker’s share of the budget. Neither value reports how many bytes the driver currently holds in VRAM. A conflict means the worker could not secure both ranges. A deferral lets it continue with exclusive turns before trying to share again. [How the experimental policy works](experiments/57-residency.md#what-the-worker-can-establish)
+
 ## Read a wait
 
 In the development build, open **Diagnostics** or run `vramshiftctl auto status`. Find the worker by PID. The optional `operation` and `elapsed_ms` tell you how long the current phase and wait reason have been unchanged. A long wait alone cannot establish a hang.

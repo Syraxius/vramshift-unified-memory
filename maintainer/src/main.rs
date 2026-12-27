@@ -1,5 +1,6 @@
 mod abi;
 mod archive;
+mod blocks;
 mod download;
 mod evidence;
 mod models;
@@ -13,9 +14,11 @@ use std::{
     process::Command,
 };
 use vramshift_contracts::{MANIFEST, PROTOCOL, RELEASE};
+mod compare;
 mod notices;
 mod package;
 mod pair;
+mod paired;
 mod smoke;
 
 fn read(path: &Path) -> Result<V> {
@@ -56,6 +59,14 @@ fn main() -> Result<()> {
         ["abi", include] => abi::generate(Path::new(include)),
         ["evidence"] => evidence::verify(),
         ["stack", args @ ..] => stack::run(args),
+        ["blocks", ptx, model, depth] => {
+            blocks::run(Path::new(ptx), Path::new(model), depth.parse()?)
+        }
+        ["compare", args @ ..] => compare::run(args),
+        ["paired", path] => {
+            println!("{}", paired::summarize(&read(Path::new(path))?)?);
+            Ok(())
+        }
         ["models", name, folder] => models::fetch(name, Path::new(folder)),
         ["inspect", file, rev] => archive::inspect(Path::new(file), rev, None),
         ["extract", file, rev, dest] => {

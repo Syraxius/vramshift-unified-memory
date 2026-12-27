@@ -1,0 +1,175 @@
+{
+  "os": "linux",
+  "check": {
+    "protocol": 2,
+    "result": {
+      "bytes": 75497472,
+      "checked_at": 1798377566,
+      "completed": 5,
+      "manifest_sha256": "5abfa98c21b3009be3f666db6af28f3d26d24eb2cf193e532702436501d508f4",
+      "revision": "eb1edebdbfb7fc74893ade13d913fc5e23aa9025-dirty",
+      "status": "passed",
+      "switches": 11,
+      "test": "linux-arena",
+      "workers": 3
+    }
+  },
+  "trials": [
+    {
+      "context": "8192",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "inputs": {
+        "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "launcher": "8cb18467ba6cbe84a3f7eb41887b7cba552980a658b42c009b0a11989dce1c79"
+      },
+      "manifest": "5abfa98c21b3009be3f666db6af28f3d26d24eb2cf193e532702436501d508f4",
+      "matched": true,
+      "measurement": {
+        "replies": [
+          {
+            "done_us": 3255013,
+            "first_us": 44698,
+            "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+          },
+          {
+            "done_us": 3270669,
+            "first_us": 75825,
+            "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+          }
+        ],
+        "total_us": 3270794
+      },
+      "mode": "native",
+      "revision": "eb1edebdbfb7fc74893ade13d913fc5e23aa9025-dirty",
+      "schema": 1,
+      "second_context": "512",
+      "setup_us": 11572373,
+      "steps": [
+        [],
+        []
+      ],
+      "warmup": [
+        {
+          "done_us": 1612735,
+          "first_us": 71993,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 1645916,
+          "first_us": 50490,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "workload": "pair"
+    },
+    {
+      "context": "8192",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "inputs": {
+        "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "launcher": "8cb18467ba6cbe84a3f7eb41887b7cba552980a658b42c009b0a11989dce1c79"
+      },
+      "manifest": "5abfa98c21b3009be3f666db6af28f3d26d24eb2cf193e532702436501d508f4",
+      "matched": true,
+      "measurement": {
+        "replies": [
+          {
+            "done_us": 3048079,
+            "first_us": 50915,
+            "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+          },
+          {
+            "done_us": 3079512,
+            "first_us": 71114,
+            "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+          }
+        ],
+        "total_us": 3079635
+      },
+      "mode": "adaptive",
+      "revision": "eb1edebdbfb7fc74893ade13d913fc5e23aa9025-dirty",
+      "schema": 1,
+      "second_context": "512",
+      "setup_us": 17495117,
+      "steps": [
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 4031447040,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 4031447040
+            },
+            "state": "active",
+            "turns": 3
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 2890596352,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 2890596352
+            },
+            "state": "active",
+            "turns": 3
+          }
+        ],
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 4031447040,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 4031447040
+            },
+            "state": "active",
+            "turns": 3
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 1,
+              "growth": 0,
+              "peak_bytes": 2890596352,
+              "policy": "adaptive",
+              "preflights": 0,
+              "reason": "reserved",
+              "reserved_bytes": 2890596352
+            },
+            "state": "active",
+            "turns": 3
+          }
+        ]
+      ],
+      "warmup": [
+        {
+          "done_us": 1589541,
+          "first_us": 57730,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 1635907,
+          "first_us": 54505,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "workload": "pair"
+    }
+  ]
+}

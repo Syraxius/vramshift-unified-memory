@@ -1,8 +1,10 @@
 # Inference and GPU scheduling research
 
-**Historical evidence.** These measurements and original reproduction commands belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.
+**v1 source experiment.** [Experiment 57](experiments/57-residency.md) tests unequal reservations, bounded retries and a Windows stream-ordered allocation path. It also tests Q4_K integer products on both GPUs and revisits input registration, cache sizing, CPU placement and repeat uploads. The default policy and host interfaces are unchanged.
 
-Updated 26 December 2026. Start with an oversized model, then measure the time to finish two jobs on the same card. The target is shorter end-to-end time on the same GPU with the same precision, inputs, output lengths and verified results. A 1.5–2× improvement is a research goal. Use measured numbers below for any performance claims.
+Run `vramshift-lab evidence` from the current source root to check the new records and the historical archive. The older measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved).
+
+Start with an oversized model, then measure the time to finish two jobs on the same card. The target is shorter end-to-end time on the same GPU with the same precision, inputs, output lengths and verified results. A 1.5–2× improvement is a research goal. Use measured numbers below for any performance claims.
 
 ## Evidence for the README
 - [Windows development build](experiments/56-execution.md) passed the long-context vision check and verified the contents of a single allocation larger than VRAM across a handoff. With a fitting Qwen3 4B, median total time for 18 replies was 14.12 s versus 14.08 s directly. Five concurrent pairs took 0.738 s versus 0.770 s directly and 0.738 s with the previous worker. The strongest result in this study is capacity. [Proof scope](execution.md)

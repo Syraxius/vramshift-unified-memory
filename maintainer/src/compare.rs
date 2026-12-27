@@ -1,0 +1,500 @@
+//! A fresh process tree per arm. No installed rules, host plugin or saved profile.
+use super::*;
+use crate::stack::{api, check_graph, frames, wait_receipt};
+use std::{
+    io::{BufRead, BufReader},
+    net::{TcpListener, TcpStream},
+    process::{Child, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+struct Service(Child, u16, u64);
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+impl Service {
+    fn verify(&self, managed: bool) -> Result<()> {
+        let pid = self.0.id();
+        vramshift_platform::require_endpoint(pid, self.2, self.1)?;
+        // Check actual mappings as well as environment and private inventory.
+        #[cfg(target_os = "linux")]
+        let modules = fs::read_to_string(format!("/proc/{pid}/maps"))?;
+        #[cfg(windows)]
+        let modules = {
+            let script = format!("(Get-Process -Id {pid} -ErrorAction Stop).Modules.FileName");
+            let output = Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .output()?;
+            ensure!(output.status.success());
+            String::from_utf8_lossy(&output.stdout).to_lowercase()
+        };
+        #[cfg(any(target_os = "linux", windows))]
+        {
+            #[cfg(windows)]
+            let driver = "nvcuda.dll";
+            #[cfg(target_os = "linux")]
+            let driver = "libcuda.so";
+            ensure!(modules.contains(driver), "CUDA driver absent");
+            let worker = modules.lines().any(|l| {
+                l.contains("vramshift-auto")
+                    || l.contains("nvsb") && l.contains(".dll")
+                    || l.contains("/build/cuda/")
+                    || l.contains("vramshift.dll")
+            });
+            ensure!(worker == managed, "Unexpected worker mapping");
+        }
+        Ok(())
+    }
+}
+struct Profile {
+    work: tempfile::TempDir,
+    ctl: PathBuf,
+    enabled: V,
+    mode: String,
+}
+impl Profile {
+    fn command(&self, exe: &Path) -> Command {
+        let mut c = Command::new(exe);
+        for name in ["LOCALAPPDATA", "XDG_CONFIG_HOME"] {
+            c.env(name, self.work.path());
+        }
+        for name in [
+            "CUDA_INJECTION64_PATH",
+            "LD_PRELOAD",
+            "NVSB_ACTIVITY_FD",
+            "VRAMSHIFT_ADAPTIVE",
+            "VRAMSHIFT_POOL_TRIAL",
+        ] {
+            c.env_remove(name);
+        }
+        c.env_remove("LD_LIBRARY_PATH");
+        c
+    }
+    fn call(&self, action: &[&str]) -> Result<V> {
+        let out = self.command(&self.ctl).args(action).output()?;
+        let v: V = serde_json::from_slice(&out.stdout)?;
+        ensure!(
+            out.status.success() && v["protocol"] == PROTOCOL,
+            "Controller failure {}",
+            v["error"]
+        );
+        Ok(v["result"].clone())
+    }
+    fn new(kit: &Path, mode: &str) -> Result<Self> {
+        let mut p = Self {
+            work: tempfile::tempdir()?,
+            ctl: kit.join(format!("vramshiftctl{}", env::consts::EXE_SUFFIX)),
+            enabled: V::Null,
+            mode: mode.into(),
+        };
+        if mode != "native" {
+            p.enabled = p.call(&["auto", "enable", "--session"])?;
+        }
+        Ok(p)
+    }
+    fn launch(&self, exe: &Path, args: &[&str], comfy: bool) -> Result<Service> {
+        let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let log = self.work.path().join(format!("{port}.log"));
+        let file = fs::File::create(&log)?;
+        let mut c = self.command(exe);
+        let mut search = vec![];
+        if !self.enabled.is_null() {
+            c.env(
+                "CUDA_INJECTION64_PATH",
+                self.enabled["library"].as_str().context("Missing worker")?,
+            );
+            if let Some(driver) = self.enabled["driver_dir"].as_str() {
+                search.push(PathBuf::from(driver));
+            }
+            if self.mode == "pool" {
+                c.env("VRAMSHIFT_POOL_TRIAL", "1");
+            }
+            if self.mode == "adaptive" || self.mode == "pool" {
+                c.env("VRAMSHIFT_ADAPTIVE", "1");
+            }
+        }
+        search.push(exe.parent().context("Absolute path required")?.to_owned());
+        if !comfy {
+            if let Some(paths) = env::var_os("LD_LIBRARY_PATH") {
+                search.extend(
+                    env::split_paths(&paths)
+                        .filter(|p| p.is_absolute() && !p.join("libcuda.so.1").is_file()),
+                );
+            }
+        }
+        c.env("LD_LIBRARY_PATH", env::join_paths(search)?);
+        c.args(args).args(["--port", &port.to_string()]);
+        if comfy {
+            c.arg("--base-directory").arg(self.work.path());
+            c.args(["--offline", "--preview-method", "none"]);
+            c.env("PYTHONDONTWRITEBYTECODE", "1");
+        }
+        let child = c
+            .stdin(Stdio::null())
+            .stdout(file.try_clone()?)
+            .stderr(file)
+            .spawn()?;
+        let mut service = Service(child, port, 0);
+        service.2 =
+            vramshift_platform::started(service.0.id()).context("Process identity unavailable")?;
+        let start = Instant::now();
+        loop {
+            if service.0.try_wait()?.is_some() || start.elapsed() > Duration::from_secs(150) {
+                let data = fs::read(&log)?;
+                bail!(
+                    "Worker unavailable. {}",
+                    String::from_utf8_lossy(&data[data.len().saturating_sub(500)..])
+                )
+            }
+            if TcpStream::connect(("127.0.0.1", port)).is_ok()
+                && vramshift_platform::require_endpoint(service.0.id(), service.2, port).is_ok()
+                && api(port, if comfy { "queue" } else { "health" }, None).is_ok()
+            {
+                break;
+            }
+            thread::sleep(Duration::from_millis(150));
+        }
+        if !comfy {
+            ensure!(
+                String::from_utf8_lossy(&fs::read(log)?)
+                    .lines()
+                    .any(|l| l.contains("CUDA0") && l.contains("buffer")),
+                "No device buffers"
+            );
+        }
+        Ok(service)
+    }
+    fn observations(&self, services: &[&Service]) -> Result<Vec<V>> {
+        let managed = !self.enabled.is_null();
+        for s in services {
+            s.verify(managed)?;
+        }
+        let status = self.call(&["auto", "status"])?;
+        let apps = status["apps"].as_array().context("Missing apps")?;
+        ensure!(
+            apps.len() == if managed { services.len() } else { 0 },
+            "Enrollment mismatch: {apps:?}"
+        );
+        let mut states = vec![];
+        if managed {
+            for s in services {
+                let a = apps
+                    .iter()
+                    .find(|a| a["pid"] == s.0.id())
+                    .context("Missing worker")?;
+                ensure!(
+                    a["worker_matches"] == true
+                        && a["started"].as_str().and_then(|v| v.parse::<u64>().ok()) == Some(s.2)
+                        && a["turns"].as_u64().unwrap_or(0) > 0
+                        && matches!(a["state"].as_str(), Some("active" | "parked")),
+                    "Invalid participation {a}"
+                );
+                states.push(
+                    json!({"state":a["state"],"turns":a["turns"],"admission":a["admission"]}),
+                );
+            }
+        }
+        Ok(states)
+    }
+}
+
+const PROMPTS: [&str; 4] = [
+    "Review a bounded queue for deadlocks.",
+    "Propose a patch for a missed notification.",
+    "Write a regression test for a full queue.",
+    "Document the cancellation semantics.",
+];
+const TASK:&str = "A queue stores requests as (id, cost) in arrival order. submit rejects duplicate IDs. start(budget) checks only the head and returns None if its cost exceeds the budget. A running request consumes its cost until finish(id) removes it. There are three producers and two workers. They share one mutex and condition variable. finish wakes one worker and submit wakes both. The scheduler may receive requests that never fit. ";
+fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
+    let body = json!({"prompt":format!("{TASK}{} Give concrete examples.",PROMPTS[index]),"id_slot":slot,"temperature":0,"seed":17,"n_predict":128,"ignore_eos":true,"cache_prompt":false,"stream":true});
+    let mut child = Command::new("curl")
+        .args([
+            "-q",
+            "-NfsS",
+            "--noproxy",
+            "*",
+            "--max-time",
+            "180",
+            "-H",
+            "Content-Type: application/json",
+            "--data-binary",
+            &body.to_string(),
+            &format!("http://127.0.0.1:{port}/completion"),
+        ])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut first = None;
+    let mut content = String::new();
+    let mut tokens = 0;
+    let result = (|| -> Result<()> {
+        for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+            let line = line?;
+            if let Some(raw) = line.strip_prefix("data: ") {
+                if raw == "[DONE]" {
+                    break;
+                }
+                let chunk: V = serde_json::from_str(raw)?;
+                if let Some(s) = chunk["content"].as_str().filter(|s| !s.is_empty()) {
+                    first.get_or_insert_with(|| clock.elapsed().as_micros());
+                    content.push_str(s);
+                }
+                if chunk["stop"] == true {
+                    tokens = chunk["tokens_predicted"].as_u64().unwrap_or(0);
+                }
+            }
+        }
+        Ok(())
+    })();
+    let done = clock.elapsed().as_micros();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    result?;
+    ensure!(
+        status.success() && tokens == 128 && first.is_some(),
+        "Incomplete completion ({tokens} tokens)"
+    );
+    Ok(json!({"first_us":first,"done_us":done,"sha256":digest(content.as_bytes())}))
+}
+fn burst(ports: &[u16]) -> Result<Vec<V>> {
+    let now = Instant::now();
+    thread::scope(|s| {
+        let joins: Vec<_> = ports
+            .iter()
+            .enumerate()
+            .map(|(i, &port)| {
+                s.spawn(move || {
+                    reply(
+                        port,
+                        i,
+                        ports[..i].iter().filter(|p| **p == port).count(),
+                        now,
+                    )
+                })
+            })
+            .collect();
+        joins
+            .into_iter()
+            .map(|j| j.join().expect("client panicked"))
+            .collect()
+    })
+}
+
+fn render(port: u16, graph: &V, requests: &[u16]) -> Result<V> {
+    let total = check_graph(graph, "14", &[6])?;
+    let queue = api(port, "queue", None)?;
+    ensure!(queue["queue_running"] == json!([]) && queue["queue_pending"] == json!([]));
+    let session = tempfile::Builder::new().prefix("pair").tempdir()?;
+    let sid = session.path().file_name().unwrap().to_string_lossy();
+    let conn = TcpStream::connect(("127.0.0.1", port))?;
+    conn.set_read_timeout(Some(Duration::from_secs(180)))?;
+    let (mut ws, _) =
+        tungstenite::client(format!("ws://127.0.0.1:{port}/ws?clientId={sid}"), conn)?;
+    let first: V = serde_json::from_str(ws.read()?.to_text()?)?;
+    ensure!(first["data"]["sid"] == sid.as_ref());
+    let start = Instant::now();
+    let submit = api(
+        port,
+        "prompt",
+        Some(&json!({"client_id":sid,"prompt":graph})),
+    )?;
+    let id = submit["prompt_id"].as_str().context("Submission failed")?;
+    ensure!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    eprintln!("Tracking {id}");
+    let mut replies = vec![];
+    let mut sent = 0;
+    let mut last = 0;
+    loop {
+        ensure!(start.elapsed() < Duration::from_secs(600));
+        let m = ws.read()?;
+        if !m.is_text() {
+            continue;
+        }
+        let e: V = serde_json::from_str(m.to_text()?)?;
+        let d = &e["data"];
+        if d["prompt_id"] != id {
+            continue;
+        }
+        match e["type"].as_str() {
+            Some("execution_success") => break,
+            Some("execution_error" | "execution_interrupted") => {
+                bail!(
+                    "Render {id} failed at {} ({})",
+                    d["node_id"],
+                    d["exception_type"]
+                )
+            }
+            Some("progress") if d["node"] == "14" && d["max"] == total => {
+                let step = d["value"].as_u64().context("Invalid progress")?;
+                ensure!(step > last && step <= total);
+                last = step;
+                if step == 6 && !requests.is_empty() {
+                    ensure!(api(port, "queue", None)?["queue_running"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|j| j[1] == id)));
+                    sent = start.elapsed().as_micros();
+                    replies = burst(requests)?;
+                }
+            }
+            _ => (),
+        }
+    }
+    let done = start.elapsed().as_micros();
+    ensure!(
+        last == total && replies.len() == requests.len(),
+        "Incomplete run"
+    );
+    let row = wait_receipt(
+        id,
+        50,
+        || api(port, &format!("history/{id}"), None),
+        || thread::sleep(Duration::from_millis(100)),
+    )?;
+    let pixels = frames(port, &row)?;
+    ensure!(pixels.len() == 9);
+    Ok(json!({"frames":pixels,"sent_us":sent,"total_us":done,"replies":replies}))
+}
+
+pub fn run(args: &[&str]) -> Result<()> {
+    let [mode, kit, server, model, context, rest @ ..] = args else {
+        bail!("Expected mode kit server model context [second-context | interpreter main.py paths.yaml graph]")
+    };
+    ensure!(matches!(*mode, "native" | "current" | "adaptive") || cfg!(windows) && *mode == "pool");
+    let kit = Path::new(kit).canonicalize()?;
+    let manifest = super::package::verify(&kit)?;
+    let hash = hash_file(&kit.join("manifest.json"))?;
+    let profile = Profile::new(&kit, mode)?;
+    let parallel = if rest.len() == 4 { "4" } else { "1" };
+    let launch = |ctx: &str| -> Result<Service> {
+        ensure!(ctx.parse::<u32>()? >= 512);
+        profile.launch(
+            Path::new(server),
+            &[
+                "-m",
+                model,
+                "--host",
+                "127.0.0.1",
+                "-c",
+                ctx,
+                "-ngl",
+                "999",
+                "-t",
+                "3",
+                "--parallel",
+                parallel,
+                "--no-warmup",
+                "-lv",
+                "4",
+            ],
+            false,
+        )
+    };
+    let clock = Instant::now();
+    let a = launch(context)?;
+    let ports = vec![a.1; parallel.parse()?];
+    let mut warm = burst(&ports)?;
+    let mut prepared = true;
+    let mut steps = vec![];
+    let before;
+    let measured;
+    let mut services = vec![&a];
+    let other;
+    match rest {
+        [interpreter, main, paths, file] => {
+            let mut graph = read(Path::new(file))?;
+            graph["14"]["inputs"]["steps"] = json!(24);
+            graph["16"]["inputs"]["filename_prefix"] = json!("lab/teapot");
+            other = profile.launch(
+                Path::new(interpreter),
+                &[
+                    main,
+                    "--extra-model-paths-config",
+                    paths,
+                    "--listen",
+                    "127.0.0.1",
+                    "--disable-all-custom-nodes",
+                    "--disable-auto-launch",
+                    "--cache-none",
+                    "--disable-metadata",
+                ],
+                true,
+            )?;
+            services.push(&other);
+            let control = render(other.1, &graph, &[])?;
+            steps.push(profile.observations(&services)?);
+            before = clock.elapsed().as_micros();
+            measured = render(other.1, &graph, &ports)?;
+            ensure!(
+                control["frames"] == measured["frames"],
+                "Decoded frames changed"
+            );
+        }
+        [] | [_] => {
+            if let [ctx] = rest {
+                other = launch(ctx)?;
+                services.push(&other);
+                warm.push(reply(other.1, 1, 0, Instant::now())?);
+                let mut prior = None;
+                for _ in 0..2 {
+                    for (index, port) in [a.1, other.1].into_iter().enumerate() {
+                        // These two alternating requests both use prompt 0.
+                        let probe = burst(&[port])?;
+                        if index == 0 {
+                            prepared &= probe[0]["sha256"] == warm[0]["sha256"];
+                        } else if let Some(hash) = prior.replace(probe[0]["sha256"].clone()) {
+                            prepared &= probe[0]["sha256"] == hash;
+                        }
+                    }
+                }
+            }
+            let ports: Vec<_> = services.iter().map(|s| s.1).collect();
+            steps.push(profile.observations(&services)?);
+            before = clock.elapsed().as_micros();
+            let now = Instant::now();
+            let replies = burst(&ports)?;
+            measured = json!({"total_us":now.elapsed().as_micros(),"replies":replies});
+        }
+        _ => bail!("Invalid workload arguments"),
+    }
+    steps.push(profile.observations(&services)?);
+    ensure!(hash_file(&kit.join("manifest.json"))? == hash);
+    let replies = measured["replies"].as_array().context("No measurements")?;
+    ensure!(replies.len() == warm.len());
+    let mut matched = prepared;
+    for (actual, expected) in replies.iter().zip(&warm) {
+        matched &= actual["sha256"] == expected["sha256"];
+    }
+    // File hashing is outside both timed windows. Never publish local paths.
+    let mut inputs =
+        json!({"gguf":hash_file(Path::new(model))?,"launcher":hash_file(Path::new(server))?});
+    if let [_, main, _, file] = rest {
+        inputs["main"] = json!(hash_file(Path::new(main))?);
+        inputs["graph"] = json!(hash_file(Path::new(file))?);
+    }
+    let input = digest(format!("{TASK}{PROMPTS:?}").as_bytes());
+    println!(
+        "{}",
+        json!({"schema":1,"revision":manifest["revision"],"manifest":hash,"mode":mode,
+        "context":context,"workload":match rest.len(){0=>"solo",1=>"pair",_=>"render"},
+        "second_context":rest.first().filter(|_|rest.len()==1),
+        "input_sha256":input,"matched":matched,"steps":steps,"measurement":measured,"warmup":warm,"setup_us":before,"inputs":inputs})
+    );
+    if *mode == "pool" {
+        ensure!(
+            steps
+                .iter()
+                .flatten()
+                .any(|app| app["admission"]["pool_requests"]
+                    .as_u64()
+                    .is_some_and(|n| n > 0)),
+            "No pool routing observed"
+        );
+    }
+    ensure!(matched, "Reply changed from warmup");
+    Ok(())
+}

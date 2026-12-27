@@ -19,6 +19,10 @@ fn http(port: u16, path: &str, payload: Option<&V>) -> Result<Vec<u8>> {
         "--max-filesize",
         "67108864",
     ]);
+    // llama.cpp returns HTTP 503 during startup. Poll quietly until ready.
+    if path == "health" && payload.is_none() {
+        c.stderr(Stdio::null());
+    }
     if payload.is_some() {
         c.args([
             "-H",
@@ -46,13 +50,13 @@ fn http(port: u16, path: &str, payload: Option<&V>) -> Result<Vec<u8>> {
     );
     Ok(o.stdout)
 }
-fn api(port: u16, path: &str, body: Option<&V>) -> Result<V> {
+pub(super) fn api(port: u16, path: &str, body: Option<&V>) -> Result<V> {
     Ok(serde_json::from_slice(&http(port, path, body)?)?)
 }
 fn number(v: &V) -> Result<u64> {
     v.as_u64().context("Expected a nonnegative measurement")
 }
-fn check_graph(graph: &V, node: &str, steps: &[u64]) -> Result<u64> {
+pub(super) fn check_graph(graph: &V, node: &str, steps: &[u64]) -> Result<u64> {
     let nodes = graph.as_object().context("Expected an API graph")?;
     ensure!(
         nodes
@@ -105,7 +109,7 @@ fn pixel_digest(data: &[u8]) -> Result<String> {
 }
 // ComfyUI emits execution_success before the queue publishes the final
 // history record. Only poll that receipt. Never repeat a POST on timeout.
-fn wait_receipt(
+pub(super) fn wait_receipt(
     job: &str,
     attempts: usize,
     mut read: impl FnMut() -> Result<V>,
@@ -127,7 +131,7 @@ fn wait_receipt(
     }
     bail!("Job {job} missing from history. Check the original job before retrying.")
 }
-fn frames(port: u16, row: &V) -> Result<Vec<String>> {
+pub(super) fn frames(port: u16, row: &V) -> Result<Vec<String>> {
     let mut hashes = vec![];
     for node in row["outputs"]
         .as_object()

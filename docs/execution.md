@@ -4,6 +4,10 @@ The application owns its CUDA context, addresses and stream order. VRAMShift own
 
 See [the controller loops](controller-refactor.md#automatic-sharing-inside-a-windows-process) for the component boundaries, handoff sequence and [where to add an algorithm](controller-refactor.md#adding-an-algorithm).
 
+## Deciding whether two workers can stay active
+
+The default policy assigns a fixed share to each worker. The [v1 experiment](experiments/57-residency.md#what-the-worker-can-establish) allows unequal shares within the same safety margin. [Lean](../VRAMShift/PairBudget.lean) specifies the budget. The [native worker](../experiment/auto_native.h) checks eligibility and the [platform locks](../experiment/pair_budget.h) enforce the two reservations. If either reservation fails, a worker must obtain exclusive access before proceeding. Growth beyond the reservation requires another admission decision.
+
 ## Trace a request from the outside in
 
 | User requirement | Decision | Evidence the adapter must supply |

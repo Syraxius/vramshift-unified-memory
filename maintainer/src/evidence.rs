@@ -1,6 +1,8 @@
 //! Immutable artifacts from the pre-v1 lab. A hash covers provenance of the
 //! checked-in bytes only. Recompute selected claims from the original samples.
 mod live;
+mod optimization;
+mod residency;
 use super::*;
 use std::collections::BTreeSet;
 fn number(v: &V) -> Result<u64> {
@@ -165,7 +167,7 @@ pub fn verify() -> Result<()> {
     )?;
     println!(
         "{}",
-        json!({"v1":live::verify()?,"historical_files":count,"restart_rounds":rounds.len(),"agent":paired})
+        json!({"archive_replay":optimization::replay()?,"residency":residency::verify()?,"v1":live::verify()?,"historical_files":count,"restart_rounds":rounds.len(),"agent":paired})
     );
     Ok(())
 }
