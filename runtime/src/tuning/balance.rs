@@ -209,7 +209,7 @@ mod tests {
     }
     #[test]
     fn minimize_paired_finish_subject_to_resources_and_digests() -> Result<()> {
-        let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.lake/build/bin/vramshift-policy");
+        let exe = crate::policy::test_program();
         if !exe.is_file() && env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
             return Ok(());
         }

@@ -166,3 +166,15 @@ impl Policy {
         Ok(sample.propose(|q| self.call(q))?.checked_sub(1))
     }
 }
+
+#[cfg(test)]
+pub(crate) fn test_program() -> PathBuf {
+    env::var_os("VRAMSHIFT_POLICY")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../.lake/build/bin/vramshift-policy{}",
+                env::consts::EXE_SUFFIX
+            ))
+        })
+}

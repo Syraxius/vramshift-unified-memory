@@ -12,9 +12,11 @@ use std::{
 
 mod automatic;
 mod catalog;
+mod certification;
 mod cli;
 mod concurrent;
 mod diagnostics;
+mod discovery;
 mod groups;
 mod host;
 mod inspection;
@@ -23,12 +25,15 @@ mod install;
 mod kit;
 #[cfg(unix)]
 mod linux;
+mod migration;
+mod placement;
 mod planning;
 mod policy;
 mod proposer;
 #[cfg(any(windows, test))]
 mod protocol;
 mod recovery;
+mod reporting;
 mod scheduler;
 mod selection;
 mod server;
@@ -45,7 +50,7 @@ mod watch;
 #[cfg(windows)]
 mod windows;
 
-const LIMIT: usize = 1 << 20;
+const LIMIT: usize = vramshift_contracts::MAX_MESSAGE;
 fn root() -> Result<PathBuf> {
     Ok(env::current_exe()?
         .parent()
@@ -195,8 +200,15 @@ fn main() {
             return;
         }
         Some("--guardian") => session::serve().map(|_| V::Null),
+        Some("discover") => discovery::run(&args[1..]),
+        Some("migrate") => migration::run(&args[1..]),
+        Some("auto") if args[1..] == ["setup"] => diagnostics::setup(inherited.as_deref()),
         Some("auto") => automatic::run(&args[1..], inherited.as_deref()),
         Some("--desktop") => read_json(Path::new("-")).and_then(|v| {
+            ensure!(
+                v["protocol"] == vramshift_contracts::PROTOCOL,
+                "Incompatible desktop. Use the matching kit."
+            );
             if v["op"] == "complete_setup" {
                 return automatic::complete_setup(inherited.as_deref());
             }
@@ -208,7 +220,7 @@ fn main() {
                     "Unsupported desktop operation."
                 );
                 if words[0] == "rule" {
-                    diagnostics::require_pass()?;
+                    certification::require_pass()?;
                 }
                 automatic::run(&words, inherited.as_deref())
             } else {
@@ -228,7 +240,10 @@ fn main() {
         _ => cli::parse(&args).and_then(|v| cli::dispatch(v, false)),
     };
     match result {
-        Ok(result) => println!("{}", json!({"result":result})),
+        Ok(result) => println!(
+            "{}",
+            json!({"protocol": vramshift_contracts::PROTOCOL,"result":result})
+        ),
         Err(e) => {
             let error = if e.is::<std::io::Error>() {
                 format!(
@@ -238,7 +253,10 @@ fn main() {
             } else {
                 e.to_string().chars().take(256).collect()
             };
-            println!("{}", json!({"error":error}));
+            println!(
+                "{}",
+                json!({"protocol": vramshift_contracts::PROTOCOL,"error":error})
+            );
             std::process::exit(1)
         }
     }

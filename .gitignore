@@ -26,3 +26,7 @@ desktop/src-tauri/gen/
 apps.v1.json
 desktop/playwright-report/
 !evidence/*.progress.jsonl
+
+apps.v2.json
+/contracts/target/
+/maintainer/target/

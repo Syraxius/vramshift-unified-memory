@@ -1,72 +1,14 @@
-//! A local receipt shared by the tray and CLI. Never persist worker data or
-//! error strings. A different kit, GPU or driver needs a fresh check.
+//! Run checks and enroll only from a current, locally verified receipt.
 use super::*;
-use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use certification::verify_pass;
+use certification::{fingerprint, recent, Receipt, BYTES};
 
-const BYTES: u64 = 3 * 3 * 8 * 1024 * 1024;
-#[derive(Deserialize, Serialize)]
-struct Receipt {
-    fingerprint: String,
-    pid: u32,
-    started: u64,
-    completed: u8,
-    failed: bool,
-    seconds: u64,
-    switches: u64,
-    bytes: u64,
-}
-impl Receipt {
-    fn summary(&self, alive: bool) -> V {
-        let status = if self.failed {
-            "failed"
-        } else if self.completed == 5 && self.bytes == BYTES && self.switches >= 9 {
-            "passed"
-        } else if alive && self.completed < 5 {
-            "running"
-        } else {
-            "interrupted"
-        };
-        json!({"status":status, "completed":self.completed.min(5), "workers":3,
-            "switches":self.switches, "bytes":self.bytes, "checked_at":self.seconds})
-    }
-    fn save(&self) -> Result<()> {
-        catalog::atomic(&data()?.join("gpu-check.json"), &serde_json::to_vec(self)?)
-    }
-}
-fn fingerprint(device: &V) -> Result<String> {
-    let manifest = sha(&read_limited(&root()?.join("manifest.json"))?);
-    Ok(sha(&serde_json::to_vec(&json!([
-        manifest,
-        device["device"],
-        device["driver"],
-        device["total"],
-        device["cards"]
-            .as_array()
-            .map(|c| c.iter().map(|d| &d["uuid"]).collect::<Vec<_>>())
-    ]))?))
-}
-pub fn recent(device: &V) -> Option<V> {
-    let path = data().ok()?.join("gpu-check.json");
-    if !path.is_file() {
-        return None;
-    }
-    let record: Receipt = serde_json::from_value(read_json(&path).ok()?).ok()?;
-    if record.fingerprint != fingerprint(device).ok()? {
-        return None;
-    }
-    Some(record.summary(record.completed < 5 && host::started(record.pid) == Some(record.started)))
-}
-
-pub fn require_pass() -> Result<()> {
-    let device = host::hardware().context("Check the NVIDIA driver and nvidia-smi.")?;
-    verify_pass(recent(&device))
-}
-fn verify_pass(receipt: Option<V>) -> Result<()> {
-    ensure!(
-        receipt.is_some_and(|r| r["status"] == "passed"),
-        "Run Diagnostics or vramshiftctl check-gpu successfully before enabling sharing."
-    );
-    Ok(())
+pub fn setup(inherited: Option<&str>) -> Result<V> {
+    automatic::preflight(&automatic::status()?)?;
+    let receipt = run(true)?;
+    let automatic = automatic::complete_setup(inherited)?;
+    Ok(json!({"gpu_check":receipt,"automatic":automatic}))
 }
 
 pub fn run(first_use: bool) -> Result<V> {
@@ -145,21 +87,7 @@ mod tests {
     use super::*;
     #[test]
     fn desktop_default_matches_lean() {
-        if env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
-            return;
-        }
-        let reference = Command::new("lake")
-            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())
-            .args([
-                "env",
-                "lean",
-                "-DwarningAsError=true",
-                "--run",
-                "tests/Setup.lean",
-            ])
-            .output()
-            .unwrap();
-        assert!(reference.status.success(), "{:?}", reference);
+        let reference = include_bytes!("../../tests/fixtures/setup.bits");
         let dir = tempfile::tempdir().unwrap();
         let opted_out = dir.path().join("disabled");
         let mut results = String::new();
@@ -184,7 +112,7 @@ mod tests {
                 verify_pass(matching).is_ok() && !automatic::has_preference(dir.path()).unwrap();
             results.push(if activate { '1' } else { '0' });
         }
-        assert_eq!(results.as_bytes(), reference.stdout);
+        assert_eq!(results.as_bytes(), reference);
     }
 
     #[test]

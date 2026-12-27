@@ -10,6 +10,8 @@ export type AutoState = {
   apps: {
     name: string;
     pid: number;
+    started?: string;
+    worker_matches?: boolean | null;
     state: string;
     priority: string;
     turns: number;
@@ -178,6 +180,12 @@ export function Automatic({
             </div>
             <div>
               <b>{states[app.state]}</b>
+              {app.worker_matches === false && (
+                <small>Different build. Restart this app after its job finishes.</small>
+              )}
+              {app.worker_matches === null && (
+                <small>Worker version unknown</small>
+              )}
               {app.wait_reason && (app.elapsed_ms ?? 0) >= 2000 && (
                 <small>
                   {waits[app.wait_reason]} ·{" "}

@@ -366,13 +366,13 @@ mod tests {
 
     #[test]
     fn comparison_round_trip_with_live_policy() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let exe = root.join(".lake/build/bin/vramshift-policy");
+        let exe = crate::policy::test_program();
         if !exe.is_file() && env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
             return Ok(());
         }
         let mut policy = policy::Policy::at(exe)?;
-        let mut data: Comparison = read_json_as(&root.join("evidence/paired-handoffs.json"))?;
+        let mut data: Comparison =
+            serde_json::from_str(include_str!("../../evidence/paired-handoffs.json"))?;
         let baseline = data.baseline.name.clone();
         // An apparent speed record with a wrong result must never win.
         data.candidates.truncate(1);
@@ -490,8 +490,7 @@ mod tests {
 
     #[test]
     fn phase_regression_and_unconfirmed_winner_are_rejected() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let exe = root.join(".lake/build/bin/vramshift-policy");
+        let exe = crate::policy::test_program();
         if !exe.is_file() && env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
             return Ok(());
         }

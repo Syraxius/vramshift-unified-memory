@@ -19,37 +19,15 @@ impl Server {
         } else {
             "LLAMA_API_KEY"
         };
-        #[allow(unused_mut)]
-        let mut key = vars
+        let key = vars
             .get(name)
             .cloned()
             .or_else(|| env::var(name).ok())
             .unwrap_or_default();
-        #[allow(unused_mut)]
-        let mut addr = Ipv4Addr::LOCALHOST;
+        let addr = Ipv4Addr::LOCALHOST;
         #[cfg(windows)]
         if a["Adapter"] == "basalt" {
-            key = fs::read_to_string(data()?.parent().unwrap().join("Qwen4-Basalt/basalt.key"))?
-                .trim()
-                .to_owned();
-            ensure!(!key.is_empty(), "Missing Basalt API key");
-            if !a["Arguments"].split_whitespace().any(|w| w == "--loopback") {
-                let tf = Path::new(&a["Folder"])
-                    .ancestors()
-                    .nth(2)
-                    .context("Expected a local Basalt installation")?;
-                let v = read_json(&tf.join("models/basalt_config.json"))?;
-                ensure!(
-                    !tf.join("config/lan-client").exists() && v["server"]["port"] == 8090,
-                    "Use the local Basalt server."
-                );
-                addr = v["server"]["host"]
-                    .as_str()
-                    .context("Missing host")?
-                    .parse()?;
-                // A non-local address cannot be bound by this machine.
-                let _local = std::net::UdpSocket::bind((addr, 0))?;
-            }
+            ensure!(!key.is_empty(),"The external Basalt bridge requires a loopback service and BASALT_API_KEY=@file:PATH.");
         }
         ensure!(!key.contains(['\r', '\n']), "Invalid service key.");
         Ok(Self {

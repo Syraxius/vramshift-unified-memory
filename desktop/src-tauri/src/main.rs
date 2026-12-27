@@ -3,7 +3,6 @@
 use serde_json::{json, Value};
 use std::{
     env,
-    io::Write,
     process::{Command, Stdio},
 };
 use tauri::{
@@ -11,6 +10,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, WindowEvent,
 };
+
+mod exchange;
 
 fn show(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -23,7 +24,7 @@ fn show(app: &tauri::AppHandle) {
     }
 }
 
-fn bridge(request: Value) -> Result<Value, String> {
+fn bridge(mut request: Value) -> Result<Value, String> {
     let exe = env::current_exe().map_err(|e| e.to_string())?;
     let root = exe.parent().ok_or("Cannot locate runtime")?;
     #[cfg(windows)]
@@ -35,8 +36,10 @@ fn bridge(request: Value) -> Result<Value, String> {
     };
     #[cfg(not(windows))]
     let mut cmd = Command::new(root.join("vramshiftctl"));
+    let read_only = request["op"] == "dashboard";
+    request["protocol"] = json!(vramshift_contracts::PROTOCOL);
     let bytes = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
-    if bytes.len() > 1048576 {
+    if bytes.len() > vramshift_contracts::MAX_MESSAGE {
         return Err("Request exceeds 1 MiB".into());
     }
     let mut child = cmd
@@ -44,18 +47,15 @@ fn bridge(request: Value) -> Result<Value, String> {
         .arg("--desktop")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Cannot launch the local controller. {e}"))?;
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&bytes)
-        .map_err(|e| e.to_string())?;
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
-    let value: Value = serde_json::from_slice(&output.stdout)
+    let output = exchange::request(&mut child, bytes, read_only)?;
+    let value: Value = serde_json::from_slice(&output)
         .map_err(|_| "Controller failed. Check the installation of vramshiftctl.")?;
+    if value["protocol"] != vramshift_contracts::PROTOCOL {
+        return Err("Desktop and controller versions differ. Reinstall the matching kit.".into());
+    }
     if let Some(error) = value["error"].as_str() {
         return Err(error.into());
     }

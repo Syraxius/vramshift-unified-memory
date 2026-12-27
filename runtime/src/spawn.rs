@@ -94,32 +94,13 @@ fn environment(
             vars.insert(key, v);
         }
     }
-    let mut target = PathBuf::from(&a["File"]);
+    // A delegated host may pass only the declared engine's pipe handles.
     let forward = a["Adapter"] == "basalt";
-    if forward {
-        let base = Path::new(&a["Folder"]);
-        let tf = base
-            .ancestors()
-            .nth(2)
-            .context("Missing Basalt installation")?;
-        target = base.join("bin/basalt.exe");
-        let pkgs = if tf.join("runtime/python312/.ready").is_file() {
-            tf.join("runtime/python312/packages")
-        } else {
-            base.join(".venv/Lib/site-packages")
-        };
-        vars.insert("PYTHONPATH".into(), pkgs.display().to_string());
-        vars.insert("PYTHONNOUSERSITE".into(), "1".into());
-        vars.insert("PYTHONUTF8".into(), "1".into());
-        vars.insert(
-            "PATH".into(),
-            format!(
-                "{};{}",
-                tf.join("runtime/cuda13").display(),
-                env::var("PATH")?
-            ),
-        );
-    }
+    let target = if forward {
+        Path::new(&a["Folder"]).join("bin/basalt.exe")
+    } else {
+        PathBuf::from(&a["File"])
+    };
     vars.remove("VRAMSHIFT_TRANSFER");
     vars.remove("VRAMSHIFT_HOST_MIB");
     vars.remove("VRAMSHIFT_BACKING_FILE");
@@ -127,8 +108,8 @@ fn environment(
     vars.remove("VRAMSHIFT_RESUME_FILE");
     vars.remove("VRAMSHIFT_RESUME_SHA256");
     vars.extend(catalog::env_vars(a, true)?);
-    vars.remove(planning::CPUS);
-    vars.remove(groups::LANE);
+    vars.remove(placement::CPUS);
+    vars.remove(placement::LANE);
     vars.extend(recovery::app_environment(a));
     let cap: u64 = limits.iter().sum();
     if plan.multi_host {

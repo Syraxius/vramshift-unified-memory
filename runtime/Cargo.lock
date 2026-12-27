@@ -597,8 +597,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "vramshift-contracts"
+version = "1.0.0-alpha.1"
+
+[[package]]
 name = "vramshiftctl"
-version = "0.1.0-alpha.6"
+version = "1.0.0-alpha.1"
 dependencies = [
  "anyhow",
  "getrandom",
@@ -613,6 +617,7 @@ dependencies = [
  "tempfile",
  "url",
  "uuid",
+ "vramshift-contracts",
  "windows-sys",
 ]
 

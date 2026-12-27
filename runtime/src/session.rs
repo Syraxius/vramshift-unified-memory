@@ -139,6 +139,10 @@ pub fn request(cmd: &V) -> Result<V> {
             );
         }
     }
+    ensure!(
+        state["protocol"] == vramshift_contracts::PROTOCOL,
+        "Finish the older supervisor session with its matching controller."
+    );
     let nonce = state["session"]
         .as_str()
         .context("Controller startup timed out.")?;
@@ -156,6 +160,7 @@ pub fn request(cmd: &V) -> Result<V> {
     );
     let ticket = uid();
     let mut mail = cmd.clone();
+    mail["protocol"] = json!(vramshift_contracts::PROTOCOL);
     mail["session"] = json!(nonce);
     mail["ticket"] = json!(&ticket);
     mail["permit"] = state["permit"].clone();
@@ -315,6 +320,10 @@ struct Supervisor {
 }
 impl Supervisor {
     fn apply(&mut self, q: &V) -> Result<Option<V>> {
+        ensure!(
+            q["protocol"] == vramshift_contracts::PROTOCOL,
+            "Incompatible control protocol."
+        );
         ensure!(self.pending.is_none(), "Another command is pending.");
         let ticket = q["ticket"].as_str().context("Missing ticket.")?;
         let id = q["id"].as_str().context("Missing row.")?;
@@ -349,7 +358,7 @@ impl Supervisor {
         ensure!(q["op"] == "start", "Invalid operation.");
         let mut a = {
             let _guard = lock("catalog.lock")?;
-            let rows = catalog::load(&data()?, false)?;
+            let rows = catalog::load(&data()?)?;
             ensure!(
                 q["revision"] == catalog::revision(&rows),
                 "Settings changed. Refresh status."
@@ -530,7 +539,7 @@ pub fn serve() -> Result<()> {
     }
     let pid = std::process::id();
     let nonce = uid();
-    let state = json!({"lane_protocol":1,"pair_protocol":1,"checkpoint_protocol":1,"recovery":recovery::history(),"permit":uid(),"pid":pid,"session":nonce,"created":host::started(pid).context("Missing supervisor identity")?,"instances":{},"transfers":[],"owner":null,"warning":""});
+    let state = json!({"protocol":vramshift_contracts::PROTOCOL,"lane_protocol":1,"pair_protocol":1,"checkpoint_protocol":1,"recovery":recovery::history(),"permit":uid(),"pid":pid,"session":nonce,"created":host::started(pid).context("Missing supervisor identity")?,"instances":{},"transfers":[],"owner":null,"warning":""});
     let mut s = Supervisor {
         state,
         direct: BTreeMap::new(),
@@ -538,7 +547,7 @@ pub fn serve() -> Result<()> {
         pending: None,
         router_lost: false,
     };
-    scheduler::start();
+    scheduler::start()?;
     scheduler::monitor(&mut s.state, true);
     s.publish()?;
     let mut flush = None;

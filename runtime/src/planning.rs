@@ -2,23 +2,7 @@
 //! The preview doesn't reserve hardware or rewrite a command line.
 use super::*;
 
-pub const CPUS: &str = "VRAMSHIFT_CPUS";
-
-pub fn parse(spec: &str) -> Result<u64> {
-    let mut mask = 0;
-    for field in spec.split(',') {
-        ensure!(
-            !field.is_empty() && field.bytes().all(|c| c.is_ascii_digit()),
-            "Expected a comma-separated list of logical CPUs."
-        );
-        let bit = 1u64
-            .checked_shl(field.parse()?)
-            .context("Expected CPU IDs 0–63.")?;
-        ensure!(mask & bit == 0, "Duplicate logical CPU.");
-        mask |= bit;
-    }
-    Ok(mask)
-}
+use crate::placement::{cpu_mask as parse, CPUS};
 
 #[cfg(unix)]
 fn allowed() -> Result<u64> {

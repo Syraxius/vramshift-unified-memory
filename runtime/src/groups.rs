@@ -11,22 +11,10 @@ mod actor;
 mod lanes;
 mod report;
 mod service;
+use crate::placement::{lane, uuid, LANE};
 use actor::{Answer, Slot, Work};
-pub(crate) use lanes::{lane, LANE};
 pub use report::{info, Notice, Operation, Pending, RoutingReport, WorkerReport};
 pub use service::{Change, Service};
-
-pub fn uuid(s: &str) -> Result<String> {
-    let raw = s
-        .strip_prefix("GPU-")
-        .context("Expected a physical GPU UUID.")?;
-    let id = uuid::Uuid::parse_str(raw).context("Invalid GPU UUID.")?;
-    ensure!(
-        raw.eq_ignore_ascii_case(&id.to_string()),
-        "Use a full GPU UUID."
-    );
-    Ok(format!("GPU-{id}"))
-}
 
 // Run in a fresh child so a row's CUDA_DEVICE_ORDER and visibility are
 // interpreted by the driver, without changing the supervisor's environment.

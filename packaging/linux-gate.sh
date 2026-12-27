@@ -5,7 +5,7 @@
 set -euo pipefail
 out=$1
 driver=$2
-flags=()
+flags=(-DVRAMSHIFT_WORKER_ID=\"$(bash packaging/worker-id.sh linux)\")
 if [[ ${3:-} == --graph-pacing ]]; then
     flags+=(-DVRAMSHIFT_GRAPH_PACING)
 elif [[ ${3:-} == --graph-crossover ]]; then

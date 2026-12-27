@@ -50,140 +50,21 @@ struct Worker {
     spill_start: Option<Instant>,
     reused: u64,
 }
-impl Worker {
-    fn notice(&mut self, line: &str) -> Result<()> {
-        match line {
-            "ready" if !self.ready => self.ready = true,
-            "need" if self.ready => {
-                self.pending.get_or_insert_with(Instant::now);
-            }
-            _ if line.starts_with("loaded ") => {
-                let limit = self.windows.pop_front().context("Unsolicited preload.")?;
-                self.prefix = protocol::window_reply(line, "loaded", self.epoch, limit)?;
-            }
-            _ if self.preload_limit.is_some() && line.starts_with("preloaded ") => {
-                self.prefix = protocol::prefix_reply(
-                    line,
-                    "preloaded",
-                    self.epoch,
-                    self.preload_limit.take().unwrap(),
-                )?;
-            }
-            _ if self.preparing && line.starts_with("prepared ") => {
-                let fields = line.split_ascii_whitespace().collect::<Vec<_>>();
-                ensure!(
-                    fields.len() == 3 && fields[1].parse::<u64>()? == self.epoch,
-                    "Stale preparation."
-                );
-                let bytes = fields[2].parse::<u64>()?;
-                ensure!(
-                    bytes <= (16 << 20) && bytes <= self.snapshot.unwrap_or_default().1,
-                    "Invalid staging size."
-                );
-                self.staged += bytes;
-                self.preparing = false;
-            }
-            _ => bail!("Invalid event or CUDA worker fault."),
-        }
-        Ok(())
-    }
-    fn spill(&mut self, limit: u64, window: bool) -> Result<u64> {
-        let start = *self.spill_start.get_or_insert_with(Instant::now);
-        if window {
-            writeln!(self.process.send, "window {} {}", self.epoch, limit >> 20)?;
-        } else {
-            writeln!(self.process.send, "spill {}", self.epoch)?;
-        }
-        loop {
-            let timeout = Duration::from_secs(180)
-                .checked_sub(start.elapsed())
-                .context("Spill timeout.")?;
-            let line = self
-                .process
-                .events
-                .recv_timeout(timeout)
-                .context("Spill disconnected.")?;
-            if window && line.starts_with("windowed ") {
-                return protocol::window_reply(&line, "windowed", self.epoch, limit >> 20);
-            }
-            if !window && line.starts_with("spilled ") {
-                return protocol::prefix_reply(&line, "spilled", self.epoch, limit);
-            }
-            self.notice(&line)?;
-        }
-    }
-    fn exchange(
-        &mut self,
-        action: &str,
-        expected: &str,
-        epoch: u64,
-        keep: Option<u64>,
-    ) -> Result<(String, Report)> {
-        let start = Instant::now();
-        if let Some(mib) = keep {
-            writeln!(self.process.send, "{action} {epoch} {mib}")?;
-        } else {
-            writeln!(self.process.send, "{action} {epoch}")?;
-        }
-        loop {
-            let timeout = Duration::from_secs(180)
-                .checked_sub(start.elapsed())
-                .context("Gate timed out.")?;
-            let line = self
-                .process
-                .events
-                .recv_timeout(timeout)
-                .context("Gate timed out or disconnected.")?;
-            let kind = line.split_ascii_whitespace().next().unwrap_or("");
-            if action == "restore" && kind == "repaired" {
-                ensure!(
-                    !self.repaired && line.trim_end() == format!("repaired {epoch}"),
-                    "Stale repair notice."
-                );
-                self.repaired = true;
-                continue;
-            }
-            if kind == expected
-                || matches!(
-                    (action, kind),
-                    ("restore", "pressure" | "backing")
-                        | ("pause", "busy" | "blocked")
-                        | ("status", "blocked")
-                )
-            {
-                ensure!(
-                    !self.preparing && self.preload_limit.is_none() && self.windows.is_empty(),
-                    "Missing preparation acknowledgement."
-                );
-                let r = Report::parse(&line, kind, epoch, self.cap << 20)?;
-                ensure!(
-                    r.host <= self.host_limit << 20,
-                    "Host extension exceeded its budget."
-                );
-                if matches!(kind, "drained" | "status") {
-                    self.host_used = r.host;
-                }
-                self.report = r;
-                return Ok((kind.into(), r));
-            }
-            self.notice(&line)?;
-        }
-    }
-    fn poll(&mut self) -> Result<()> {
-        ensure!(self.process.alive(), "App exited.");
-        for _ in 0..128 {
-            match self.process.events.try_recv() {
-                Ok(line) => self.notice(&line)?,
-                Err(TryRecvError::Empty) => break,
-                Err(_) => bail!("CUDA gate disconnected."),
-            }
-        }
-        Ok(())
-    }
+mod selection;
+mod transfer;
+mod worker;
+
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum Effect {
+    #[default]
+    Stable,
+    Saving,
+    Restoring,
 }
 
 #[derive(Default)]
 pub struct Engine {
+    effect: Effect,
     workers: BTreeMap<String, Worker>,
     policy: Option<Policy>,
     pub(super) owner: Option<String>,
@@ -200,375 +81,6 @@ pub struct Engine {
 impl Engine {
     fn policy(&mut self) -> &mut Policy {
         self.policy.as_mut().unwrap()
-    }
-    fn command(
-        &mut self,
-        action: &str,
-        expected: &str,
-        state: &mut WorkerReport,
-    ) -> Result<(String, Report)> {
-        let key = self.owner.as_ref().context("Missing owner.")?;
-        let w = self.workers.get_mut(key).context("Missing worker.")?;
-        let policy = self.policy.as_mut().unwrap();
-        policy.permit(action, w.rank)?;
-        let epoch = policy.epoch;
-        let start = w.spill_start.take().unwrap_or_else(Instant::now);
-        let (kind, r) = w.exchange(action, expected, epoch, None)?;
-        let kind = kind.as_str();
-        if kind == "copied" {
-            w.reused += r.layout.1 - r.moved - r.filled;
-        }
-        if matches!(kind, "copied" | "restored") && r.layout.1 > 0 {
-            let ms = start.elapsed().as_millis().max(1);
-            let id = state.rows[key]["row"].clone();
-            let mut ev = json!({"row":id,"job":key,"epoch":epoch,"kind":kind,"ms":ms,
-                "mib":r.moved>>20,"bytes":r.moved,"logical_bytes":r.layout.1,"fill_bytes":r.filled});
-            if w.backing {
-                ev["file_bytes"] = json!(r.disk);
-                w.backed = r.disk;
-            }
-            if kind == "copied" {
-                ev["compared_bytes"] = json!(r.compared);
-                ev["unchanged_bytes"] = json!(r.unchanged);
-                ev["zero_bytes"] = json!(r.zeros);
-                ev["delta_bytes"] = json!(r.delta);
-            } else {
-                ensure!(r.early <= w.prefix, "Unconfirmed preload.");
-                ev["preloaded_bytes"] = json!(r.early);
-                ev["gpu_checked_bytes"] = json!(r.checked);
-                ev["readback_bytes"] = json!(r.layout.1 - r.checked - r.remote);
-                if r.remote != 0 {
-                    ev["remote_bytes"] = json!(r.remote);
-                }
-            }
-            state.transfer(ev);
-        }
-        Ok((kind.into(), r))
-    }
-    fn ack(&mut self, event: &str) -> Result<()> {
-        let rank = self.workers[self.owner.as_ref().unwrap()].rank;
-        self.policy().ack(event, rank)
-    }
-    fn park(&mut self, state: &mut WorkerReport, target: Option<&str>) -> Result<bool> {
-        let (kind, drained) = self.command("pause", "drained", state)?;
-        if kind != "drained" {
-            state.worker(self.owner.as_ref().unwrap(), "safe_point", "waiting");
-            self.phase = "Waiting for safe point";
-            return Ok(false);
-        }
-        self.ack("pause")?;
-        self.ack("drained")?;
-        let key = self.owner.clone().unwrap();
-        let mut layout = drained.layout;
-        self.workers.get_mut(&key).unwrap().adaptive = drained.room.is_some();
-        // Only a peer on the very same physical card can spend retained or
-        // preloaded bytes. A group release must free all optional backing.
-        if let Some(target) = target.filter(|_| !self.multi && !self.partitioned) {
-            if self.workers.len() == 2 && self.workers.values().all(|w| w.retry.is_none()) {
-                // Charge the peer only for its missing allocation budget. A retained
-                // span is acknowledged by both layouts and stays mapped until grant.
-                let peer = &self.workers[target];
-                let peak = peer.cap;
-                let kept = peer.kept >> 20;
-                let mut reserve = peak;
-                if kept > 0 && (256..=20480).contains(&peak) && peer.snapshot.is_some() {
-                    reserve = self
-                        .policy()
-                        .call(&format!("reserve {peak} {kept}"))?
-                        .parse()?;
-                    ensure!(
-                        reserve <= peak && reserve + kept >= peak,
-                        "Invalid resident credit."
-                    );
-                }
-                if let Some((free, movable, need)) = protocol::retention_plan(drained, reserve) {
-                    let limit = self
-                        .policy()
-                        .call(&format!("retain {free} {movable} {need}"))?
-                        .parse::<u64>()?;
-                    ensure!(
-                        limit <= movable.min(free + movable - need),
-                        "Invalid retention budget."
-                    );
-                    if limit > 0 {
-                        let rank = self.workers[&key].rank;
-                        self.policy().permit("keep", rank)?;
-                        let w = self.workers.get_mut(&key).unwrap();
-                        let (_, kept) = w.exchange("keep", "kept", w.epoch, Some(limit))?;
-                        w.kept = protocol::retained_span(drained, kept, limit)?;
-                        layout = kept.layout;
-                    }
-                }
-            }
-            // A partial spill releases physical space, never a lease. Bind
-            // the upload budget to the exact parked peer and its old epoch.
-            let peer_layout = self.workers[target].snapshot.unwrap_or_default();
-            let mut preload = 0;
-            if self.workers[&key].overlap
-                && self.workers[target].overlap
-                && !self.workers[target].backing
-                && self.workers[target].retry.is_none()
-                && (self.workers.len() == 2 || self.workers.values().all(|w| w.kept == 0))
-                && layout.0 > 1
-                && layout.2 >= 128 << 20
-                && peer_layout.2 >= 64 << 20
-            {
-                let rank = self.workers[&key].rank;
-                self.policy().permit("spill", rank)?;
-                let rolling = self.workers[&key].stream
-                    && self.workers[target].stream
-                    && layout.2 >= 1024 << 20;
-                let mut limit = if rolling { 512 << 20 } else { layout.2 / 2 };
-                let mut prior = 0;
-                let mut issued = 0;
-                loop {
-                    let released = self.workers.get_mut(&key).unwrap().spill(limit, rolling)?;
-                    ensure!(
-                        released >= prior && released <= layout.2,
-                        "Invalid release credit."
-                    );
-                    prior = released;
-                    let budget = self
-                        .policy()
-                        .call(&format!("preload {released} {}", peer_layout.2))?
-                        .parse::<u64>()?;
-                    ensure!(
-                        budget <= released.min(peer_layout.2),
-                        "Invalid preload budget."
-                    );
-                    let mib = budget >> 20;
-                    if !rolling {
-                        preload = mib;
-                        break;
-                    }
-                    if mib > issued {
-                        let peer = self.workers.get_mut(target).unwrap();
-                        peer.windows.push_back(mib);
-                        // The FIFO can hold the entire bounded sequence (at most 40 messages).
-                        // A departing peer cannot invalidate an in-progress snapshot.
-                        if writeln!(peer.process.send, "loadto {} {mib}", peer.epoch).is_err() {
-                            break;
-                        }
-                        issued = mib;
-                    }
-                    if limit + (512 << 20) >= layout.2 || issued >= peer_layout.2 >> 20 {
-                        break;
-                    }
-                    limit += 512 << 20;
-                }
-            }
-            // The next worker prepares host buffers in parallel with our save.
-            // Its reply precedes its restore reply on the same FIFO. A dead peer
-            // must not terminate the current owner during a successful save.
-            let peer = self.workers.get_mut(target).unwrap();
-            if preload > 0 {
-                peer.preload_limit = Some(preload << 20);
-                let _ = writeln!(peer.process.send, "preload {} {preload}", peer.epoch);
-            } else if !peer.backing
-                && peer.windows.is_empty()
-                && layout.1 > 0
-                && peer.adaptive
-                && peer.retry.is_none()
-                && !peer.preparing
-                && peer.snapshot.is_some_and(|s| s.1 >= 16 << 20)
-            {
-                peer.preparing = writeln!(peer.process.send, "prepare {}", peer.epoch).is_ok();
-            }
-        }
-        ensure!(
-            self.command("copy", "copied", state)?.1.layout == layout,
-            "Layout changed during save."
-        );
-        self.ack("copied")?;
-        ensure!(
-            self.command("unmap", "parked", state)?.1.layout == layout,
-            "Layout changed during unmap."
-        );
-        self.ack("parked")?;
-        let key = self.owner.take().unwrap();
-        state.cleared(&key, "parked");
-        self.workers.get_mut(&key).unwrap().snapshot = Some(layout);
-        Ok(true)
-    }
-    // Reclaim only optional backing, with every application gate closed.
-    // Never let a stale reply from a parked worker retire a healthy owner.
-    fn trim(&mut self, state: &mut WorkerReport) -> Result<()> {
-        ensure!(self.owner.is_none(), "Cannot trim during an active lease.");
-        let parked = self
-            .workers
-            .iter()
-            .filter(|(_, w)| {
-                w.kept > 0 || w.preload_limit.is_some() || !w.windows.is_empty() || w.prefix > 0
-            })
-            .map(|(k, _)| k.clone())
-            .collect::<Vec<_>>();
-        for key in parked {
-            let epoch = self.workers[&key].epoch;
-            ensure!(
-                self.policy().call(&format!("trim {epoch}"))? == "ok",
-                "Trim refused."
-            );
-            let w = self.workers.get_mut(&key).unwrap();
-            let result = (|| -> Result<()> {
-                let old = w.report;
-                if w.preload_limit.is_some() || !w.windows.is_empty() || w.prefix > 0 {
-                    let (_, dropped) = w.exchange("discard", "discarded", epoch, None)?;
-                    ensure!(
-                        dropped.layout == old.layout,
-                        "Layout changed on preload discard."
-                    );
-                    w.prefix = 0;
-                }
-                if w.kept == 0 {
-                    return Ok(());
-                }
-                let (_, full) = w.exchange("trim", "trimmed", epoch, None)?;
-                ensure!(
-                    protocol::retained_span(full, old, w.cap)? == w.kept,
-                    "Incomplete trim."
-                );
-                w.snapshot = Some(full.layout);
-                w.kept = 0;
-                Ok(())
-            })();
-            if let Err(e) = result {
-                state.worker(&key, "worker_exited", "intervention");
-                self.retire(&key, state)?;
-                state.warning = Some(format!("{key} · {e}").into());
-            }
-        }
-        Ok(())
-    }
-    fn grant(&mut self, key: &str, state: &mut WorkerReport) -> Result<()> {
-        let w = &self.workers[key];
-        let rank = w.rank;
-        let layout = w.snapshot.unwrap_or_default();
-        self.policy().claim(rank)?;
-        self.owner = Some(key.into());
-        let (kind, r) = self.command("restore", "restored", state)?;
-        self.workers.get_mut(key).unwrap().prefix = 0;
-        // Any queued preparation acknowledgement carries the parked epoch.
-        self.workers.get_mut(key).unwrap().epoch = self.policy.as_ref().unwrap().epoch;
-        ensure!(r.layout == layout, "Layout changed during restore.");
-        if matches!(kind.as_str(), "pressure" | "backing") {
-            ensure!(layout.0 > 0, "Invalid pressure report.");
-            self.ack("rollback")?;
-            self.workers.get_mut(key).unwrap().retry =
-                Some(Instant::now() + Duration::from_secs(3));
-            state.worker(
-                key,
-                if kind == "backing" {
-                    "backing_unavailable"
-                } else {
-                    "memory_pressure"
-                },
-                "waiting",
-            );
-            self.retries += 1;
-            self.owner = None;
-            self.trim(state)?;
-            return Ok(());
-        }
-        self.ack("restored")?;
-        ensure!(
-            self.command("open", "opened", state)?.1.layout == layout,
-            "Layout changed before open."
-        );
-        self.policy().opened(rank)?;
-        if layout.0 > 0 {
-            self.restores += 1;
-            self.compared += layout.1
-        }
-        let w = self.workers.get_mut(key).unwrap();
-        if let Some(ts) = w.pending.take() {
-            self.max_wait = self.max_wait.max(ts.elapsed().as_millis());
-        }
-        if std::mem::take(&mut w.repaired) {
-            state.worker(key, "verification_repaired", "recovered");
-        } else {
-            state.cleared(key, "resumed");
-        }
-        w.retry = None;
-        w.last_kept = w.kept;
-        w.kept = 0;
-        self.since = Some(Instant::now());
-        self.phase = "Resident";
-        Ok(())
-    }
-    fn schedule(&mut self, state: &mut WorkerReport) -> Result<()> {
-        let mut waiting = self
-            .workers
-            .iter()
-            .filter_map(|(k, w)| {
-                if self.owner.as_ref() == Some(k) || w.retry.is_some_and(|t| t > Instant::now()) {
-                    return None;
-                }
-                w.pending.map(|since| (k.clone(), w.rank, since))
-            })
-            .collect::<Vec<_>>();
-        if waiting.is_empty()
-            && self
-                .last
-                .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
-        {
-            return Ok(());
-        }
-        self.last = Some(Instant::now());
-        if waiting.is_empty() {
-            // A parked worker can still encounter pressure after a handoff.
-            // Never confuse a failed host probe with a fault in the GPU owner.
-            let keys = self
-                .workers
-                .iter()
-                .filter(|(k, w)| {
-                    w.backing
-                        && w.retry.is_none()
-                        && self.owner.as_ref() != Some(k)
-                        && w.snapshot.is_some_and(|s| s.1 >= 2 << 20)
-                })
-                .map(|(k, _)| k.clone())
-                .collect::<Vec<_>>();
-            for key in keys {
-                let w = self.workers.get_mut(&key).unwrap();
-                match w.exchange("back", "backed", w.epoch, None) {
-                    Ok((_, r)) if Some(r.layout) == w.snapshot => w.backed = r.disk,
-                    _ => {
-                        state.worker(&key, "transfer_failed", "intervention");
-                        self.retire(&key, state)?;
-                        state.warning = Some("Parked worker lost during memory check.".into());
-                    }
-                }
-            }
-        }
-        let (rank, age) = if let Some(key) = &self.owner {
-            let rank = self.workers[key].rank;
-            let (kind, status) = self.command("status", "status", state)?;
-            if kind == "blocked" {
-                state.worker(self.owner.as_ref().unwrap(), "unsupported_path", "waiting");
-                self.phase = "Unsupported CUDA path";
-                return Ok(());
-            }
-            self.phase = "Resident";
-            (rank, status.idle)
-        } else {
-            (0, 0)
-        };
-        waiting.sort_by_key(|row| row.2);
-        let requests = waiting.iter().map(|v| (v.1, v.2)).collect::<Vec<_>>();
-        let elapsed = self.since.map_or(0, |t| t.elapsed().as_millis());
-        if let Some(i) = self.policy().pick(rank, elapsed, age, &requests)? {
-            let cold = self.owner.is_none();
-            if !cold && !self.park(state, Some(&waiting[i].0))? {
-                return Ok(());
-            }
-            if cold || (self.workers.len() > 2 && self.workers.values().any(|w| w.kept > 0)) {
-                self.trim(state)?;
-            }
-            if self.workers.contains_key(&waiting[i].0) {
-                self.grant(&waiting[i].0, state)?;
-            }
-        }
-        Ok(())
     }
     fn update(&self, state: &mut WorkerReport) {
         for (key, w) in &self.workers {
@@ -662,6 +174,7 @@ impl Engine {
         req: Option<&groups::Request>,
         state: &mut WorkerReport,
     ) -> Result<()> {
+        ensure!(self.effect == Effect::Stable, "Unconfirmed transfer.");
         let owner = self.owner.as_ref().context("No confirmed GPU owner.")?;
         let rank = self.workers.get(owner).context("Missing GPU owner.")?.rank;
         let (kind, r) = self.command("status", "status", state)?;
@@ -685,7 +198,10 @@ impl Engine {
         _: Option<&groups::Request>,
         state: &mut WorkerReport,
     ) -> Result<()> {
-        ensure!(self.park(state, None)?, "Waiting for safe point.");
+        self.reconcile(state)?;
+        let result = self.park(state, None);
+        self.reconcile(state)?;
+        ensure!(result?, "Waiting for safe point.");
         self.trim(state)?;
         self.update(state);
         Ok(())
@@ -700,18 +216,25 @@ impl Engine {
         }
         Ok(())
     }
+    /// A failed status poll or selection never withdraws a healthy
+    /// owner. A partially dispatched save/restore fences the entire group
+    /// until this instance is confirmed gone. Never replay that command.
+    fn reconcile(&mut self, state: &mut WorkerReport) -> Result<()> {
+        if self.effect != Effect::Stable {
+            let key = self.owner.clone().context("Transfer lost its owner.")?;
+            state.worker(&key, "transfer_failed", "intervention");
+            self.retire(&key, state)?;
+        }
+        Ok(())
+    }
     pub fn tick(&mut self, state: &mut WorkerReport) -> Result<()> {
         if self.workers.is_empty() {
             return Ok(());
         }
         self.poll(state)?;
+        self.reconcile(state)?;
         if let Err(e) = self.schedule(state) {
-            // An interrupted transition is never retried against an unknown
-            // mapping. Confirm this instance's exit before granting a sibling.
-            if let Some(key) = self.owner.clone() {
-                state.worker(&key, "transfer_failed", "intervention");
-                self.retire(&key, state)?
-            }
+            self.reconcile(state)?;
             return Err(e);
         }
         self.update(state);
@@ -947,6 +470,7 @@ impl Engine {
         w.process.close()?;
         if self.owner.as_deref() == Some(key) {
             self.ack("departed")?;
+            self.effect = Effect::Stable;
             self.owner = None;
         }
         self.workers.remove(key);

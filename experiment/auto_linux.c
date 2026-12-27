@@ -13,19 +13,7 @@
 #include "linux_gate.h"
 #include "warm_linux.h"
 
-enum { RUNNING, LOCKED, PARKED };
-typedef int (*operation)(int, void *);
-
-static int call(unsigned i, void *arg) {
-    operation fn = api[i].target;
-    return fn ? fn(getpid(), arg) : 801;
-}
-
-static int state(void) {
-    int value = -1;
-    int rc = call(I_cuCheckpointProcessGetState, &value);
-    return rc == DEINITIALIZED ? -DEINITIALIZED : rc ? -1 : value;
-}
+#include "checkpoint_linux.h"
 
 static int supported(void) {
     int cards = 0;
@@ -35,7 +23,7 @@ static int supported(void) {
     return count && mem && !count(&cards) && cards == 1 && !mem(&total, 0) && total &&
         api[I_cuCheckpointProcessLock].target && api[I_cuCheckpointProcessCheckpoint].target &&
         api[I_cuCheckpointProcessRestore].target && api[I_cuCheckpointProcessUnlock].target &&
-        state() == RUNNING;
+        observe_checkpoint() == CP_RUNNING;
 }
 
 static int memory_available(void) {
@@ -64,10 +52,109 @@ static void reopen(int preserve_idle) {
     pthread_mutex_unlock(&gate);
 }
 
+/* Only CP_RELEASE can reach here. Return only with a fresh lease. */
+static int exchange_lease(WarmSample candidate) {
+    signal_interest(&candidate);
+    while (!end_turn()) {
+        publish_state("saving", 0, "unlock");
+        usleep(250000);
+    }
+    admission.warm = candidate;
+    uint64_t parked_at = now_ms();
+    show_state("parked", 0);
+    pthread_mutex_lock(&gate);
+    while (!pending) pthread_cond_wait(&changed, &gate);
+    pthread_mutex_unlock(&gate);
+    show_state("waiting", 0);
+    uint64_t elapsed = now_ms() - parked_at;
+    int rested = elapsed >= auto_quiet_ms;
+    if (elapsed < 30) usleep((30 - elapsed) * 1000);
+    while (!take_turn()) {
+        publish_state("waiting", 0, pending_unlock ? "unlock" : "acquire");
+        usleep(250000);
+    }
+    show_state("restoring", 0);
+    return rested;
+}
+
+static int await_running(void) {
+    for (;;) {
+        CheckpointAction step = recover_checkpoint();
+        if (step == CP_ADMIT) return 1;
+        if (step == CP_FINISH) {
+            pthread_mutex_lock(&gate);
+            ended = 1;
+            pthread_cond_broadcast(&changed);
+            pthread_mutex_unlock(&gate);
+            return 0;
+        }
+        if (step == CP_RESTORE) room_for_growth();
+        show_state("retrying", 0);
+        usleep(250000);
+    }
+}
+
+static void validate_offer(WarmSample candidate, int active) {
+    /* The same confirmed lock/drain and verified unlock as a
+       checkpoint, with all mappings still resident. NVML may
+       only run after returning to RUNNING. */
+    WarmSample checked = candidate;
+    sample_linux(&checked);
+    if (!checked.proven || checked.total != candidate.total ||
+        checked.peak != candidate.peak || (active && !still_requested()) ||
+        !share_here(&candidate))
+        decline_offer();
+}
+
+static int choose_checkpoint(int active, uint64_t start, WarmSample *out, int *invite) {
+    /* NVML must run before the lock, but a busy driver can retry
+       several times on one lease. Commit just the released sample. */
+    WarmSample candidate = {0};
+    if (active) {
+        /* We hold both slots. No checkpoint or release is permitted
+           by this path. Check for allocation growth under the fence,
+           then let traffic resume between the two observations. */
+        admission.initial_idle = (IdleProbe){ .tried = 1 };
+        candidate = active_prior(&admission.active_probe);
+        sample_linux(&candidate);
+        unsigned result = active_step(&admission.active_probe, candidate, still_requested(), now_ms());
+        if (result != VALIDATE_ACTIVE) {
+            if (result == REFUSE_ACTIVE) decline_offer();
+            reopen(1);
+            return 0;
+        }
+    } else if (may_sample()) {
+        /* A fast reader could have entered between the activity poll
+           and its fence. Check the final touch after every stripe has
+           drained. Slow calls update activity under the gate. */
+        int initial = first_writer() && !reader_activity();
+        candidate = idle_prior(&admission.initial_idle, admission.warm, initial, activity, now_ms());
+        sample_linux(&candidate);
+        int quiet = now_ms() - activity >= auto_idle_ms[1];
+        if (!admission.initial_idle.tried && now_ms()-start+auto_quiet_ms < quantum &&
+            begin_idle_probe(&admission.initial_idle, candidate,
+                                                   initial, quiet, activity, now_ms())) {
+            /* Keep the previous activity stamp. It is already at least
+               one idle interval old, so even a same-tick call changes it. */
+            reopen(1);
+            return 0;
+        }
+    }
+    unsigned action = active ? INVITE : standby_action(candidate.proven);
+    if (action == STAY) {
+        decline_offer();
+        reopen(1);
+        return 0;
+    }
+    *out = candidate;
+    *invite = action == INVITE;
+    return 1;
+}
+
 static void *scheduler(void *unused) {
     (void)unused;
     depth = 1; /* Only this thread operates the driver's checkpoint API. */
-    int owns = 1, rested = 0, ordinary_drain = 0;
+    int rested = 0, ordinary_drain = 0;
     uint64_t start = now_ms();
     for (;;) {
         usleep(20000);
@@ -115,109 +202,17 @@ static void *scheduler(void *unused) {
             usleep(250000);
             continue;
         }
-        /* NVML must run before the lock, but a busy driver can retry
-           several times on one lease. Commit just the released sample. */
-        WarmSample candidate = {0};
-        if (active) {
-            /* We hold both slots. No checkpoint or release is permitted
-               by this path. Check for allocation growth under the fence,
-               then let traffic resume between the two observations. */
-            admission.initial_idle = (IdleProbe){ .tried = 1 };
-            candidate = active_prior(&admission.active_probe);
-            sample_linux(&candidate);
-            unsigned result = active_step(&admission.active_probe, candidate, still_requested(), now_ms());
-            if (result != VALIDATE_ACTIVE) {
-                if (result == REFUSE_ACTIVE) decline_offer();
-                reopen(1);
-                continue;
-            }
-        } else if (may_sample()) {
-            /* A fast reader could have entered between the activity poll
-               and its fence. Check the final touch after every stripe has
-               drained. Slow calls update activity under the gate. */
-            int initial = first_writer() && !reader_activity();
-            candidate = idle_prior(&admission.initial_idle, admission.warm, initial, activity, now_ms());
-            sample_linux(&candidate);
-            int quiet = now_ms() - activity >= auto_idle_ms[1];
-            if (!admission.initial_idle.tried && now_ms()-start+auto_quiet_ms < quantum &&
-                begin_idle_probe(&admission.initial_idle, candidate,
-                                                       initial, quiet, activity, now_ms())) {
-                /* Keep the previous activity stamp. It is already at least
-                   one idle interval old, so even a same-tick call changes it. */
-                reopen(1);
-                continue;
-            }
-        }
-        unsigned action = active ? INVITE : standby_action(candidate.proven);
-        if (action == STAY) {
-            decline_offer();
-            reopen(1);
-            continue;
-        }
-        int invite = action == INVITE;
+        WarmSample candidate;
+        int invite;
+        if (!choose_checkpoint(active, start, &candidate, &invite)) continue;
         if (!invite) show_state("saving", 0);
-        struct { uint32_t ms, reserved; uint64_t padding[7]; } args = { .ms = 500 };
-        int rc = call(I_cuCheckpointProcessLock, &args);
-        int busy = rc == 600 || rc == 909; /* NOT_READY or TIMEOUT while draining */
-        int locked = !rc && state() == LOCKED;
-        int keep = invite && locked;
-        int saved = locked && !keep && !call(I_cuCheckpointProcessCheckpoint, NULL) && state() == PARKED;
-        int release = authority(owns, saved, 0, 0) == RELEASE_OWNER;
-        if (release) signal_interest(&candidate);
-        if (release) {
-            while (!end_turn()) {
-                publish_state("saving", 0, "unlock");
-                usleep(250000);
-            }
-            owns = 0;
-            admission.warm = candidate;
-            uint64_t parked_at = now_ms();
-            show_state("parked", 0);
-            pthread_mutex_lock(&gate);
-            while (!pending) pthread_cond_wait(&changed, &gate);
-            pthread_mutex_unlock(&gate);
-            show_state("waiting", 0);
-            uint64_t elapsed = now_ms() - parked_at;
-            rested = elapsed >= auto_quiet_ms;
-            if (elapsed < 30) usleep((30 - elapsed) * 1000);
-            while (!(owns = take_turn())) {
-                publish_state("waiting", 0, pending_unlock ? "unlock" : "acquire");
-                usleep(250000);
-            }
-            show_state("restoring", 0);
-        } else {
-            withdraw_interest();
-        }
-        /* Lock/checkpoint failures can also leave the driver locked.
-         * Recover under the lease. Never admit work on an unknown state. */
-        for (;;) {
-            int s = state();
-            if (s == PARKED && !call(I_cuCheckpointProcessRestore, NULL)) s = state();
-            if (s == LOCKED && !call(I_cuCheckpointProcessUnlock, NULL)) s = state();
-            if (s == -DEINITIALIZED) {
-                /* Runtime destructors can call us after CUDA has shut down.
-                 * Return its terminal error without touching old streams. */
-                pthread_mutex_lock(&gate);
-                ended = 1;
-                pthread_cond_broadcast(&changed);
-                pthread_mutex_unlock(&gate);
-                return NULL;
-            }
-            if (authority(owns, 0, s == RUNNING, s < 0) == OPEN_OWNER) break;
-            if (s == PARKED) room_for_growth();
-            show_state("retrying", 0);
-            usleep(250000);
-        }
-        if (keep) {
-            /* The same confirmed lock/drain and verified unlock as a
-               checkpoint, with all mappings still resident. NVML may
-               only run after returning to RUNNING. */
-            WarmSample checked = candidate;
-            sample_linux(&checked);
-            if (!checked.proven || checked.total != candidate.total ||
-                checked.peak != candidate.peak || (active && !still_requested()) ||
-                !share_here(&candidate))
-                decline_offer();
+        DrainResult result = drain_checkpoint(invite);
+        int saved = result.action == CP_RELEASE;
+        if (saved) rested = exchange_lease(candidate);
+        else withdraw_interest();
+        if (!await_running()) return NULL;
+        if (result.action == CP_INVITE) {
+            validate_offer(candidate, active);
             reopen(0);
             show_state("active", 0);
             continue;
@@ -234,19 +229,19 @@ static void *scheduler(void *unused) {
         start = now_ms();
         reopen(0);
         if (saved) ++turns;
-        if (!saved && !busy) break;
+        if (!saved && !result.busy) break;
         show_state("active", 0);
-        if (busy) usleep(250000);
+        if (result.busy) usleep(250000);
     }
     /* No further checkpoint attempts. Keep mappings intact and let the
        driver schedule an opaque process after a confirmed return to RUNNING.
        A failed/unknown restore stays in the recovery loop above. */
     for (;;) {
-        int active = state() == RUNNING;
+        int active = observe_checkpoint() == CP_RUNNING;
         pthread_mutex_lock(&gate);
         pinned = 1;
         int eligible = active && !closed && !ended;
-        int left = eligible && leave_managed_turn(owns, active, pinned, 0);
+        int left = eligible && leave_managed_turn(1, active, pinned, 0);
         if (eligible) {
             requested = 0;
             open_readers();

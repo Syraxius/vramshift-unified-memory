@@ -14,148 +14,10 @@ use std::{
     },
     sync::atomic::{AtomicU32, Ordering::SeqCst},
 };
-// CUDA CUcheckpointLockArgs. Only acquiring the lock has a driver timeout.
-#[repr(C)]
-#[derive(Default)]
-struct LockArgs {
-    timeout_ms: u32,
-    reserved0: u32,
-    reserved1: [u64; 7],
-}
-const RUNNING: i32 = 0;
-const LOCKED: i32 = 1;
-const PARKED: i32 = 2;
-struct Gate {
-    map: std::ptr::NonNull<AtomicU32>,
-}
-impl Drop for Gate {
-    fn drop(&mut self) {
-        unsafe {
-            libc::munmap(self.map.as_ptr().cast(), 16);
-        }
-    }
-}
-impl Gate {
-    fn create() -> Result<(Self, OwnedFd)> {
-        // SAFETY: A dedicated 16-byte, page-aligned shared mapping, owned until
-        // the worker is reaped. linux_activity.c uses the first three atomic
-        // words. The optional managed worker uses the fourth.
-        unsafe {
-            let fd = libc::memfd_create(c"vramshift".as_ptr(), libc::MFD_CLOEXEC);
-            ensure!(fd >= 0, "Cannot create activity counter");
-            let handle = OwnedFd::from_raw_fd(fd);
-            ensure!(libc::ftruncate(fd, 16) == 0, "Cannot size activity counter");
-            let ptr = libc::mmap(
-                std::ptr::null_mut(),
-                16,
-                libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_SHARED,
-                fd,
-                0,
-            );
-            ensure!(ptr != libc::MAP_FAILED, "Cannot map activity counter");
-            Ok((
-                Self {
-                    map: std::ptr::NonNull::new(ptr.cast()).context("Invalid mapping")?,
-                },
-                handle,
-            ))
-        }
-    }
-    fn word(&self, i: usize) -> &AtomicU32 {
-        assert!(i < 4);
-        unsafe { &*self.map.as_ptr().add(i) }
-    }
-    // One guardian, one in-flight request. A timeout never counts as a drain.
-    fn drain_managed(&self) -> Result<()> {
-        const DRAIN: u32 = 2;
-        let m = self.word(3);
-        ensure!(
-            self.word(0).load(SeqCst) == 1 && m.compare_exchange(1, DRAIN, SeqCst, SeqCst).is_ok(),
-            "Managed worker is not ready."
-        );
-        // SAFETY: the shared word is aligned and mapped throughout the wake.
-        unsafe {
-            libc::syscall(libc::SYS_futex, m.as_ptr(), libc::FUTEX_WAKE, 1);
-        }
-        let start = Instant::now();
-        while m.load(SeqCst) == DRAIN && start.elapsed() < Duration::from_secs(15) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        ensure!(
-            m.load(SeqCst) == 1,
-            "CUDA managed transfer failed or timed out."
-        );
-        Ok(())
-    }
-    fn hold(&self, b: bool) {
-        self.word(0).store(b as u32, SeqCst)
-    }
-    fn count(&self) -> u32 {
-        self.word(1).load(SeqCst)
-    }
-}
-struct Driver(libloading::Library);
-impl Driver {
-    fn new() -> Result<Self> {
-        unsafe {
-            let lib = libloading::Library::new("libcuda.so.1")
-                .context("NVIDIA CUDA driver unavailable.")?;
-            ensure!(
-                lib.get::<unsafe extern "C" fn(u32) -> i32>(b"cuInit\0")?(0) == 0,
-                "CUDA initialization failed."
-            );
-            for name in ["GetState", "Lock", "Checkpoint", "Restore", "Unlock"] {
-                let _ = lib
-                    .get::<CudaFn>(format!("cuCheckpointProcess{name}\0").as_bytes())
-                    .context("Driver lacks process checkpoint support.")?;
-            }
-            Ok(Self(lib))
-        }
-    }
-    fn call(&self, worker: &Worker, action: &str) -> Result<i32> {
-        ensure!(worker.alive(), "Worker exited.");
-        if matches!(action, "Checkpoint" | "Restore") {
-            if let Some(storage) = &worker.storage {
-                storage
-                    .borrow_mut()
-                    .operate(worker.engine as i32, action == "Restore")?;
-                return Ok(0);
-            }
-        }
-        let mut state = -1i32;
-        let mut lock = LockArgs {
-            timeout_ms: 1800,
-            ..Default::default()
-        };
-        let arg = if action == "Lock" {
-            std::ptr::addr_of_mut!(lock).cast()
-        } else if action == "GetState" {
-            std::ptr::addr_of_mut!(state).cast()
-        } else {
-            std::ptr::null_mut()
-        };
-        let rc = unsafe {
-            self.0
-                .get::<CudaFn>(format!("cuCheckpointProcess{action}\0").as_bytes())?(
-                worker.engine as i32,
-                arg,
-            )
-        };
-        if action == "GetState" && rc == 3 {
-            bail!("CUDA GetState failed (3). Check that this app loaded its CUDA backend and initialized the GPU.");
-        }
-        ensure!(rc == 0, "CUDA {action} failed ({rc})");
-        Ok(state)
-    }
-    fn expect(&self, w: &Worker, s: i32) -> Result<()> {
-        ensure!(
-            self.call(w, "GetState")? == s,
-            "Unexpected CUDA checkpoint state."
-        );
-        Ok(())
-    }
-}
+mod driver;
+mod gate;
+use driver::{Action, Driver, LOCKED, PARKED, RUNNING};
+use gate::Gate;
 #[path = "checkpoint.rs"]
 mod checkpoint;
 type CudaFn = unsafe extern "C" fn(i32, *mut libc::c_void) -> i32;
@@ -221,8 +83,8 @@ pub fn guard(msg: &str) -> Result<()> {
         cmd.env("CUDA_VISIBLE_DEVICES", plan.ids.join(","));
     }
     let cpus = planning::affinity(&a)?;
-    cmd.env_remove(planning::CPUS)
-        .env_remove(groups::LANE)
+    cmd.env_remove(placement::CPUS)
+        .env_remove(placement::LANE)
         .env_remove("VRAMSHIFT_CHECKPOINT")
         .env_remove("VRAMSHIFT_BACKING_FILE")
         .env_remove("VRAMSHIFT_BACKING_FREE_MIB")
@@ -424,14 +286,26 @@ impl Worker {
         })
     }
 }
+/// Only a pre-admission restore may roll back. After a save or unlock
+/// the next observation cannot authorize replay of the driver operation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PendingEffect {
+    Save,
+    Restore,
+    Admit,
+}
+#[derive(Clone)]
+struct Unconfirmed {
+    key: String,
+    effect: PendingEffect,
+}
 #[derive(Default)]
 pub struct Engine {
     workers: BTreeMap<String, Worker>,
     pub(super) owner: Option<String>,
     // From the first restore call until confirmed admission or rollback,
     // the GPU set cannot be offered to a different engine.
-    uncertain: Option<String>,
-    pending_rollback: bool,
+    uncertain: Option<Unconfirmed>,
     runtime: Option<(Driver, Policy)>,
     since: Option<Instant>,
     retry: Option<Instant>,
@@ -449,45 +323,45 @@ fn record(state: &mut WorkerReport, key: &str, action: &str, epoch: u64, t: Inst
 fn freeze_mode(
     gate: &Gate,
     managed: bool,
-    mut call: impl FnMut(&str) -> Result<i32>,
+    mut call: impl FnMut(Action) -> Result<i32>,
 ) -> Result<()> {
     gate.hold(true);
     ensure!(
-        call("GetState")? == RUNNING,
+        call(Action::GetState)? == RUNNING,
         "Unexpected CUDA checkpoint state."
     );
-    if let Err(e) = call("Lock") {
+    if let Err(e) = call(Action::Lock) {
         // A timeout is retryable only if the driver confirms the worker
         // is still running. Never wake a gate in an ambiguous state.
         ensure!(
-            call("GetState")? == RUNNING,
+            call(Action::GetState)? == RUNNING,
             "Unexpected CUDA checkpoint state."
         );
         gate.hold(false);
         return Err(e);
     }
     ensure!(
-        call("GetState")? == LOCKED,
+        call(Action::GetState)? == LOCKED,
         "Unexpected CUDA checkpoint state."
     );
     if managed {
         return Ok(());
     }
-    if let Err(e) = call("Checkpoint") {
+    if let Err(e) = call(Action::Checkpoint) {
         ensure!(
-            call("GetState")? == LOCKED,
+            call(Action::GetState)? == LOCKED,
             "Unexpected CUDA checkpoint state."
         );
-        call("Unlock")?;
+        call(Action::Unlock)?;
         ensure!(
-            call("GetState")? == RUNNING,
+            call(Action::GetState)? == RUNNING,
             "Unexpected CUDA checkpoint state."
         );
         gate.hold(false);
         return Err(e);
     }
     ensure!(
-        call("GetState")? == PARKED,
+        call(Action::GetState)? == PARKED,
         "Unexpected CUDA checkpoint state."
     );
     Ok(())
@@ -584,7 +458,7 @@ impl Engine {
         }
         let mut pressure = false;
         if let Err(e) = freeze_mode(&w.gate, w.managed, |name| {
-            if check_locked && name == "Checkpoint" {
+            if check_locked && name == Action::Checkpoint {
                 pressure = true;
                 ensure!(
                     fits(p, &host::hardware()?, host::ram()?)?,
@@ -598,8 +472,10 @@ impl Engine {
                 || d.expect(w, RUNNING).is_err()
             {
                 state.worker(&key, "checkpoint_unconfirmed", "intervention");
-                self.uncertain = Some(key.clone());
-                self.pending_rollback = false;
+                self.uncertain = Some(Unconfirmed {
+                    key: key.clone(),
+                    effect: PendingEffect::Save,
+                });
             } else if pressure {
                 state.worker(&key, "memory_pressure", "waiting");
             } else {
@@ -654,9 +530,11 @@ impl Engine {
                 w.plan.cards(&host::hardware()?)?;
                 if !w.managed {
                     d.expect(w, PARKED)?;
-                    self.uncertain = Some(key.into());
-                    self.pending_rollback = true;
-                    d.call(w, "Restore")?;
+                    self.uncertain = Some(Unconfirmed {
+                        key: key.into(),
+                        effect: PendingEffect::Restore,
+                    });
+                    d.call(w, Action::Restore)?;
                 }
                 d.expect(w, LOCKED)?;
             }
@@ -684,16 +562,19 @@ impl Engine {
             }
             p.ack("rollback", rank)?;
             self.uncertain = None;
-            self.pending_rollback = false;
+
             return Err(e);
         }
-        self.uncertain = Some(key.into());
-        self.pending_rollback = false;
+        self.uncertain = Some(Unconfirmed {
+            key: key.into(),
+            effect: PendingEffect::Admit,
+        });
+
         let w = self.workers.get_mut(key).unwrap();
         p.ack("restored", rank)?;
         p.permit("open", rank)?;
         if app.is_none() {
-            d.call(w, "Unlock")?;
+            d.call(w, Action::Unlock)?;
             d.expect(w, RUNNING)?;
         }
         let observed = w.gate.word(2).load(SeqCst) != 0;
@@ -835,10 +716,12 @@ impl Engine {
             ensure!(t.elapsed().as_secs() < 10, "App engine still running.");
             std::thread::sleep(Duration::from_millis(10))
         }
-        if self.owner.as_deref() == Some(key) || self.uncertain.as_deref() == Some(key) {
+        if self.owner.as_deref() == Some(key)
+            || self.uncertain.as_ref().is_some_and(|u| u.key == key)
+        {
             self.runtime.as_mut().unwrap().1.ack("departed", w.rank)?;
             self.uncertain = None;
-            self.pending_rollback = false;
+
             self.owner = None;
         }
         self.workers.remove(key);
@@ -884,22 +767,22 @@ impl Engine {
         }
         Ok(waiting)
     }
-    pub fn tick(&mut self, state: &mut WorkerReport) -> Result<()> {
-        if let Some(key) = self.uncertain.clone() {
+    fn reconcile(&mut self, state: &mut WorkerReport) -> Result<()> {
+        if let Some(Unconfirmed { key, effect }) = self.uncertain.clone() {
             let w = &self.workers[&key];
             if !w.alive() {
                 state.worker(&key, "worker_exited", "intervention");
                 return self.retire(&key, state);
             }
             let (d, p) = self.runtime.as_mut().unwrap();
-            if self.pending_rollback
+            if effect == PendingEffect::Restore
                 && !w.storage.as_ref().is_some_and(|s| s.borrow().incomplete())
                 && d.expect(w, PARKED).is_ok()
             {
                 // Only reconcile a failed restore before admission. Never
                 // repeat Restore or Unlock after an ambiguous completion.
                 p.ack("rollback", w.rank)?;
-                self.pending_rollback = false;
+
                 self.uncertain = None;
                 state.rows.get_mut(&key).expect("live worker row")["gpu"] = json!("Parked");
                 state.worker(&key, "restore_deferred", "waiting");
@@ -922,6 +805,12 @@ impl Engine {
                 "Restore unconfirmed"
             });
             bail!("Unconfirmed GPU restore. Keeping the group reserved.")
+        }
+        Ok(())
+    }
+    pub fn tick(&mut self, state: &mut WorkerReport) -> Result<()> {
+        if self.uncertain.is_some() {
+            return self.reconcile(state);
         }
         if self.workers.is_empty() {
             return Ok(());
@@ -980,9 +869,9 @@ mod tests {
         for final_state in [LOCKED, RUNNING, PARKED, 4] {
             let (gate, _fd) = Gate::create().unwrap();
             let mut script = [
-                ("GetState", RUNNING),
-                ("Lock", 0),
-                ("GetState", final_state),
+                (Action::GetState, RUNNING),
+                (Action::Lock, 0),
+                (Action::GetState, final_state),
             ]
             .into_iter();
             let outcome = freeze_mode(&gate, true, |name| {
@@ -1020,10 +909,9 @@ mod tests {
 
     #[test]
     fn lock_layout_and_checkpoint_recovery() {
-        assert_eq!(size_of::<LockArgs>(), 64);
-        assert_eq!(std::mem::offset_of!(LockArgs, reserved1), 8);
+        driver::verify_abi();
         let (gate, _fd) = Gate::create().unwrap();
-        let exercise = |steps: &[(&str, i32)], success: bool, held: bool| {
+        let exercise = |steps: &[(Action, i32)], success: bool, held: bool| {
             gate.hold(false);
             let mut script = steps.iter();
             let result = freeze_mode(&gate, false, |action| {
@@ -1037,27 +925,39 @@ mod tests {
             assert!(script.next().is_none());
             assert_eq!(gate.word(0).load(SeqCst), u32::from(held));
         };
-        let run = ("GetState", RUNNING);
-        let lock = ("Lock", 0);
-        let locked = ("GetState", LOCKED);
-        let parked = ("GetState", PARKED);
-        let failed = ("Checkpoint", -1);
-        exercise(&[run, lock, locked, ("Checkpoint", 0), parked], true, true);
-        exercise(&[run, ("Lock", -1), run], false, false);
-        exercise(&[run, ("Lock", -1), locked], false, true);
+        let run = (Action::GetState, RUNNING);
+        let lock = (Action::Lock, 0);
+        let locked = (Action::GetState, LOCKED);
+        let parked = (Action::GetState, PARKED);
+        let failed = (Action::Checkpoint, -1);
         exercise(
-            &[run, lock, locked, failed, locked, ("Unlock", 0), run],
+            &[run, lock, locked, (Action::Checkpoint, 0), parked],
+            true,
+            true,
+        );
+        exercise(&[run, (Action::Lock, -1), run], false, false);
+        exercise(&[run, (Action::Lock, -1), locked], false, true);
+        exercise(
+            &[run, lock, locked, failed, locked, (Action::Unlock, 0), run],
             false,
             false,
         );
         exercise(&[run, lock, locked, failed, parked], false, true);
         // A failed custom save may leave CUDA in CHECKPOINTING. Never unlock it.
-        exercise(&[run, lock, locked, failed, ("GetState", 4)], false, true);
         exercise(
-            &[run, lock, locked, failed, locked, ("Unlock", -1)],
+            &[run, lock, locked, failed, (Action::GetState, 4)],
             false,
             true,
         );
-        exercise(&[run, lock, locked, ("Checkpoint", 0), run], false, true);
+        exercise(
+            &[run, lock, locked, failed, locked, (Action::Unlock, -1)],
+            false,
+            true,
+        );
+        exercise(
+            &[run, lock, locked, (Action::Checkpoint, 0), run],
+            false,
+            true,
+        );
     }
 }

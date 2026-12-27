@@ -3,30 +3,6 @@
 //! application handles and any other memory which survives a handoff.
 use super::*;
 
-pub(crate) const LANE: &str = "VRAMSHIFT_LANE";
-
-pub(crate) fn lane(value: &str) -> Result<(Option<u64>, u64)> {
-    let (id, residual) = value
-        .split_once(':')
-        .context("Expected auto:PARKED_MIB or LANE:PARKED_MIB.")?;
-    let id = if id == "auto" {
-        None
-    } else {
-        let n = id.parse::<u64>()?;
-        ensure!(
-            (1..=32).contains(&n) && n.to_string() == id,
-            "Use lane 1–32 or auto."
-        );
-        Some(n)
-    };
-    let n = residual.parse::<u64>()?;
-    ensure!(
-        (1..=20480).contains(&n) && n.to_string() == residual,
-        "Use a measured parked bound in MiB."
-    );
-    Ok((id, n))
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct Member {
     pub slot: u64,
@@ -308,7 +284,7 @@ mod tests {
 
     #[test]
     fn envelope_engine_agrees_with_lean() -> Result<()> {
-        let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.lake/build/bin/vramshift-policy");
+        let exe = crate::policy::test_program();
         if !exe.is_file() && env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
             return Ok(());
         }

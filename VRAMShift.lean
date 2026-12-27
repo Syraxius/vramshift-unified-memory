@@ -1,3 +1,4 @@
+import VRAMShift.Checkpoint
 import VRAMShift.Pool
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow

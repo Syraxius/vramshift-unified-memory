@@ -1,5 +1,5 @@
-//! v1 is shared with the legacy launcher. A revision is the digest of Python's
-//! sorted, ASCII-only JSON including its separators, not the on-disk bytes.
+//! The v2 catalog retains the original canonical, sorted ASCII revision
+//! format so preview hashes stay stable across an explicit import.
 use crate::*;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -259,16 +259,16 @@ pub fn env_vars(a: &App, expand: bool) -> Result<App> {
             );
             continue;
         }
-        if k == planning::CPUS {
-            planning::parse(v)?;
+        if k == placement::CPUS {
+            placement::cpu_mask(v)?;
             ensure!(
                 a["Standalone"] == "false" && out.insert(k, v.to_owned()).is_none(),
                 "Use a single VRAMSHIFT_CPUS setting on a shared row."
             );
             continue;
         }
-        if k == groups::LANE {
-            groups::lane(v)?;
+        if k == placement::LANE {
+            placement::lane(v)?;
             ensure!(
                 a["Standalone"] == "false" && out.insert(k, v.to_string()).is_none(),
                 "Set VRAMSHIFT_LANE only once, on a shared app."
@@ -381,8 +381,8 @@ pub fn env_vars(a: &App, expand: bool) -> Result<App> {
         out.insert(k, val);
     }
     let disk = out.contains_key("VRAMSHIFT_BACKING_FILE");
-    if let Some(spec) = out.get(groups::LANE) {
-        let (_, parked) = groups::lane(spec)?;
+    if let Some(spec) = out.get(placement::LANE) {
+        let (_, parked) = placement::lane(spec)?;
         ensure!(
             !a.contains_key("Exclusive")
                 && !out.contains_key("VRAMSHIFT_HOST_MIB")
@@ -518,80 +518,31 @@ pub fn checked(rows: Vec<App>) -> Result<Vec<App>> {
     }
     Ok(rows)
 }
-pub fn load(home: &Path, migrate: bool) -> Result<Vec<App>> {
-    let path = home.join("apps.v1.json");
-    if path.try_exists()? {
-        #[derive(Deserialize)]
-        struct Data {
-            schema: u32,
-            apps: Vec<App>,
-        }
-        let data: Data =
-            serde_json::from_slice(&read_limited(&path)?).context("Invalid catalog")?;
-        ensure!(data.schema == 1, "Unsupported catalog version.");
-        return checked(data.apps);
-    }
-    let xml = home.join("apps.xml");
-    if !xml.try_exists()? {
+pub const CURRENT: &str = "apps.v2.json";
+
+pub fn load(home: &Path) -> Result<Vec<App>> {
+    let path = home.join(CURRENT);
+    if !path.try_exists()? {
         return Ok(vec![]);
     }
-    ensure!(migrate, "Run status once to migrate the XML catalog.");
-    let bytes = read_limited(&xml)?;
-    let s = std::str::from_utf8(&bytes)?.trim_start_matches('\u{feff}');
-    let mut reader = quick_xml::Reader::from_str(s);
-    let mut rows = vec![];
-    let mut row = App::new();
-    let mut depth = 0;
-    let mut seen = false;
-    use quick_xml::events::Event;
-    reader.config_mut().expand_empty_elements = true;
-    loop {
-        match reader.read_event()? {
-            Event::Start(e) => {
-                let key = e.name().as_ref().to_owned();
-                match depth {
-                    0 => {
-                        ensure!(key == "ArrayOfPreset" && !seen, "Invalid XML catalog");
-                        seen = true;
-                        depth = 1
-                    }
-                    1 => {
-                        ensure!(key == "Preset", "Invalid XML row");
-                        row.clear();
-                        depth = 2
-                    }
-                    2 => {
-                        let value = reader.read_text(e.name())?;
-                        ensure!(
-                            row.insert(key, quick_xml::escape::unescape(&value)?.into_owned())
-                                .is_none(),
-                            "Duplicate field"
-                        );
-                    }
-                    _ => unreachable!(),
-                }
-            }
-            Event::End(_) => {
-                if depth == 2 {
-                    rows.push(std::mem::take(&mut row));
-                }
-                depth -= 1
-            }
-            Event::Eof => break,
-            Event::Decl(_) | Event::Comment(_) => (),
-            Event::Text(e) if e.as_ref().trim().is_empty() => (),
-            _ => bail!("Unexpected XML content"),
-        }
+    #[derive(Deserialize)]
+    struct Data {
+        schema: u32,
+        apps: Vec<App>,
     }
-    ensure!(seen && depth == 0, "Incomplete XML catalog.");
-    let rows = checked(rows)?;
-    save(home, &rows)?;
-    Ok(rows)
+    let data: Data = serde_json::from_slice(&read_limited(&path)?).context("Invalid catalog")?;
+    ensure!(
+        data.schema == vramshift_contracts::CATALOG,
+        "Unsupported catalog version."
+    );
+    checked(data.apps)
 }
 pub fn save(home: &Path, rows: &[App]) -> Result<()> {
-    let bytes = serde_json::to_vec_pretty(&json!({"schema":1,"apps":checked(rows.to_vec())?}))?;
+    let bytes = serde_json::to_vec_pretty(
+        &json!({"schema":vramshift_contracts::CATALOG,"apps":checked(rows.to_vec())?}),
+    )?;
     ensure!(bytes.len() <= LIMIT, "Catalog exceeds 1 MiB.");
-    atomic(&home.join("apps.v1.json"), &bytes)
+    atomic(&home.join(CURRENT), &bytes)
 }
 pub fn get<'a>(rows: &'a [App], id: &str) -> Result<&'a App> {
     rows.iter()

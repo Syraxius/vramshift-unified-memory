@@ -239,13 +239,14 @@ fn xml_migrates_once_and_preserves_bytes() {
     let path = dir.path().join("apps.xml");
     let xml="<ArrayOfPreset><Preset><Id>a</Id><Name>A &amp; B</Name><File>app</File><Folder>dir</Folder><Arguments/></Preset></ArrayOfPreset>";
     fs::write(&path, xml).unwrap();
-    assert!(catalog::load(dir.path(), false).is_err());
-    let rows = catalog::load(dir.path(), true).unwrap();
+    assert!(catalog::load(dir.path()).unwrap().is_empty());
+    migration::test_apply(dir.path()).unwrap();
+    let rows = catalog::load(dir.path()).unwrap();
     assert_eq!(rows[0]["Name"], "A & B");
     assert_eq!(rows[0]["Arguments"], "");
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
     fs::write(&path, "invalid").unwrap();
-    assert_eq!(catalog::load(dir.path(), false).unwrap(), rows);
+    assert_eq!(catalog::load(dir.path()).unwrap(), rows);
 }
 #[test]
 fn invalid_configuration_does_not_overwrite() {
@@ -255,7 +256,7 @@ fn invalid_configuration_does_not_overwrite() {
     let mut invalid = row();
     invalid.insert("Unknown".into(), "value".into());
     assert!(catalog::save(dir.path(), &[invalid]).is_err());
-    assert_eq!(catalog::load(dir.path(), true).unwrap(), [row()]);
+    assert_eq!(catalog::load(dir.path()).unwrap(), [row()]);
 }
 #[test]
 fn rejects_duplicate_xml_keys_and_future_schemas() {
@@ -265,12 +266,12 @@ fn rejects_duplicate_xml_keys_and_future_schemas() {
         "<ArrayOfPreset><Preset><Id>a</Id><Id>b</Id></Preset></ArrayOfPreset>",
     )
     .unwrap();
-    assert!(catalog::load(dir.path(), true).is_err());
+    assert!(migration::test_apply(dir.path()).is_err());
     let path = dir.path().join("apps.v1.json");
     assert!(!path.exists());
     let future = r#"{"schema":2,"apps":[]}"#;
     fs::write(&path, future).unwrap();
-    assert!(catalog::load(dir.path(), true).is_err());
+    assert!(migration::test_apply(dir.path()).is_err());
     assert_eq!(fs::read_to_string(path).unwrap(), future);
 }
 #[test]
@@ -394,7 +395,7 @@ fn changed_manifest_entry_is_rejected() {
 #[test]
 #[cfg(unix)]
 fn lean_recovery_preserves_authorized_phase() -> Result<()> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.lake/build/bin/vramshift-policy");
+    let path = crate::policy::test_program();
     if !path.is_file() && env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
         return Ok(());
     }

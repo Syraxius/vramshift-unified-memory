@@ -11,7 +11,7 @@ fn inventory(base: &Path) -> Result<(String, V)> {
         (has("VRAMShift") ^ has("NVSwitchboard"))
             && (has("build/vramshift-policy") ^ has("build/nvsb"))
             && has("build/activity.so")
-            && (has("experiment/launcher.py") || has("vramshiftctl")),
+            && has("vramshiftctl"),
         "Incomplete Linux package."
     );
     Ok((digest[..16].into(), manifest))

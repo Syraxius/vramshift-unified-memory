@@ -1,3 +1,4 @@
+import VRAMShift.Checkpoint
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow
 import VRAMShift.Execution
@@ -41,7 +42,7 @@ def main : IO Unit := do
   IO.println ("static const unsigned pace_candidate[] = {" ++ String.intercalate ", "
     ((fourFlags VRAMShift.Pacing.candidate).map toString) ++ "};")
   IO.println "#endif"
-  for (name, values) in [("active_request", fourFlags activeRequest), ("active_step", activeTable),
+  for (name, values) in [("checkpoint_step", VRAMShift.Checkpoint.table), ("active_request", fourFlags activeRequest), ("active_step", activeTable),
                          ("active_accept", fourFlags activeAccept), ("demand_due", fourFlags demandDue), ("standby", standbyTable),
                          ("share_here", fourFlags shareHere), ("initial_probe", fourFlags initialProbe),
                          ("idle_prior", fourFlags idlePrior), ("poll", pollTable), ("sample", sampleTable), ("pair_ok", pairTable), ("idle_ms", idleTable), ("trim", trimTable), ("quantum", (List.range 3).map quantum), ("due", dueTable), ("close", closeTable),

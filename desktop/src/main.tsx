@@ -233,7 +233,8 @@ function Dashboard() {
       setChecking(false);
     }
   }
-  const sequence = useRef(0),
+  const pending = useRef<Promise<void> | null>(null),
+    refreshAgain = useRef(false),
     first = useRef(true),
     completing = useRef(false),
     attempted = useRef(false);
@@ -241,12 +242,28 @@ function Dashboard() {
   const [activity, record] = useState<
     { pid: number; name: string; state: string; turns: number; time: string }[]
   >([]);
-  async function refresh() {
+  // A timer tick never queues another child. Mutations request one
+  // trailing read so an older observation cannot undo the user's change.
+  function refresh() {
+    if (pending.current) {
+      refreshAgain.current = true;
+      return pending.current;
+    }
+    pending.current = (async () => {
+      do {
+        refreshAgain.current = false;
+        await readDashboard();
+      } while (refreshAgain.current);
+    })().finally(() => {
+      pending.current = null;
+    });
+    return pending.current;
+  }
+  async function readDashboard() {
     if (completing.current) return;
-    const id = ++sequence.current;
     try {
       const data = await operation<Board>("dashboard");
-      if (id !== sequence.current) return;
+      if (refreshAgain.current) return;
       // A matching CLI check also counts. Avoid modifying preferences during
       // installation, read-only polling, a failed check or a scoped trial.
       if (
@@ -272,7 +289,7 @@ function Dashboard() {
           (a) =>
             !before.some(
               (b) =>
-                a.pid === b.pid &&
+                a.pid === b.pid && a.started === b.started &&
                 a.name === b.name &&
                 a.state === b.state &&
                 a.turns === b.turns,
@@ -280,7 +297,7 @@ function Dashboard() {
         );
         const ended = before
           .filter(
-            (a) => !apps.some((b) => a.pid === b.pid && a.name === b.name),
+            (a) => !apps.some((b) => a.pid === b.pid && a.started === b.started && a.name === b.name),
           )
           .map((a) => ({ ...a, state: "exited" }));
         if (changes.length || ended.length) {
@@ -329,7 +346,9 @@ function Dashboard() {
   }, []);
   useEffect(() => {
     if (!checking) void refresh();
-    const t = setInterval(refresh, checking ? 600 : 2600);
+    const t = setInterval(() => {
+      if (!pending.current) void refresh();
+    }, checking ? 600 : 2600);
     return () => clearInterval(t);
   }, [checking]);
   const device = board?.device,

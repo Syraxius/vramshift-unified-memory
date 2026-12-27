@@ -3,6 +3,9 @@ use catalog::{binding, get, normalize, port, revision, validate, App};
 
 pub const HELP: &str = "vramshiftctl — VRAMShift Unified Memory local JSON controls
   status
+  discover [--root FOLDER]...
+  migrate inspect|preview
+  migrate apply|rollback --preview HASH
   auto status
   auto setup
   auto enable [--session]
@@ -196,7 +199,7 @@ fn list(rows: &[App], state: &V, desktop: bool) -> Result<V> {
     let mut events = state["transfers"].as_array().cloned().unwrap_or_default();
     events.drain(..events.len().saturating_sub(32));
     let mut v = json!({"platform":host::OS,"revision":revision(rows),"rows":result,"device":host::device().unwrap_or(json!({})),"lab":host::lab()});
-    v["gpu_check"] = json!(diagnostics::recent(&v["device"]));
+    v["gpu_check"] = json!(certification::recent(&v["device"]));
     for key in ["recovery", "adaptive", "scheduler"] {
         if state[key].is_object() {
             v[key] = state[key].clone();
@@ -209,9 +212,6 @@ fn list(rows: &[App], state: &V, desktop: bool) -> Result<V> {
         v["automatic"] = automatic::status().unwrap_or_else(|e| json!({"error":e.to_string()}));
         v["events"] = V::Array(events);
         v["warning"] = json!(state["warning"].as_str().unwrap_or_default());
-        if cfg!(windows) {
-            v["basaltHost"] = json!(root()?.join("experiment/basalt_host.py"));
-        }
     } else {
         for event in &mut events {
             if let Some(event) = event.as_object_mut() {
@@ -271,7 +271,7 @@ fn dashboard() -> Result<V> {
         .map_or(&[][..], |s| &s[s.len().saturating_sub(32)..]);
     Ok(json!({
         "platform":host::OS, "device":device, "automatic":automatic,
-        "gpu_check":diagnostics::recent(&device), "lab":host::lab(), "active_pids":pids,
+        "gpu_check":certification::recent(&device), "lab":host::lab(), "active_pids":pids,
         "events":events, "warning":state["warning"].as_str().unwrap_or_default(),
         "pending_operations":state["pending_operations"],"recovery":state["recovery"]
     }))
@@ -282,7 +282,7 @@ pub fn dispatch(q: V, desktop: bool) -> Result<V> {
     match op {
         "dashboard" if desktop => return dashboard(),
         "check_gpu" => return diagnostics::run(desktop && q["first_use"] == true),
-        "export" => return host::export(&session::snapshot()?),
+        "export" => return reporting::export(&session::snapshot()?),
         _ => (),
     }
     let id = q["id"].as_str().unwrap_or_default();
@@ -295,7 +295,7 @@ pub fn dispatch(q: V, desktop: bool) -> Result<V> {
         None
     };
     let _guard = lock("catalog.lock")?;
-    let mut rows = catalog::load(&home, !matches!(op, "add" | "apply" | "preview"))?;
+    let mut rows = catalog::load(&home)?;
     if matches!(op, "add" | "save" | "start" | "update" | "remove") {
         ensure!(
             q["revision"] == revision(&rows),
@@ -309,7 +309,11 @@ pub fn dispatch(q: V, desktop: bool) -> Result<V> {
     let instances = state["instances"].as_object().context("Invalid session")?;
     let live = instances.values().find(|x| x["row"] == id);
     match op {
-        "list" | "status" => list(&rows, &state, desktop),
+        "list" | "status" => {
+            let mut view = list(&rows, &state, desktop)?;
+            view["legacy_catalog"] = json!(migration::source(&home)?.is_some());
+            Ok(view)
+        }
         "get" => {
             let mut a = get(&rows, id)?.clone();
             let result = list(&[a.clone()], &state, false)?;
@@ -397,7 +401,7 @@ pub fn dispatch(q: V, desktop: bool) -> Result<V> {
                     request["checkpoint"] = q["checkpoint"].clone();
                 }
                 if a["Standalone"] == "false" {
-                    if catalog::env_vars(a, false)?.contains_key(groups::LANE) {
+                    if catalog::env_vars(a, false)?.contains_key(placement::LANE) {
                         request["lanes"] = json!(true);
                     }
                     host::ensure_idle_lab()?;

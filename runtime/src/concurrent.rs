@@ -202,7 +202,7 @@ pub fn key(first: &str, second: &str, hw: &V) -> Result<String> {
 
 pub fn local_key(a: &str, b: &str) -> Result<V> {
     let _guard = lock("catalog.lock")?;
-    let rows = catalog::load(&data()?, false)?;
+    let rows = catalog::load(&data()?)?;
     let first = catalog::get(&rows, a)?;
     let second = catalog::get(&rows, b)?;
     ensure!(
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn pair_votes_and_live_admission() -> Result<()> {
-        let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.lake/build/bin/vramshift-policy");
+        let exe = crate::policy::test_program();
         if !exe.is_file() && env::var_os("VRAMSHIFT_TEST_LEAN").is_none() {
             return Ok(());
         }

@@ -8,7 +8,7 @@ pub fn inventory(base: &Path) -> Result<(V, String)> {
     let parent = base.canonicalize()?;
     let files = manifest["files"].as_object().context("Invalid manifest.")?;
     ensure!(
-        manifest["schema"] == 1 && !files.is_empty(),
+        matches!(manifest["schema"].as_u64(), Some(1) | Some(2)) && !files.is_empty(),
         "Invalid package."
     );
     for (name, digest) in files {
@@ -30,7 +30,15 @@ pub fn inventory(base: &Path) -> Result<(V, String)> {
 pub fn verify() -> Result<V> {
     let base = root()?;
     let (manifest, digest) = inventory(&base)?;
+    ensure!(
+        manifest["schema"] == vramshift_contracts::MANIFEST
+            && manifest["protocol"] == vramshift_contracts::PROTOCOL
+            && manifest["version"] == vramshift_contracts::RELEASE
+            && manifest["controller"] == "rust-v2",
+        "Incompatible controller package."
+    );
     for name in [
+        "build/worker.id".to_string(),
         format!("build/vramshift-policy{}", env::consts::EXE_SUFFIX),
         format!("vramshiftctl{}", env::consts::EXE_SUFFIX),
         String::from(if cfg!(windows) {

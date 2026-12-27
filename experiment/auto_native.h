@@ -17,6 +17,9 @@
 #include "execution.h"
 #endif
 
+#ifndef VRAMSHIFT_WORKER_ID
+#define VRAMSHIFT_WORKER_ID "unknown"
+#endif
 static char program[1024], priority[8] = "normal";
 static unsigned quantum, turns;
 static int automatic;
@@ -469,7 +472,7 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
         last_reason = reason;
     }
     char text[1408];
-    int size = snprintf(text, sizeof text, "%s\t%s\t%u\t%zu\t%s\ndetail1 %s %llu %s\n",
+    int size = snprintf(text, sizeof text, "%s\t%s\t%u\t%zu\t%s\ndetail1 %s %llu %s\nworker2 " VRAMSHIFT_WORKER_ID "\n",
         state, priority, turns, mib, program, reason, (unsigned long long)since,
         recovery_label(recovery_result()));
     if (size < 1 || size >= (int)sizeof text) return;
@@ -524,8 +527,13 @@ static int registration(void) {
     if (!FILE_OK(waiters)) return 0;
     char file[64];
     snprintf(file, sizeof file, "app-%d", getpid());
-    row = open_auto_file(file, 1);
-    if (!FILE_OK(row) || !acquire(row, 1, 0)) return 0;
+    /* Publish a locked inode atomically. A read-only status probe may
+       hold a stale inode for this PID and must never prevent enrollment. */
+    char staging[64];
+    snprintf(staging, sizeof staging, ".joining-%d", getpid());
+    row = open_auto_file(staging, 1);
+    if (!FILE_OK(row) || !acquire(row, 1, 0) ||
+        renameat(directory_fd, staging, directory_fd, file)) return 0;
 #endif
     if (!FILE_OK(lease) || !FILE_OK(demand) || !FILE_OK(row)) return 0;
     automatic = 1;

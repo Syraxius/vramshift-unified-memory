@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
+worker_id=$(bash packaging/worker-id.sh windows)
 include=${CUDA_INCLUDE:-'/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.3/include'}
 rev=c3fcafdc10146beb5919319d0683e44e3c30d537 # MinHook v1.3.4
 sha=31757833475be039c16359d4e276e718db6ba2ba61a6b870053a112106015822
@@ -68,9 +69,10 @@ if [[ " $* " == *" --inference "* ]]; then
             "$mh"/src/{buffer,hook,trampoline,hde/hde64}.c -lshell32 -o build/nvsb-costs.dll
     fi
     zig cc -target x86_64-windows-gnu -std=gnu11 -O2 -g0 -Wall -Wextra -Werror -I"$include" \
-        -DNVSB_INFERENCE -DNVSB_APP -DVRAMSHIFT_RETURN_WINDOW -I"$mh/include" -c experiment/live_windows.c -o build/apps.obj
+        -DNVSB_INFERENCE -DNVSB_APP -DVRAMSHIFT_RETURN_WINDOW -DVRAMSHIFT_WORKER_ID=\"$worker_id\" -I"$mh/include" -c experiment/live_windows.c -o build/apps.obj
     zig cc -target x86_64-windows-gnu -O2 -shared build/apps.obj \
         "$mh"/src/{buffer,hook,trampoline,hde/hde64}.c -lshell32 -o build/nvsb-apps.dll
+    echo "$worker_id" > build/nvsb-apps.id
     # Keep the old pressure-test filename as an alias of the packaged worker.
     if [[ " $* " == *" --return-window "* ]]; then
         cp build/nvsb-apps.dll build/nvsb-return-window.dll
