@@ -36,6 +36,16 @@ static inline uint64_t window_request(uint64_t limit, uint64_t peak) {
     return peak > burst ? peak : burst;
 }
 
+/* A retained suffix still spends a separate return-window reservation.
+ * Never combine it with a pair grant. A large fully parked client may
+ * qualify on measured demand. Reject a transiently released arena. */
+static inline int window_blocks_pair(int adaptive_mode, int retained_mapping,
+                                      uint64_t limit, uint64_t high, uint64_t now) {
+    uint64_t peak = window_mib(high);
+    return retained_mapping || (!adaptive_mode && window_large(limit, peak)) ||
+        (window_request(limit, peak) && now < high / 2);
+}
+
 static inline uint64_t window_room(uint64_t limit, uint64_t mine, uint64_t other) {
     return window_large(limit, mine) && window_large(limit, other) ? limit - other : 0;
 }

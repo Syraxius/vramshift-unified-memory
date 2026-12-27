@@ -21,6 +21,17 @@ export type AutoState = {
     elapsed_ms?: number;
     recovery_stage?: string;
     last_memory_outcome?: string;
+    admission?: {
+      policy: "fixed" | "adaptive";
+      reason: string;
+      peak_bytes: number;
+      reserved_bytes: number;
+      grants: number;
+      conflicts: number;
+      growth: number;
+      preflights: number;
+      deferred: number;
+    };
   }[];
   rules: Record<string, string>;
 };
@@ -37,6 +48,19 @@ export const states: Record<string, string> = {
   resident: "Stays resident",
   bypassed: "Native CUDA",
 };
+const admissionReasons: Record<string, string> = {
+  sampling: "Measuring GPU memory",
+  unstable: "Waiting for a stable memory estimate",
+  oversize: "Working set exceeds the sharing budget",
+  reserved: "Reserved a share of GPU memory",
+  conflict: "Could not reserve both memory ranges",
+  growth: "An allocation needed more room",
+  recheck: "The app checked available memory",
+  busy: "Waiting for a free slot or a queued app",
+  cooldown: "Waiting before trying to share again",
+  restore_low: "Too little free memory to restore alongside another app",
+};
+
 const waits: Record<string, string> = {
   lease: "Waiting for another app to yield",
   acquire: "Waiting to acquire the GPU lease",
@@ -64,7 +88,9 @@ const memory: Record<string, string> = {
 };
 
 export function WorkerDetails({ apps }: { apps: AutoState["apps"] }) {
-  const details = apps.filter((a) => a.wait_reason || a.last_memory_outcome);
+  const details = apps.filter(
+    (a) => a.wait_reason || a.last_memory_outcome || a.admission,
+  );
   if (!details.length) return null;
   return (
     <div
@@ -83,6 +109,30 @@ export function WorkerDetails({ apps }: { apps: AutoState["apps"] }) {
               {waits[a.wait_reason]} · {Math.floor((a.elapsed_ms ?? 0) / 1000)}{" "}
               s
             </p>
+          )}
+          {a.admission && (
+            <>
+              <p>
+                Last sharing decision · {admissionReasons[a.admission.reason]}
+              </p>
+              <p>
+                {a.admission.policy === "adaptive" ? "Adaptive" : "Fixed"}{" "}
+                budget
+                {a.admission.peak_bytes > 0 &&
+                  " · " +
+                    Math.ceil(a.admission.peak_bytes / 1048576) +
+                    " MiB observed"}
+                {a.admission.reserved_bytes > 0 &&
+                  " · " +
+                    Math.ceil(a.admission.reserved_bytes / 1048576) +
+                    " MiB reserved"}
+              </p>
+              <p>
+                Grants {a.admission.grants} · Conflicts {a.admission.conflicts}{" "}
+                · Growth requests {a.admission.growth} · Memory checks{" "}
+                {a.admission.preflights} · Deferrals {a.admission.deferred}
+              </p>
+            </>
           )}
           {a.last_memory_outcome && (
             <p>Last memory check · {memory[a.last_memory_outcome]}</p>
@@ -181,7 +231,9 @@ export function Automatic({
             <div>
               <b>{states[app.state]}</b>
               {app.worker_matches === false && (
-                <small>Different build. Restart this app after its job finishes.</small>
+                <small>
+                  Different build. Restart this app after its job finishes.
+                </small>
               )}
               {app.worker_matches === null && (
                 <small>Worker version unknown</small>

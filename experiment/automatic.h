@@ -18,6 +18,8 @@
 #define auto_scratch_cap 67108864ull
 #define auto_scratch_quantum 2097152ull
 #define auto_drift 33554432ull
+#define auto_pool_limit 536870912ull
+#define auto_pool_request 134217728ull
 #define auto_async_min 2097152u
 #define auto_small_bytes 65536u
 #define auto_small_slots 1024u
@@ -33,6 +35,8 @@
 #define pace_cool 2000u
 static const unsigned pace_candidate[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 #endif
+static const unsigned auto_adaptive[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned auto_backoff[] = {1, 2, 4};
 static const unsigned auto_checkpoint_step[] = {0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 7, 7, 7, 7, 0, 0, 6, 6, 0, 0, 5, 5, 0, 0, 4, 4, 0, 0, 0, 0, 7, 7, 7, 7};
 static const unsigned auto_active_request[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0};
 static const unsigned auto_active_step[] = {0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 2, 0, 1, 0, 0};

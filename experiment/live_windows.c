@@ -1684,8 +1684,7 @@ static Outcome execute(enum Phase phase, Command cmd) {
                 admission.warm = prior;
             }
 #ifdef VRAMSHIFT_RETURN_WINDOW
-            if (retained || window_large(window_limit(CAP), window_mib(window_peak)) ||
-                (window_request(window_limit(CAP), window_mib(window_peak)) && charge < window_peak / 2))
+            if (window_blocks_pair(pair_adaptive, retained != 0, window_limit(CAP), window_peak, charge))
                 admission.warm = (WarmSample){0};
 #endif
         }

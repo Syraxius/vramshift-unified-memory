@@ -111,8 +111,8 @@ int main(int argc,char **argv) {
     if (!strncmp(argv[1],"IDLE",4)){
         LOCK(waiter,SH); WAIT(state("parked")); LOCK(waiter,UN);
         assert(sync_call((void *)31)==31); WAIT(state("active"));
-        assert(test_attempts()==1&&test_readings()==(CASE(IDLE_DRIFT)?2:3));
-        assert(available(lease,LOCK_SH)==CASE(IDLE));return 0;
+        assert(test_attempts()==1&&test_readings()==(CASE(IDLE_FIXED)?1:CASE(IDLE_DRIFT)?2:3));
+        assert(available(lease,LOCK_SH)==(CASE(IDLE)||CASE(IDLE_WIDE)));return 0;
     }
     if (CASE(FUTURE)||CASE(UNKNOWN_STATE)){
         assert(!cuGetProcAddress_v2("cuFutureKernel",&ptr,14000,0,&q));

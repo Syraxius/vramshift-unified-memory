@@ -501,3 +501,36 @@ test("wait reasons clear after progress and stay distinct from the last memory c
   await expect(detail).not.toContainText("Waiting for memory");
   await expect(detail).toContainText("Restored the original mapping");
 });
+
+test("diagnostics distinguish two reservations from a denied share", async ({
+  page,
+}) => {
+  await page.goto("/?automatic");
+  await page.evaluate(() => {
+    const apps = (window as any).fixture.automatic.apps;
+    const admission = {
+      policy: "adaptive",
+      reason: "reserved",
+      peak_bytes: 4 * 2 ** 30,
+      reserved_bytes: 4160 * 2 ** 20,
+      grants: 1,
+      conflicts: 0,
+      preflights: 0,
+      growth: 0,
+      deferred: 0,
+    };
+    apps[0].admission = admission;
+    apps[1].admission = {
+      ...admission,
+      reason: "conflict",
+      reserved_bytes: 0,
+      grants: 0,
+      conflicts: 2,
+    };
+  });
+  await page.getByText("Diagnostics", { exact: true }).click();
+  const details = page.getByRole("region", { name: "Worker diagnostics" });
+  await expect(details).toContainText("4096 MiB observed · 4160 MiB reserved");
+  await expect(details).toContainText("Could not reserve both memory ranges");
+  await expect(details).toContainText("Grants 0 · Conflicts 2");
+});

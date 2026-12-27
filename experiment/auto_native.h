@@ -134,6 +134,11 @@ static AutoFile lease = -1, demand = -1, row = -1, waiters = -1;
 #endif
 
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+#include "pair_budget.h"
+static PairLocks budget_locks = EMPTY_PAIR;
+#ifdef _WIN32
+static _Atomic uint64_t pool_routed;
+#endif
 /* A failed reader rollback or lease probe is still a held lock. */
 static int pending_unlock;
 
@@ -171,8 +176,56 @@ typedef struct {
     int seat, solo, both, capture_held;
     int after_growth, writer_grew;
     uint64_t scratch_left;
+    unsigned misses, cooldown;
 } AutoAdmission;
 static AutoAdmission admission;
+
+enum PairReason { UNMEASURED, UNSTABLE, OVERSIZE, RESERVED, CONFLICT, GROWING, RECHECK, BLOCKED, COOLDOWN, RESTORE_LOW };
+/* Observation only. These values never participate in admission. */
+static struct {
+    _Atomic unsigned reason, grants, conflicts, growths, preflights, deferred;
+    _Atomic uint64_t peak, reserved;
+} pair_stats;
+
+static inline const char *pair_reason(void) {
+    const char *const labels[] = { "sampling", "unstable", "oversize", "reserved",
+        "conflict", "growth", "recheck", "busy", "cooldown", "restore_low" };
+    return labels[atomic_load_explicit(&pair_stats.reason, memory_order_relaxed)];
+}
+static inline int trial_ready(const WarmSample *s) {
+    return s->proven && (!pair_adaptive || !admission.cooldown);
+}
+static void pair_conflict(unsigned reason) {
+    pair_stats.reason = reason;
+    ++pair_stats.conflicts;
+    if (!pair_adaptive) return;
+    admission.cooldown = auto_backoff[admission.misses];
+    if (admission.misses < 2) ++admission.misses;
+}
+static int fund_pair(int seat, const WarmSample *s, uint64_t credit) {
+    if (!pair_adaptive) return 1;
+    uint64_t limit = peak_limit(s->total);
+    int fits = s->peak <= limit && credit <= limit - s->peak;
+    if (!auto_adaptive[facts(s->proven, s->peak != 0, fits, !admission.cooldown)] ||
+        !reserve_pair(&budget_locks, seat, s->total, s->peak + credit)) {
+        pair_conflict(CONFLICT);
+        return 0;
+    }
+    return 1;
+}
+static void accepted_pair(const WarmSample *s) {
+    /* Do not announce a grant before the second seat is released. */
+    pair_stats.peak = s->peak;
+    pair_stats.reserved = s->peak + admission.scratch_left;
+    pair_stats.reason = RESERVED;
+    ++pair_stats.grants;
+}
+static void observe_pair(const WarmSample *s) {
+    if (!s->peak) return;
+    pair_stats.peak = s->peak;
+    if (!s->proven) pair_stats.reason = s->peak > peak_limit(s->total) ? OVERSIZE : UNSTABLE;
+}
+
 /* Once a shared working set grows, require two fresh writer grants
  * with no growth. Allocator churn must not oscillate into sharing. */
 
@@ -245,7 +298,7 @@ static void withdraw_interest(void) {
 
 static void signal_interest(const WarmSample *sample) {
     if (FILE_OK(interest)) return;
-    if (sample->proven && turns == 1 && !admission.seat && !admission.solo && !admission.after_growth) {
+    if (trial_ready(sample) && turns == 1 && !admission.seat && !admission.solo && !admission.after_growth) {
         interest = AUTO_OPEN("joining");
         if (FILE_OK(interest) && !acquire(interest, 1, 0)) withdraw_interest();
     }
@@ -297,15 +350,17 @@ static int share_here(const WarmSample *sample) {
     int dual = admission.seat == 3 && first_writer() && !admission.capture_held;
     if (!auto_share_here[dual + 2 * !!sample->proven + 4 * joining() + 8 * !ordinary_waiter()])
         return 0;
-    if (!release_file(seats[1])) return 0;
+    uint64_t credit = scratch_limit(sample);
+    if (!fund_pair(1, sample, credit) || !release_file(seats[1])) return 0;
     admission.seat = 1;
-    admission.scratch_left = scratch_limit(sample);
+    admission.scratch_left = credit;
+    accepted_pair(sample);
     end_offer();
     return 1;
 }
 
 static void reserve_seat(int cold) {
-    if (admission.solo || (!cold && !admission.warm.proven)) return;
+    if (admission.solo || (!cold && !trial_ready(&admission.warm))) return;
     /* Only one warm restore can spend the current free-memory sample.
        A concurrent applicant falls back to the ordinary exclusive queue. */
     restoring = AUTO_OPEN("restoring");
@@ -313,12 +368,16 @@ static void reserve_seat(int cold) {
     if (!cold && turns == 1 && !admission.after_growth) admission.scratch_left = scratch_limit(&admission.warm);
 #ifdef _WIN32
     RestoreSample sample;
-    if (!cold && (!observe_restore(&sample) || !fund_restore(sample))) return;
+    if (!cold && (!observe_restore(&sample) || !fund_restore(sample))) {
+        pair_conflict(RESTORE_LOW);
+        return;
+    }
 #endif
     capture_file = AUTO_OPEN("capture");
     if (!FILE_OK(capture_file)) return;
-    if (!FILE_OK(seats[0])) seats[0] = AUTO_OPEN("resident-a");
-    if (!FILE_OK(seats[1])) seats[1] = AUTO_OPEN("resident-b");
+    if (pair_adaptive && !guard_pair(&budget_locks)) return;
+    if (!FILE_OK(seats[0])) seats[0] = pair_adaptive ? AUTO_OPEN("budget-a") : AUTO_OPEN("resident-a");
+    if (!FILE_OK(seats[1])) seats[1] = pair_adaptive ? AUTO_OPEN("budget-b") : AUTO_OPEN("resident-b");
     if (!FILE_OK(seats[0]) || !FILE_OK(seats[1])) return;
     if (cold) {
         if (!acquire(seats[0], 1, 0) || !acquire(seats[1], 1, 0)) return;
@@ -326,6 +385,7 @@ static void reserve_seat(int cold) {
         request_signal = AUTO_OPEN("pair-request");
         offer = AUTO_OPEN("pair-offer");
         if (!FILE_OK(join_signal) || !FILE_OK(offer) || !acquire(offer, 1, 0)) return;
+        pair_stats.reason = UNMEASURED;
         admission.both = 1;
         admission.seat = 3;
         finish_admission();
@@ -333,7 +393,9 @@ static void reserve_seat(int cold) {
     }
     for (int i = 0; i < 2; ++i) {
         if (FILE_OK(seats[i]) && acquire(seats[i], 1, 0)) {
+            if (!fund_pair(i+1, &admission.warm, admission.scratch_left)) return;
             admission.seat = i+1;
+            accepted_pair(&admission.warm);
             return;
         }
     }
@@ -368,6 +430,9 @@ static void drop_seat(void) {
         if (FILE_OK(seats[i])) AUTO_CLOSE(seats[i]);
         seats[i] = (AutoFile)-1;
     }
+    close_pair(&budget_locks);
+    pair_stats.reserved = 0;
+    if (pair_stats.reason == RESERVED) pair_stats.reason = UNMEASURED;
     clear_pressure();
     admission.seat = 0;
 }
@@ -400,6 +465,7 @@ static int room_for_growth(void) {
     AutoFile other = seats[2-admission.seat];
     if (FILE_OK(other) && acquire(other, 1, 0)) {
         admission.seat = 3;
+        pair_stats.reserved = 0;
         clear_pressure();
         return 1;
     }
@@ -419,6 +485,11 @@ static int room_for_growth(void) {
 static inline int admit_growth(int growth, int recheck, int safe,
                                uint64_t bytes, uint64_t granularity) {
     int paid = growth && bytes && safe && use_scratch(bytes, granularity);
+    if (!paid && (growth || recheck) && !admission.solo && (admission.seat == 1 || admission.seat == 2)) {
+        if (growth) ++pair_stats.growths;
+        else ++pair_stats.preflights;
+        pair_stats.reason = growth ? GROWING : RECHECK;
+    }
     return !needs_funding(growth, recheck, preflight_shared(safe), paid) || room_for_growth();
 }
 
@@ -471,12 +542,26 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
         last_state = state;
         last_reason = reason;
     }
-    char text[1408];
+    char text[1664];
     int size = snprintf(text, sizeof text, "%s\t%s\t%u\t%zu\t%s\ndetail1 %s %llu %s\nworker2 " VRAMSHIFT_WORKER_ID "\n",
         state, priority, turns, mib, program, reason, (unsigned long long)since,
         recovery_label(recovery_result()));
     if (size < 1 || size >= (int)sizeof text) return;
+#if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+    int extra = snprintf(text + size, sizeof text - size,
+        "budget1 %s %s %llu %llu %u %u %u %u %u\n", pair_adaptive ? "adaptive" : "fixed", pair_reason(),
+        (unsigned long long)pair_stats.peak, (unsigned long long)pair_stats.reserved,
+        (unsigned)pair_stats.grants, (unsigned)pair_stats.conflicts, (unsigned)pair_stats.growths,
+        (unsigned)pair_stats.preflights, (unsigned)pair_stats.deferred);
+    if (extra < 1 || extra >= (int)sizeof text - size) return;
+    size += extra;
+#endif
 #ifdef _WIN32
+    if (pool_routed) {
+        int length = snprintf(text + size, sizeof text - size, "pool1 %llu\n", (unsigned long long)pool_routed);
+        if (length < 1 || length >= (int)sizeof text - size) return;
+        size += length;
+    }
     DWORD n;
     SetFilePointer(row, 0, NULL, FILE_BEGIN);
     if (WriteFile(row, text, size, &n, NULL) && n == (DWORD)size) SetEndOfFile(row);
@@ -536,6 +621,10 @@ static int registration(void) {
         renameat(directory_fd, staging, directory_fd, file)) return 0;
 #endif
     if (!FILE_OK(lease) || !FILE_OK(demand) || !FILE_OK(row)) return 0;
+#if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+    const char *trial = getenv("VRAMSHIFT_ADAPTIVE");
+    pair_adaptive = trial && !strcmp(trial, "1");
+#endif
     automatic = 1;
     return 1;
 }
@@ -623,16 +712,26 @@ static int take_turn(void) {
        readers. No lock is converted while any mapping is live. */
     int cold = !turns && !admission.warm.proven && probe_lock(lease, 0) == 1;
     if (pending_unlock) return 0;
-    if (cold || (admission.warm.proven && !admission.solo)) {
+    observe_pair(&admission.warm);
+    /* A speculative reader must not bypass a queued writer. Once a
+       waiter is observed use the normal priority-aware queue instead. */
+    int warm = trial_ready(&admission.warm) && !admission.solo;
+    if (pair_adaptive && warm && ordinary_waiter()) {
+        pair_stats.reason = BLOCKED;
+        withdraw_interest();
+        warm = 0;
+    }
+    if (cold || warm) {
         if (cold) {
             if (!queued_turn(0)) return 0;
         } else {
             if (!acquire(lease, 0, 0) && !queued_turn(0)) return 0;
             if (turns == 1) {
-                request_slot();
+                if (!pair_adaptive || quantum != auto_quantum[2]) request_slot();
                 withdraw_interest();
             }
         }
+        pair_stats.reason = BLOCKED;
         reserve_seat(cold);
         if (admission.seat) return 1;
         drop_seat();
@@ -644,6 +743,11 @@ static int take_turn(void) {
 #endif
     if (!queued_turn(1)) return 0;
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
+    if (admission.cooldown) {
+        --admission.cooldown;
+        ++pair_stats.deferred;
+        if (admission.cooldown) pair_stats.reason = COOLDOWN;
+    }
     if (admission.solo) {
         /* Discard both historical observations only after reacquiring
            the writer lock. Every later growth restarts qualification. */

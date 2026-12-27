@@ -11,7 +11,7 @@ static int controlled_lock(int fd, int op) {
     }
     return flock(fd, op);
 }
-#define flock controlled_lock
+#define flock(fd, op) controlled_lock(fd, op)
 #define VRAMSHIFT_LIVE
 #include "../experiment/auto_linux.c"
 #undef flock
@@ -147,7 +147,68 @@ static void busy_samples(void) {
     assert(active_step(&probe, one, 1, 80) == REFUSE_ACTIVE);
 }
 
+static void unequal(void) {
+    const uint64_t g = 1ull << 30;
+    WarmSample large = {0};
+    pair_adaptive = 1;
+    observe_warm(&large, 8*g, 3*g, 0);
+    assert(!large.proven);
+    observe_warm(&large, 8*g, 3*g, 0);
+    assert(large.proven && scratch_limit(&large) == auto_scratch_cap);
+    IdleProbe probe = {0};
+    assert(begin_idle_probe(&probe, large, 1, 1, 0, 10));
+    admission.warm = large;
+    turns = 1;
+    assert(take_turn() && admission.seat == 1 && admission.scratch_left == auto_scratch_cap);
+    finish_admission();
+    PairLocks peer = EMPTY_PAIR;
+    assert(guard_pair(&peer));
+    assert(!reserve_pair(&peer, 2, 8*g, 2*g));
+    close_pair(&peer);
+    assert(guard_pair(&peer));
+    assert(reserve_pair(&peer, 2, 8*g, 2*g-auto_scratch_cap));
+    assert(use_scratch(auto_scratch_cap, 1));
+    assert(!use_scratch(1, 1));
+    close_pair(&peer);
+    assert(end_turn());
+    for (int i=0; i<4; ++i) {
+        assert(guard_pair(&peer) && reserve_pair(&peer, 2, 8*g, 3*g));
+        assert(take_turn() && !admission.seat);
+        assert(admission.cooldown+1 == auto_backoff[i>2 ? 2 : i]);
+        assert(end_turn());
+        close_pair(&peer);
+        while (admission.cooldown) {
+            unsigned prior = admission.cooldown;
+            assert(take_turn() && !admission.seat && admission.cooldown+1 == prior);
+            assert(end_turn());
+        }
+    }
+    assert(take_turn() && admission.seat == 1 && end_turn());
+    assert(pair_stats.conflicts == 4 && pair_stats.deferred == 11);
+    assert(!pair_stats.reserved && pair_stats.reason != RESERVED);
+    int queued = AUTO_OPEN("waiters");
+    assert(acquire(queued, 0, 0));
+    signal_interest(&admission.warm);
+    assert(FILE_OK(interest));
+    assert(take_turn() && !admission.seat && !FILE_OK(interest));
+    assert(pair_stats.reason == BLOCKED && !pair_stats.reserved);
+    assert(end_turn() && release_file(queued));
+    close(queued);
+    assert(take_turn() && admission.seat && pair_stats.reserved == large.peak + auto_scratch_cap);
+    finish_admission();
+    assert(admit_growth(1, 0, 1, auto_scratch_cap+1, 1));
+    assert(admission.seat == 3 && !pair_stats.reserved && pair_stats.reason == GROWING);
+    assert(end_turn());
+    admission = (AutoAdmission){0};
+    pair_adaptive = turns = 0;
+}
+
 int main(void) {
+    assert(!pool_fits(0, auto_async_min-1) && !pool_fits(0, auto_pool_request));
+    assert(pool_fits(0, auto_pool_request-1));
+    assert(pool_fits(auto_pool_limit-auto_async_min, auto_async_min));
+    assert(!pool_fits(auto_pool_limit-auto_async_min+1, auto_async_min));
+    assert(!pool_fits(UINT64_MAX, auto_async_min) && !pool_fits(1, UINT64_MAX));
     busy_samples();
     sizes();
     scratch_bounds();
@@ -157,6 +218,7 @@ int main(void) {
     lease = AUTO_OPEN("lease");
     waiters = AUTO_OPEN("waiters");
     demand = AUTO_OPEN("high-demand");
+    unequal();
     /* Independent descriptions reproduce the scheduler poll collision.
        No probe may keep a lock after returning. A real shared request
        remains visible after another waiter leaves. */

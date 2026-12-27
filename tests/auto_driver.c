@@ -136,6 +136,7 @@ int nvmlDeviceGetMemoryInfo(void *gpu, uint64_t *m) {
     m[0] = 8ull << 30;
     m[1] = 5ull << 30;
     m[2] = 3ull << 30;
+    if (getenv("TEST_IDLE_WIDE") || getenv("TEST_IDLE_FIXED")) { m[1] = 3ull << 30; m[2] = 5ull << 30; }
     int drift = getenv("TEST_IDLE_DRIFT") || getenv("TEST_JOIN_DRIFT") || getenv("TEST_JOIN_ACTIVE_DRIFT");
     if ((drift && readings > 1) || (getenv("TEST_JOIN_ACTIVE_LATE") && readings > 2)) {
         m[1] -= 1ull << 26;

@@ -34,6 +34,10 @@ int main(void) {
         assert(window_fits(request,peak-1,request-peak+1));
         assert(!window_fits(request,peak,request-peak+1));
     }
+    assert(window_blocks_pair(0, 0, 20, 16*mib, 16*mib));
+    assert(!window_blocks_pair(1, 0, 20, 16*mib, 16*mib));
+    assert(window_blocks_pair(1, 1, 20, 16*mib, 16*mib));
+    assert(window_blocks_pair(1, 0, 20, 16*mib, 7*mib));
     assert(!window_keep_limit(0) && !window_keep_limit(UINT64_MAX));
     assert(!window_request(UINT64_MAX,UINT64_MAX));
     assert(window_low(0, 24564ull << 20));

@@ -9,13 +9,26 @@ typedef struct {
     int proven;
 } WarmSample;
 
-/* This credit is part of a slot's half of usable memory. It never
- * borrows from the other slot, or from the device-wide reserve. */
+/* Read once before enrollment. Only the isolated comparator opts in.
+ * A candidate still needs both live OS reservations to become a reader. */
+static int pair_adaptive;
+static inline uint64_t peak_limit(uint64_t total) {
+    if (total < auto_margin || total > INT64_MAX) return 0;
+    return (total - auto_margin) / (pair_adaptive ? 1 : 2);
+}
+
+/* Extra pool routing only concerns sizes above the existing small
+ * allocation path. Keep subtraction safe even on invalid telemetry. */
+static inline int pool_fits(uint64_t used, uint64_t n) {
+    return n >= auto_async_min && n < auto_pool_request && used <= auto_pool_limit - n;
+}
+
+/* Billed together with the peak, never against the device reserve. */
 static inline uint64_t scratch_limit(const WarmSample *s) {
     if (!s->proven || !s->peak || s->total < auto_margin) return 0;
-    uint64_t half = (s->total - auto_margin) / 2;
-    if (s->peak >= half) return 0;
-    uint64_t spare = half - s->peak;
+    uint64_t limit = peak_limit(s->total);
+    if (s->peak >= limit) return 0;
+    uint64_t spare = limit - s->peak;
     return spare < auto_scratch_cap ? spare : auto_scratch_cap;
 }
 
@@ -49,7 +62,7 @@ static inline WarmSample active_prior(const ActiveProbe *p) {
 enum { REFUSE_ACTIVE, RETRY_ACTIVE, VALIDATE_ACTIVE };
 static inline unsigned active_step(ActiveProbe *p, WarmSample current, int live, uint64_t now) {
     int valid = live && current.peak && current.total >= auto_margin &&
-        current.peak <= (current.total - auto_margin) / 2;
+        current.peak <= peak_limit(current.total);
     int have = p->sample.peak != 0;
     unsigned result = auto_active_step[valid + 2 * have + 4 * p->changed + 8 * p->restarted];
     if (result == RETRY_ACTIVE) {
@@ -73,7 +86,7 @@ typedef struct {
 static inline int begin_idle_probe(IdleProbe *p, WarmSample sample, int initial,
                                    int quiet, uint64_t activity, uint64_t now) {
     int bounded = sample.peak && sample.total >= auto_margin &&
-        sample.peak <= (sample.total - auto_margin) / 2;
+        sample.peak <= peak_limit(sample.total);
     int take = auto_initial_probe[!!initial + 2 * !p->tried + 4 * !!quiet + 8 * bounded];
     p->tried = 1;
     if (take) {
@@ -107,7 +120,7 @@ static void observe_warm(WarmSample *s, uint64_t total, uint64_t available, uint
     uint64_t high = prior > used ? prior : used;
     uint64_t delta = high - (prior < used ? prior : used);
     int consistent = prior && s->total == total && delta <= auto_drift;
-    int fits = total >= auto_margin && high <= (total - auto_margin) / 2;
+    int fits = high <= peak_limit(total);
     s->proven = auto_pair_ok[consistent + 2 * fits + 4 * (used != 0)];
     s->total = total;
     s->peak = s->proven ? high : used;

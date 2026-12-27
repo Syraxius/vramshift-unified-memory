@@ -14,10 +14,18 @@ static PFN_cuStreamIsCapturing stream_capture;
 static PFN_cuDeviceGetMemPool current_pool;
 static PFN_cuDeviceGetDefaultMemPool default_pool;
 static PFN_cuMemPoolTrimTo trim_pool;
+static PFN_cuMemPoolGetAttribute pool_attr;
 static size_t pending_frees;
 static CUmemoryPool scratch_pool;
 
 static void init_async(void) {
+    const char *trial = getenv("VRAMSHIFT_POOL_TRIAL");
+    if (pair_adaptive && trial && !strcmp(trial, "1")) {
+        CUdriverProcAddressQueryResult status;
+        void *fn = NULL;
+        if (query("cuMemPoolGetAttribute", &fn, 11020, CU_GET_PROC_ADDRESS_LEGACY_STREAM, &status) == CUDA_SUCCESS &&
+            status == CU_GET_PROC_ADDRESS_SUCCESS) pool_attr = (PFN_cuMemPoolGetAttribute)fn;
+    }
     record_free = (PFN_cuEventRecord)entry("cuEventRecord", 2000);
     destroy_free = (PFN_cuEventDestroy)entry("cuEventDestroy", 4000);
     stream_context = (PFN_cuStreamGetCtx)entry("cuStreamGetCtx", 9020);
@@ -51,6 +59,16 @@ static void drain_async(void) {
     if (scratch_pool) trim_pool(scratch_pool, 0);
 }
 
+static CUresult pool_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected,
+                              CUstream stream, int explicit_pool, int thread) {
+    if (explicit_pool) {
+        PFN_cuMemAllocFromPoolAsync fn = thread ? thread_MemAllocFromPoolAsync : original_MemAllocFromPoolAsync;
+        return fn(out, n, selected, stream);
+    }
+    PFN_cuMemAllocAsync fn = thread ? thread_MemAllocAsync : original_MemAllocAsync;
+    return fn(out, n, stream);
+}
+
 static CUresult async_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected,
                                CUstream stream, int explicit_pool, int thread) {
     /* Unknown growth cannot spend a shared scratch allowance. */
@@ -79,6 +97,22 @@ static CUresult async_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected
         retire_ready();
         int enabled = n >= auto_async_min && !incompatible && !captures;
         if (auto_async_mapping[enabled + 2 * ordinary + 4 * same + 8 * outside]) {
+            /* Research mode only. Growth is already admitted. Serialize
+               sample and enqueue with the capture guard, and never hold
+               the heap across the native call. CUDA owns this pointer
+               through its entire lifetime. Never replay a failed enqueue. */
+            cuuint64_t used = 0;
+            if (pool_attr && gpu_count == 1 && pool_fits(0, n) &&
+                pool_attr(pool_handle, CU_MEMPOOL_ATTR_USED_MEM_CURRENT, &used) == CUDA_SUCCESS &&
+                pool_fits(used, n)) {
+                scratch_pool = pool_handle;
+                ReleaseSRWLockExclusive(&heap);
+                rc = pool_allocate(out, n, selected, stream, explicit_pool, thread);
+                if (rc == CUDA_SUCCESS) ++pool_routed;
+                ReleaseSRWLockExclusive(&capture_guard);
+                leave();
+                return rc;
+            }
             rc = allocate(out, n, 0);
             managed = rc != CUDA_ERROR_NOT_SUPPORTED && rc != CUDA_ERROR_OUT_OF_MEMORY;
 #ifdef VRAMSHIFT_RETURN_WINDOW
@@ -106,13 +140,7 @@ static CUresult async_allocate(CUdeviceptr *out, size_t n, CUmemoryPool selected
         if (++retries > 1) Sleep(1);
     }
     if (!managed) {
-        if (explicit_pool) {
-            PFN_cuMemAllocFromPoolAsync fn = thread ? thread_MemAllocFromPoolAsync : original_MemAllocFromPoolAsync;
-            rc = fn(out, n, selected, stream);
-        } else {
-            PFN_cuMemAllocAsync fn = thread ? thread_MemAllocAsync : original_MemAllocAsync;
-            rc = fn(out, n, stream);
-        }
+        rc = pool_allocate(out, n, selected, stream, explicit_pool, thread);
         if (!automatic || (rc == CUDA_SUCCESS && n && !local))
             hold_residency("native stream-ordered allocation");
     }

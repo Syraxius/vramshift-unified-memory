@@ -148,7 +148,57 @@ fn parse_row(line: &str, pid: u32, now: u64) -> Option<V> {
             }
         }
     }
+    if let Some(v) = line.lines().nth(3).and_then(budget) {
+        row["admission"] = v;
+        if let Some(n) = line
+            .lines()
+            .nth(4)
+            .and_then(|l| l.strip_prefix("pool1 "))
+            .and_then(|s| s.parse::<u64>().ok())
+        {
+            row["admission"]["pool_requests"] = json!(n);
+        }
+    }
     Some(row)
+}
+
+// A partial or unfamiliar extension must never hide a live process.
+// Keep bytes as integers. No user strings or paths enter diagnostics.
+fn budget(line: &str) -> Option<V> {
+    let fields: Vec<_> = line.split_ascii_whitespace().collect();
+    let ["budget1", mode, reason, peak, reserved, grants, conflicts, growth, rechecks, deferred] =
+        fields.as_slice()
+    else {
+        return None;
+    };
+    if !matches!(*mode, "fixed" | "adaptive")
+        || !matches!(
+            *reason,
+            "sampling"
+                | "unstable"
+                | "oversize"
+                | "reserved"
+                | "conflict"
+                | "growth"
+                | "recheck"
+                | "busy"
+                | "cooldown"
+                | "restore_low"
+        )
+    {
+        return None;
+    }
+    let number = |n: &str| n.parse::<u32>().ok();
+    let peak = peak.parse::<u64>().ok()?;
+    let reserved = reserved.parse::<u64>().ok()?;
+    if reserved != 0 && (reserved < peak || peak == 0) {
+        return None;
+    }
+    Some(
+        json!({"policy":mode,"reason":reason,"peak_bytes":peak,"reserved_bytes":reserved,
+          "grants":number(grants)?,"conflicts":number(conflicts)?,"growth":number(growth)?,
+          "preflights":number(rechecks)?,"deferred":number(deferred)?}),
+    )
 }
 
 // Only validated vocabulary and counters leave the process inventory.
@@ -168,6 +218,7 @@ pub fn sanitized(apps: &V) -> Vec<V> {
                 "wait_reason",
                 "recovery_stage",
                 "last_memory_outcome",
+                "admission",
             ] {
                 if !row[key].is_null() {
                     copy[key] = row[key].clone();
@@ -215,4 +266,34 @@ pub fn status() -> Result<V> {
         "live_swapping":cfg!(windows) || selected(&root()?) != LIB,
         "apps":apps,"rules":rules(&dir)?}),
     )
+}
+
+#[test]
+fn admission_is_optional_and_bounded() {
+    let parse = |line: &str| {
+        parse_row(
+            &format!("active\tnormal\t2\t100\tprivate.exe\ndetail1 - 3000 -\nworker2 id\n{line}"),
+            3,
+            3100,
+        )
+        .unwrap()
+    };
+    let result = parse("budget1 adaptive conflict 5000 0 1 2 3 4 5");
+    let route = parse("budget1 adaptive reserved 5000 5100 1 2 3 4 5\npool1 412");
+    assert_eq!(route["admission"]["pool_requests"], 412);
+    let bad = parse("budget1 adaptive reserved 5000 5100 1 2 3 4 5\npool1 412 private");
+    assert!(bad["admission"]["pool_requests"].is_null());
+    let safe = sanitized(&json!([result]));
+    assert_eq!(safe[0]["admission"]["conflicts"], 2);
+    assert_eq!(safe[0]["admission"]["peak_bytes"], 5000);
+    assert!(safe[0]["pid"].is_null());
+    for s in [
+        "budget1 fixed secret 1 1 0 0 0 0 0",
+        "budget1 adaptive conflict 1 0 0",
+        "budget1 adaptive reserved 10 9 1 1 1 1 1",
+        "budget1 fixed busy 0 0 4294967296 0 0 0 0",
+        "budget1 fixed busy 0 0 0 0 0 0 0 private",
+    ] {
+        assert!(parse(s)["admission"].is_null());
+    }
 }
