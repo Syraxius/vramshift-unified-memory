@@ -13,8 +13,8 @@ fi
 if ! command -v zig >/dev/null; then
   export PATH="$HOME/.cache/nvsb-tools/zig-x86_64-linux-0.14.1:$PATH"
 fi
-lake build vramshift-policy VRAMShift.Transfer VRAMShift.TransferProofs VRAMShift.UnifiedProofs VRAMShift.Remote VRAMShift.Affine
-lake env leanchecker --verbose VRAMShift Main VRAMShift.Transfer VRAMShift.TransferProofs VRAMShift.UnifiedProofs VRAMShift.Remote VRAMShift.Affine
+lake build vramshift-policy VRAMShift.Transfer VRAMShift.TransferProofs VRAMShift.UnifiedProofs VRAMShift.Remote VRAMShift.Affine VRAMShift.Receipt
+lake env leanchecker --verbose VRAMShift Main VRAMShift.Transfer VRAMShift.TransferProofs VRAMShift.UnifiedProofs VRAMShift.Remote VRAMShift.Affine VRAMShift.Receipt
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env lean -DwarningAsError=true tests/Policy.lean
 lake env lean -DwarningAsError=true --run tests/Setup.lean | diff -u tests/fixtures/setup.bits -
@@ -29,6 +29,8 @@ lake env lean -DwarningAsError=true --run tests/Handoff.lean | diff -u - "$trace
 "${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/checkpoint_stub.c -o "$trace_dir/step"
 "$trace_dir/step" > "$trace_dir/actual"
 lake env lean -DwarningAsError=true --run tests/Checkpoint.lean | diff -u - "$trace_dir/actual"
+cargo run --quiet --locked --manifest-path contracts/Cargo.toml --example receipts > "$trace_dir/actual"
+lake env lean -DwarningAsError=true --run tests/Receipt.lean | diff -u - "$trace_dir/actual"
 for project in contracts platform runtime maintainer; do
     cargo fmt --manifest-path "$project/Cargo.toml" --check
 done

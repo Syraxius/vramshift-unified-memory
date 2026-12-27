@@ -78,7 +78,8 @@ fn extract(archive: &Path, dir: &Path, rev: &str) -> Result<V> {
         for i in 0..zip.len() {
             let entry = zip.by_index(i)?;
             ensure!(entry.is_file() && !entry.is_symlink(), "Expected ZIP file");
-            stage.accept(&entry.name().to_owned(), entry.size(), false, entry)?;
+            let name = entry.name().to_owned();
+            stage.accept(&name, entry.size(), false, entry)?;
         }
     } else {
         let mut tar = tar::Archive::new(GzDecoder::new(input).take(MAX + 8 * 1024 * 1024));

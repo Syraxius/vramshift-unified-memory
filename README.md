@@ -15,7 +15,7 @@ In a [pre-v1 benchmark](docs/benchmarks.md), while ComfyUI rendered an image, Mu
 
 **[Windows .exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/VRAMShift-Setup-x64.exe)** · **[Linux .deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/vramshift-linux-amd64.deb)** · **[Agent setup](#setup-with-an-agent)**
 
-The downloads above are **0.1 alpha.6**. Building **1.0** from source? See [what changed and how to migrate](docs/v1.md).
+The downloads above are **0.1 alpha.6**. Building **1.0** from source? See [what changed and how to migrate](docs/v1.md) or review the [hardware checks](evidence/v1/).
 
 > “Generate a hot air balloon over a lake. Check the image, then turn it into a video.”
 

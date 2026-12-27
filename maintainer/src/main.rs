@@ -49,7 +49,10 @@ fn main() -> Result<()> {
         ["download", source, rev, kind, dest] => {
             download::fetch(source, rev, kind, Path::new(dest))
         }
-        ["help"] | ["--help"] => Ok(println!("{}", include_str!("../usage.txt"))),
+        ["help"] | ["--help"] => {
+            println!("{}", include_str!("../usage.txt"));
+            Ok(())
+        }
         ["abi", include] => abi::generate(Path::new(include)),
         ["evidence"] => evidence::verify(),
         ["stack", args @ ..] => stack::run(args),
@@ -76,7 +79,10 @@ fn main() -> Result<()> {
         #[cfg(windows)]
         ["--gate", rest @ ..] => smoke::drivers::windows::worker(rest),
         ["drivers", kit] => smoke::drivers::test(Path::new(kit)),
-        ["version"] => Ok(println!("{RELEASE}")),
+        ["version"] => {
+            println!("{RELEASE}");
+            Ok(())
+        }
         _ => bail!("Run vramshift-lab help for usage."),
     }
 }

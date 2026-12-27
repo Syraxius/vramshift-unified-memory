@@ -20,23 +20,14 @@ function Invoke-FixtureBinary([string]$Exe, [string]$Option) {
     $process = Start-Process -FilePath $Exe -ArgumentList $Option -PassThru -WindowStyle Hidden
     if (!$process.WaitForExit(60000) -or $process.ExitCode) {throw "Failed to run $Exe $Option"}
 }
-function Test-InstallationRecord {
-    $r = Get-ItemProperty -LiteralPath $registration
-    if ($r.DisplayName -ne 'VRAMShift Unified Memory' -or $r.DisplayVersion -ne $manifest.version -or
-        $r.InstallLocation -ne $target -or $r.UninstallString -ne ('"' + $helper + '" --uninstall') -or
-        $r.QuietUninstallString -ne ('"' + $helper + '" --uninstall-quiet') -or
-        (Get-FileHash -LiteralPath $helper).Hash -ne (Get-FileHash -LiteralPath "$Kit\Setup.exe").Hash -or
-        !(Test-Path -LiteralPath $link)) {throw 'Incomplete Windows registration'}
-}
 function Test-RemovedKit {
     foreach ($p in $registration,$link,$target,$helper) {
         if (Test-Path -LiteralPath $p) {throw "Setup left $p installed"}
     }
     if ((Get-FileHash -LiteralPath $catalog).Hash -ne $original) {throw 'Uninstaller changed the catalog'}
 }
-Invoke-FixtureBinary "$Kit\Setup.exe" --install
+& "$PSScriptRoot\activate.ps1" -Stage $Kit
 try {
-    Test-InstallationRecord
     $ctl = "$target\vramshiftctl.exe"
     $check = & $ctl check | ConvertFrom-Json
     if ($LASTEXITCODE -or !$check.result.passed -or $check.protocol -ne $manifest.protocol) {throw 'Invalid controller'}
@@ -48,8 +39,7 @@ try {
     Invoke-FixtureBinary "$target\VRAMShift.exe" --check-controller
     Invoke-FixtureBinary $helper --uninstall-quiet
     Test-RemovedKit
-    Invoke-FixtureBinary "$Kit\Setup.exe" --install
-    Test-InstallationRecord
+    & "$PSScriptRoot\activate.ps1" -Stage $Kit
 } finally {
     Invoke-FixtureBinary "$Kit\Setup.exe" --remove
 }

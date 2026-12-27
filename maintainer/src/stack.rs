@@ -103,13 +103,31 @@ fn pixel_digest(data: &[u8]) -> Result<String> {
     pixels.extend([info.bit_depth as u8, info.color_type as u8]);
     Ok(digest(&pixels))
 }
-fn frames(port: u16, job: &str) -> Result<Vec<String>> {
-    let history = api(port, &format!("history/{job}"), None)?;
-    let row = &history[job];
-    ensure!(
-        row["status"]["completed"] == true && row["status"]["status_str"] == "success",
-        "Original prompt incomplete"
-    );
+// ComfyUI emits execution_success before the queue publishes the final
+// history record. Only poll that receipt. Never repeat a POST on timeout.
+fn wait_receipt(
+    job: &str,
+    attempts: usize,
+    mut read: impl FnMut() -> Result<V>,
+    mut pause: impl FnMut(),
+) -> Result<V> {
+    for attempt in 0..attempts {
+        if attempt != 0 {
+            pause();
+        }
+        let mut history = read()?;
+        let obj = history.as_object_mut().context("Invalid job history")?;
+        if let Some(row) = obj.remove(job) {
+            ensure!(
+                row["status"]["completed"] == true && row["status"]["status_str"] == "success",
+                "Job {job} did not complete successfully"
+            );
+            return Ok(row);
+        }
+    }
+    bail!("Job {job} missing from history. Check the original job before retrying.")
+}
+fn frames(port: u16, row: &V) -> Result<Vec<String>> {
     let mut hashes = vec![];
     for node in row["outputs"]
         .as_object()
@@ -264,6 +282,13 @@ impl Trial<'_> {
                             pending.is_none(),
                             "No observed GPU return before next request"
                         );
+                        let queue = api(comfy, "queue", None)?;
+                        ensure!(
+                            queue["queue_running"]
+                                .as_array()
+                                .is_some_and(|r| r.iter().any(|entry| entry[1] == id)),
+                            "Render ended before the requested step could be tested"
+                        );
                         let before = inventory(self.kit, self.pids)?;
                         request(step)?;
                         let after = inventory(self.kit, self.pids)?;
@@ -274,6 +299,12 @@ impl Trial<'_> {
                 _ => (),
             }
         }
+        let row = wait_receipt(
+            id,
+            300,
+            || api(comfy, &format!("history/{id}"), None),
+            || std::thread::sleep(Duration::from_millis(200)),
+        )?;
         let elapsed = start.elapsed().as_millis();
         if !interrupt {
             for &step in self.steps {
@@ -286,7 +317,7 @@ impl Trial<'_> {
         );
         self.validate()?;
         Ok(
-            json!({"render_ms":elapsed,"total_ms":start.elapsed().as_millis(),"requests":replies,"round_trips":returns,"frames":frames(comfy,id)?}),
+            json!({"render_ms":elapsed,"total_ms":start.elapsed().as_millis(),"requests":replies,"round_trips":returns,"frames":frames(comfy,&row)?}),
         )
     }
 }
@@ -364,4 +395,25 @@ fn reject_malformed_plans() {
     }
     assert_eq!(check_graph(&g, "1", &[1, 9]).unwrap(), 10);
     assert!(pixel_digest(b"not png").is_err());
+}
+
+#[test]
+fn completion_can_precede_the_history_record() -> Result<()> {
+    let ok = json!({"status":{"completed":true,"status_str":"success"}});
+    let mut replies = [json!({}), json!({"other":ok}), json!({"job":ok})].into_iter();
+    let mut waits = 0;
+    assert_eq!(
+        wait_receipt("job", 3, || Ok(replies.next().unwrap()), || waits += 1)?,
+        ok
+    );
+    assert_eq!(waits, 2);
+    assert!(wait_receipt("job", 2, || Ok(json!({"other":ok})), || {}).is_err());
+    assert!(wait_receipt(
+        "job",
+        2,
+        || Ok(json!({"job":{"status":{"completed":false,"status_str":"error"}}})),
+        || panic!("terminal failure must stop polling")
+    )
+    .is_err());
+    Ok(())
 }

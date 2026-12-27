@@ -1,0 +1,1 @@
+{"protocol":2,"result":{"bytes":75497472,"checked_at":1798344940,"completed":5,"manifest_sha256":"c72d6c3b036db8848542260fc8d745013dd1dab73ff284fffb058a4f904070ff","revision":"ab58f1e02276608468e149256d1cd70b32c253c6","status":"passed","switches":11,"test":"linux-arena","workers":3}}

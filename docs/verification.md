@@ -4,6 +4,8 @@ See [the controller review](controller-refactor.md#verification) for the handoff
 
 ## Run the checks
 
+See [v1 hardware receipts](../evidence/v1/) for the source build. [Receipt.lean](../VRAMShift/Receipt.lean) checks that a selected index belongs to the current outstanding request and fits its queue. A new generation or higher serial invalidates the prior reply. Rust and Lean compare all 4,096 combinations of zero, one, two and the largest unsigned 64-bit value across the six fields.
+
 Run `./check.sh` in a trusted Linux checkout. It builds the policy, checks dependencies, compares Lean and native decisions, runs Rust and native fixtures and checks the historical artifacts. See [kit qualification](release.md) for Windows and GPU tests.
 
 ## What happens during a synthetic test turn

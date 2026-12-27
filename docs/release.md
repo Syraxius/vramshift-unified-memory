@@ -16,7 +16,7 @@ maintainer/target/release/vramshift-lab evidence
 
 ## Windows checks
 
-Use the native DLL, worker ID and MinHook notice from the same revision. Run `packaging/windows.ps1`. The publisher stages an immutable kit and builds Setup and the installer. Verify Setup in isolation with `--test`. Test clean-profile installation only in a disposable account. For a real upgrade preserve automatic preferences and verify the [uninstall registration](../skills/vramshift-setup/SKILL.md#verify-the-windows-uninstall-entry).
+Use the native DLL, worker ID and MinHook notice from the same revision. Run `packaging/windows.ps1`. The publisher stages an immutable kit and builds Setup and the installer. Verify Setup in isolation with `--test`. Test clean-profile installation only in a disposable account. For a tested local kit, `packaging/activate.ps1 -Stage KIT` calls Setup, verifies the shortcut, uninstall registration and installed manifest, and leaves the app closed. Use `-PreflightOnly` before installing or `-VerifyOnly` for an existing installation. For a real upgrade preserve automatic preferences and verify the [uninstall registration](../skills/vramshift-setup/SKILL.md#verify-the-windows-uninstall-entry).
 
 ## Candidate review
 
