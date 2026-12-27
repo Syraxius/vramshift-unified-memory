@@ -1,0 +1,1 @@
+{"protocol":2,"result":{"bytes":75497472,"checked_at":1798349446,"completed":5,"manifest_sha256":"43c27353ac7060b5b87ffe3be90813ecdb3bad29146b140ec795487ad6496066","revision":"ab58f1e02276608468e149256d1cd70b32c253c6","status":"passed","switches":11,"test":"windows-live","workers":3}}

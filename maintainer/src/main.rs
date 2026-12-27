@@ -61,12 +61,22 @@ fn main() -> Result<()> {
         ["extract", file, rev, dest] => {
             archive::inspect(Path::new(file), rev, Some(Path::new(dest)))
         }
-        ["pair", kit, server, model, context] => pair::run(
-            Path::new(kit),
-            Path::new(server),
-            Path::new(model),
-            context.parse()?,
-        ),
+        ["pair", rest @ ..] => {
+            let (expect, args) = match rest {
+                ["--co-resident", tail @ ..] => (pair::Expect::Together, tail),
+                _ => (pair::Expect::Handoff, rest),
+            };
+            let [kit, server, model, context] = args else {
+                bail!("Expected KIT LLAMA_SERVER GGUF CONTEXT")
+            };
+            pair::run(
+                Path::new(kit),
+                Path::new(server),
+                Path::new(model),
+                context.parse()?,
+                expect,
+            )
+        }
         ["manifest", dir, rev] => package::manifest(Path::new(dir), rev),
         ["archive", dir, out] => package::archive(Path::new(dir), Path::new(out)),
         ["verify", dir] => {

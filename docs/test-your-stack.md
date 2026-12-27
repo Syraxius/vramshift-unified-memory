@@ -36,6 +36,18 @@ For a diagnostic server pair, compare a direct completion with six alternating c
 vramshift-lab pair KIT LLAMA_SERVER GGUF CONTEXT
 ~~~
 
+Before starting, run `LLAMA_SERVER --list-devices` from the same shell. Look for `CUDA0`. If it is missing, check that the server can load the matching CUDA runtime and cuBLAS. On Linux, `ldd /path/to/libggml-cuda.so` shows missing dependencies in a trusted build. Keep any library search path changes local to that shell. The lab also checks the server's own CUDA buffer log before recording a reply.
+
+The first request goes to a separate direct launch. Then the client starts two servers in a temporary profile and alternates requests between them. Each managed reply must match the original text digest and record a new GPU turn for the requested worker. The report includes the context length, kit revision and manifest hash. Times exclude server startup.
+
+When the servers fit together, use a separate test for shared residency.
+
+~~~text
+vramshift-lab pair --co-resident KIT LLAMA_SERVER GGUF CONTEXT
+~~~
+
+It records all ten managed requests. Allow three cycles for launch, initial parking and memory growth. For the last two cycles both workers must report `active` with unchanged GPU turn counters. The test stops after this fixed window. Use the [two context sizes](../evidence/v1/#windows) to see how to interpret the results.
+
 ## Contribute another GPU
 
 Review locally first. Include revision, OS, GPU, driver, model, settings, launch order and failures. Remove paths, prompts, private endpoints, tokens and generated content. [Older formats](v1.md#what-moved)

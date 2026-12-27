@@ -165,7 +165,7 @@ pub fn verify() -> Result<()> {
     )?;
     println!(
         "{}",
-        json!({"linux_v1":live::verify()?,"historical_files":count,"restart_rounds":rounds.len(),"agent":paired})
+        json!({"v1":live::verify()?,"historical_files":count,"restart_rounds":rounds.len(),"agent":paired})
     );
     Ok(())
 }
