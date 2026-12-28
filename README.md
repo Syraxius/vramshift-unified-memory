@@ -11,7 +11,7 @@
 
 **Keep your local agent running while ComfyUI renders, even when the models won’t fit in VRAM together.** VRAMShift works at the CUDA layer on Windows and Linux. It moves data between VRAM and system RAM so [apps like llama.cpp, Basalt and ComfyUI](#will-it-work-on-my-gpu) can share an NVIDIA GPU without manual model swaps, server restarts or an API proxy.
 
-While Wan 14B rendered video, the median wait for Glimmer 30B’s first token fell from **842 ms to 122 ms**. All four videos also finished sooner, taking **12.9% less time in total**. [RTX 4090 benchmark](#benchmarks) · [Opt-in Windows experiment](docs/experiments/62-pressure.md#repeat-and-audit)
+On a **24 GiB GPU**, Glimmer 30B and Wan 14B kept [**34.2 GiB** allocated across VRAM and system RAM](#benchmarks). In a separate [opt-in Windows experiment](docs/experiments/62-pressure.md), Glimmer’s median time to first token during a render fell from **842 ms to 122 ms**. The four videos took **12.9% less time in total**.
 
 **[Windows .exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.1/VRAMShift-Setup-x64.exe)** · **[Linux .deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.1/vramshift-linux-amd64.deb)** · **[Agent setup](#setup-with-an-agent)**
 
@@ -24,6 +24,8 @@ Your agent uses a **local LLM** to direct a **local image model**, inspect the s
 **Already have a workflow?** Launch your apps as usual. [Prioritize the one you interact with](docs/automatic.md#prioritize-an-interactive-app) or [try sharing without installing](docs/automatic.md#try-without-changing-login-settings).
 
 [![Play the 54-second walkthrough. ComfyUI pauses at 53% while llama.cpp answers, then resumes on the same GPU.](docs/media/walkthrough.gif)](docs/media/walkthrough.gif?raw=true)
+
+*This simplified view of [GPU scheduling](#how-vramshift-shares-gpu-memory) shows one model at a time so you can follow each handoff. When there’s room, compatible apps can run together.*
 
 [Animation](docs/media/walkthrough.mp4) · [Still](docs/media/walkthrough.png) · **[Watch a real Codex + Muse Glimmer session, uncut](https://raw.githubusercontent.com/Syraxius/vramshift-unified-memory/main/docs/media/agent-session.mp4)** · [Follow the job IDs](docs/local-agent.md#watch-a-real-codex-session)
 
@@ -49,6 +51,18 @@ The check uses three small CUDA workers. It needs no model download. [Setup skil
 
 ## Benchmarks
 
+### What if the models won’t fit together?
+
+**On a 24 GiB RTX 4090**, Glimmer held 15.9 GiB and Wan held 18.3 GiB. VRAMShift moved data between VRAM and system RAM as the two apps took turns. Glimmer answered a code question, then ComfyUI resumed the same 480p video. All 33 frames matched the uninterrupted control.
+
+![Glimmer’s 15.9 GiB and Wan’s 18.3 GiB trade places between VRAM and system RAM. Both processes stay open.](docs/media/alpha5-memory.svg)
+
+[Windows alpha.5 memory samples](docs/experiments/54-alpha5.md#the-full-wan-workflow) · [Three apps sharing one GPU](docs/experiments/24-three-performance.md) · [Compare with unloading and llama-swap](docs/benchmarks.md#three-replies-and-one-image)
+
+**On an 8 GiB Linux laptop**, llama.cpp held four 8K context slots for Qwen3 4B. ComfyUI needed another 1.96 GiB for Wan. All three direct attempts failed in the text encoder. **Both runs with automatic sharing finished.** All eight coding replies and 36 decoded frames matched their references. [RTX 4070 Laptop test](docs/experiments/52-agent-render.md) · [Render timeline](docs/media/automatic-video.svg)
+
+**One allocation larger than the card.** In a [Windows v1 test](docs/experiments/56-execution.md#how-much-fits-in-one-allocation), a CUDA process allocated 64 MiB plus 13 bytes beyond the GPU’s reported capacity. It verified every byte at the same address before and after another process used the GPU.
+
 ### How fast can my agent answer during a video render?
 
 On a 24 GiB RTX 4090, we asked Muse Glimmer 1.5 30B the same coding question while ComfyUI rendered a video with Wan 2.1 14B. Each run had one question, at step 3, 6, 9 or 12 of 24. **All four replies started and finished sooner with VRAMShift. All four videos finished sooner too.**
@@ -63,16 +77,6 @@ On a 24 GiB RTX 4090, we asked Muse Glimmer 1.5 30B the same coding question whi
 With **Qwen3 4B**, the median reply fell from **1.57 s to 0.60 s**. The two videos took essentially the same total time, 28.35 s direct and 28.29 s with VRAMShift. Across all 21 launches, including the earlier policies, every reply and all nine decoded frames per video matched their controls.
 
 [All timings and settings](docs/experiments/62-pressure.md) · [Run a comparison](docs/experiments/62-pressure.md#repeat-and-audit) · [Raw measurements](evidence/residency/windows-pressure.json)
-
-### What if the models won’t fit together?
-
-**34.2 GiB of tracked allocations on a 24 GiB GPU.** In a separate Windows test, VRAMShift moved Glimmer and Wan between VRAM and system RAM. Glimmer answered a code question, then ComfyUI resumed the same 480p video. All 33 frames matched the uninterrupted control.
-
-![Glimmer’s 15.9 GiB and Wan’s 18.3 GiB trade places between VRAM and system RAM. Both processes stay open.](docs/media/alpha5-memory.svg)
-
-[Windows alpha.5 memory samples](docs/experiments/54-alpha5.md#the-full-wan-workflow) · [Three apps sharing one GPU](docs/experiments/24-three-performance.md) · [Compare with unloading and llama-swap](docs/benchmarks.md#three-replies-and-one-image)
-
-**On an 8 GiB Linux laptop**, llama.cpp held four 8K context slots for Qwen3 4B. ComfyUI needed another 1.96 GiB for Wan. All three direct attempts failed in the text encoder. **Both runs with automatic sharing finished.** All eight coding replies and 36 decoded frames matched their references. [RTX 4070 Laptop test](docs/experiments/52-agent-render.md) · [Render timeline](docs/media/automatic-video.svg)
 
 ### How quickly can an agent review code during image generation?
 
@@ -105,13 +109,22 @@ In this alpha, some CUDA operations require the app to stay resident. [Tested ap
 
 ## How VRAMShift shares GPU memory
 
+Each app keeps its own CUDA context. A worker inside each process coordinates GPU reservations with the other workers. Your requests still go straight to the app.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/media/architecture-compact.svg">
+  <img src="docs/media/architecture.svg" alt="Automatic sharing in llama.cpp, Basalt and ComfyUI. Each worker checks priority and memory, uses the Windows mapping or Linux checkpoint adapter, then confirms the driver state before resuming. Lean generates decision tables at build time. The Rust controller reports live status.">
+</picture>
+
+[Trace a CUDA call through the source](docs/execution.md#automatic-sharing-in-the-source) · [What Lean verifies](docs/verification.md#what-lean-verifies) · [Automatic sharing and explicit sessions](docs/controller-refactor.md#automatic-sharing-inside-a-windows-process)
+
 - **Oversubscribe VRAM at the CUDA layer.** VRAMShift intercepts supported calls and schedules GPU work by priority. Apps keep their own APIs, model formats and optimizations. Your agent keeps using the same tools. [How it compares](docs/choosing.md)
 - **Keep room for an interactive request.** The [opt-in v1 Windows scheduler](docs/experiments/62-pressure.md#before-and-during-a-request) checks for unfinished CUDA work on a background stream. It can briefly delay new submissions so there’s less work ahead of an incoming request.
 - **Check capacity before allocation.** Some engines check free VRAM before loading a model component. The [Windows v1 worker](docs/automatic.md#windows-comfyui) handles that check and backs eligible private allocations across VRAM and RAM at the same CUDA address.
 - **Move less data.** Compatible processes can stay active together. Under pressure, the Windows worker can [keep part of a paused model in VRAM](docs/experiments/55-return-window.md#how-the-worker-makes-room) and reclaim it if another app needs space. Linux uses [driver checkpoints](docs/linux.md#automatic-sharing).
 - **Resume the same job.** The worker waits for a safe boundary before switching. On Windows a busy, high-priority process can get up to two extra seconds based on its measured restore time. [Lean proofs](docs/verification.md#partial-parking-on-windows) cover memory and scheduling bounds. [Hardware tests](docs/qualification.md) check outputs and process continuity.
 
-[Desktop guide](tray/README.md) · [Engineering notes](docs/optimizer.md) · [Controller architecture](docs/controller-refactor.md#automatic-sharing-inside-a-windows-process) · [Agent skills](docs/agents.md) · [Full documentation](docs/README.md)
+[Desktop guide](tray/README.md) · [Engineering notes](docs/optimizer.md) · [Agent skills](docs/agents.md) · [Full documentation](docs/README.md)
 
 ## Evaluate or contribute
 

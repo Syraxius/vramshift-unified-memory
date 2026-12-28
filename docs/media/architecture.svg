@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="566" viewBox="0 0 960 566" role="img" aria-labelledby="title desc">
+  <title id="title">How automatic GPU sharing works</title>
+  <desc id="desc">Native workers inside CUDA applications coordinate reservations. Lean generates policy tables. Windows saves and remaps memory. Linux uses driver checkpoints. Workers confirm the result before resuming and report status to the Rust controller.</desc>
+  <defs>
+    <linearGradient id="panel" x2="1" y2="1"><stop stop-color="#132e48"/><stop offset="1" stop-color="#10243b"/></linearGradient>
+    <linearGradient id="edge"><stop stop-color="#40848c"/><stop offset=".5" stop-color="#436b9a"/><stop offset="1" stop-color="#72669c"/></linearGradient>
+  </defs>
+  <rect width="960" height="566" rx="18" fill="#0b192a"/>
+  <g font-family="Segoe UI, Arial, Liberation Sans, sans-serif" fill="#f3f8ff" text-anchor="middle">
+    <!-- The applications keep their own contexts. The middle layer is repeated per process. -->
+    <rect x="28" y="24" width="284" height="64" rx="13" fill="#103135" stroke="#2a746d" stroke-width="1.5"/>
+    <g transform="translate(93.6 41.6) scale(1.2)" fill="none" stroke="#59e6cd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-6 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M7 9h10 M7 12.5h6"/></g>
+    <text x="189" y="64" font-size="23" fill="#f3f8ff" font-weight="700">llama.cpp</text>
+    <path d="M170 89v33" stroke="#59e6cd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(170 120) rotate(0)" fill="none" stroke="#59e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="338" y="24" width="284" height="64" rx="13" fill="#142c47" stroke="#346393" stroke-width="1.5"/>
+    <g transform="translate(419.6 41.6) scale(1.2)" fill="none" stroke="#83b9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8Z M2 12l10 5 10-5 M2 16l10 5 10-5"/></g>
+    <text x="499" y="64" font-size="23" fill="#f3f8ff" font-weight="700">Basalt</text>
+    <path d="M480 89v33" stroke="#83b9ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(480 120) rotate(0)" fill="none" stroke="#83b9ff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="648" y="24" width="284" height="64" rx="13" fill="#252841" stroke="#65568f" stroke-width="1.5"/>
+    <g transform="translate(717.6 41.6) scale(1.2)" fill="none" stroke="#c1abff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="6" height="6" rx="1.4"/><rect x="16" y="2" width="6" height="6" rx="1.4"/><rect x="16" y="16" width="6" height="6" rx="1.4"/><path d="M8 12h2q2 0 2-2V7q0-2 2-2h2 M10 12q2 0 2 2v3q0 2 2 2h2"/></g>
+    <text x="809" y="64" font-size="23" fill="#f3f8ff" font-weight="700">ComfyUI</text>
+    <path d="M790 89v33" stroke="#c1abff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(790 120) rotate(0)" fill="none" stroke="#c1abff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="28" y="126" width="904" height="284" rx="17" fill="url(#panel)" stroke="url(#edge)" stroke-width="1.5"/>
+    <g transform="translate(49 141) scale(0.75)"><path fill="#71a9ff" d="M6 14H20L31 34 24 48Z"/><path fill="#54efce" d="M25 53L40 24 33 21 58 11 57 36 51 30 40 53Z"/></g>
+    <text x="106" y="174" font-size="26" fill="#f3f8ff" font-weight="700" text-anchor="start">VRAMShift</text>
+    <text x="906" y="172" font-size="19" fill="#bfd1e5" font-weight="400" text-anchor="end">One native worker per CUDA process</text>
+    <!-- Admission, platform operation and observed completion. -->
+    <rect x="52" y="202" width="236" height="144" rx="12" fill="#0b2034" stroke="#315674" stroke-width="1.5"/>
+    <g transform="translate(93 229) scale(1)" fill="none" stroke="#59e6cd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
+    <text x="187" y="248" font-size="21" fill="#f3f8ff" font-weight="700">Admission</text>
+    <text x="170" y="287" font-size="18" fill="#bfd1e5" font-weight="400">Check priority, demand</text>
+    <text x="170" y="313" font-size="18" fill="#bfd1e5" font-weight="400">and available VRAM.</text>
+    <rect x="672" y="202" width="236" height="144" rx="12" fill="#0b2034" stroke="#315674" stroke-width="1.5"/>
+    <g transform="translate(700 229) scale(1)" fill="none" stroke="#59e6cd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3.2 6.2-6.4"/></g>
+    <text x="807" y="248" font-size="21" fill="#f3f8ff" font-weight="700">Confirmation</text>
+    <text x="790" y="287" font-size="18" fill="#bfd1e5" font-weight="400">Check the driver state</text>
+    <text x="790" y="313" font-size="18" fill="#bfd1e5" font-weight="400">before resuming work.</text>
+    <path d="M289 274h12q9 0 9-9v-20q0-9 9-9h9 M301 274q9 0 9 9v20q0 9 9 9h9 M629 236h12q9 0 9 9v20q0 9 9 9h9 M629 312h12q9 0 9-9v-20q0-9 9-9" stroke="#59e6cd" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(326 236) rotate(-90)" fill="none" stroke="#59e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(326 312) rotate(-90)" fill="none" stroke="#59e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(666 274) rotate(-90)" fill="none" stroke="#59e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="332" y="202" width="296" height="68" rx="10" fill="#102a45" stroke="#426ca1" stroke-width="1.5"/>
+    <text x="480" y="229" font-size="19" fill="#83b9ff" font-weight="700">Windows</text>
+    <text x="480" y="253" font-size="18" fill="#f3f8ff" font-weight="400">Save and remap memory</text>
+    <rect x="332" y="278" width="296" height="68" rx="10" fill="#212b47" stroke="#635b8f" stroke-width="1.5"/>
+    <text x="480" y="305" font-size="19" fill="#c1abff" font-weight="700">Linux</text>
+    <text x="480" y="329" font-size="18" fill="#f3f8ff" font-weight="400">Checkpoint and restore</text>
+    <path d="M790 347v18q0 13-13 13H684 M276 378H183q-13 0-13-13v-14" stroke="#83a9ca" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(170 353) rotate(180)" fill="none" stroke="#83a9ca" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <text x="480" y="384" font-size="17" fill="#bfd1e5" font-weight="400">Recheck as demand and memory use change</text>
+    <!-- Build-time policy, driver interaction and status reporting. -->
+    <path d="M170 414v36" stroke="#59e6cd" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="4 5"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(170 416) rotate(180)" fill="none" stroke="#59e6cd" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="28" y="454" width="284" height="88" rx="12" fill="#11253a" stroke="#324f6b" stroke-width="1.5"/>
+    <g transform="translate(116 471) scale(1)" fill="none" stroke="#59e6cd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C9 4 6 5 3.8 5v6c0 5.3 3.7 9 8.2 11 4.5-2 8.2-5.7 8.2-11V5C18 5 15 4 12 2Z M8 11.5l2.8 3 5.4-5.7"/></g>
+    <text x="188" y="490" font-size="20" fill="#f3f8ff" font-weight="700">Lean 4</text>
+    <text x="170" y="520" font-size="17.5" fill="#bfd1e5" font-weight="400">Policy tables at build time</text>
+    <path d="M480 414v36" stroke="#83b9ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(480 416) rotate(180)" fill="none" stroke="#83b9ff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(480 448) rotate(0)" fill="none" stroke="#83b9ff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="338" y="454" width="284" height="88" rx="12" fill="#11253a" stroke="#324f6b" stroke-width="1.5"/>
+    <g transform="translate(389 471) scale(1)" fill="none" stroke="#83b9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M8 1v3m8-3v3M8 20v3m8-3v3M1 8h3m-3 8h3m16-8h3m-3 8h3"/></g>
+    <text x="498" y="490" font-size="20" fill="#f3f8ff" font-weight="700">NVIDIA driver</text>
+    <text x="480" y="520" font-size="17.5" fill="#bfd1e5" font-weight="400">VRAM and system RAM</text>
+    <path d="M790 414v36" stroke="#c1abff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-5-3L0 2 5-3" transform="translate(790 448) rotate(0)" fill="none" stroke="#c1abff" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="648" y="454" width="284" height="88" rx="12" fill="#11253a" stroke="#324f6b" stroke-width="1.5"/>
+    <g transform="translate(694 471) scale(1)" fill="none" stroke="#c1abff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6.5 9 3 3-3 3 M13 15h4.5"/></g>
+    <text x="808" y="490" font-size="20" fill="#f3f8ff" font-weight="700">Rust controller</text>
+    <text x="790" y="520" font-size="17.5" fill="#bfd1e5" font-weight="400">CLI and desktop status</text>
+  </g>
+</svg>

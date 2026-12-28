@@ -4,6 +4,22 @@ The application owns its CUDA context, addresses and stream order. VRAMShift own
 
 See [the controller loops](controller-refactor.md#automatic-sharing-inside-a-windows-process) for the component boundaries, handoff sequence and [where to add an algorithm](controller-refactor.md#adding-an-algorithm).
 
+## Automatic sharing in the source
+
+<picture>
+  <source media="(max-width: 600px)" srcset="media/architecture-compact.svg">
+  <img src="media/architecture.svg" alt="Each CUDA process makes admission decisions locally. Windows and Linux use different driver operations to switch workloads. Workers confirm the result before resuming and publish status for the desktop and CLI.">
+</picture>
+
+At build time, [Lean generates the decision tables](../experiment/Automatic.lean) for [memory reservations](../VRAMShift/PairBudget.lean), [Windows handoffs](../VRAMShift/Handoff.lean) and [Linux checkpoints](../VRAMShift/Checkpoint.lean). The native workers read these tables locally. A CUDA call does not need a round trip to the desktop or a running Lean interpreter.
+
+For example, suppose a language model requests the GPU during a render.
+
+1. **Check capacity.** The [admission code](../experiment/auto_native.h) checks demand and [shared reservations](../experiment/pair_budget.h). If both working sets qualify, the apps can stay active together.
+2. **Switch when needed.** At a safe boundary the [Windows worker](../experiment/auto_windows.h) can [save and remap tracked memory](../experiment/live_windows.c). The [Linux worker](../experiment/auto_linux.c) uses [driver checkpoints](../experiment/checkpoint_linux.h) on supported systems.
+3. **Confirm the result.** Windows checks the [operation and its receipt](../experiment/handoff.h). Linux reads the process state back from the driver. An unconfirmed transfer cannot authorize reuse of the GPU reservation.
+4. **Report progress.** The [Rust controller](../runtime/src/automatic.rs) reads [worker status](../experiment/auto_status.h) for the CLI and desktop. A user can distinguish waiting for a turn from waiting for memory.
+
 ## Deciding whether two workers can stay active
 
 The default policy assigns a fixed share to each worker. The [v1 experiment](experiments/57-residency.md#what-the-worker-can-establish) allows unequal shares within the same safety margin. [Lean](../VRAMShift/PairBudget.lean) specifies the budget. The [native worker](../experiment/auto_native.h) checks eligibility and the [platform locks](../experiment/pair_budget.h) enforce the two reservations. If either reservation fails, a worker must obtain exclusive access before proceeding. Growth beyond the reservation requires another admission decision.
