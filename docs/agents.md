@@ -1,6 +1,6 @@
 # Set up VRAMShift Unified Memory with an agent
 
-Paste the [README prompt](../README.md#setup-with-an-agent) into an agent that can work on your machine. Use a published alpha when available. The development path requires access to a trusted Actions run.
+Paste the [README prompt](../README.md#setup-with-an-agent) into an agent that can work on your machine. The [setup skill](../skills/vramshift-setup/SKILL.md) selects the latest published release unless you request a specific tag. It checks the download and your GPU before enabling automatic sharing.
 
 | Task | Instructions |
 | --- | --- |

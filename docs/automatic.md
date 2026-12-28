@@ -1,6 +1,6 @@
 # Automatic GPU sharing on Windows and Linux
 
-Start with your NVIDIA driver and the [verified v1.0.0-alpha.1 installer or portable kit](install.md). No AI model or saved launch command is required. You can install VRAMShift before your first model or add it to an existing setup.
+Start with your NVIDIA driver and the [verified v1.0.0-alpha.2 installer or portable kit](install.md). No AI model or saved launch command is required. Install VRAMShift as part of a new setup or add it to an existing one.
 
 ## Install once
 
@@ -97,12 +97,12 @@ Run `vramshiftctl check` from the verified kit. On an idle GPU, run `vramshiftct
 
 ### Test your own apps for one session
 
-For a real trial on a fresh account without login registration, leave the tray closed. Use a verified portable kit on the target OS and the same user as both apps.
+To try VRAMShift for one session without changing what starts at sign-in, use a [verified portable kit](install.md#verify-a-release-download) and leave the tray closed. Run both apps under the same account. These steps assume automatic sharing is currently off.
 
 1. Check `auto status` for existing apps or registration. Leave active sessions, profilers and other CUDA tools alone. Start with an idle GPU and run `check-gpu`. Require a passing result. This step alone does not enroll a fresh account.
 2. Run `auto enable --session`. This writes a local switch without installing a login setting. Confirm `result.login` is false and read `result.library`. Pass that path as `CUDA_INJECTION64_PATH` **only to the two child processes**. On Linux also prepend `result.driver_dir`, when present, to those processes’ `LD_LIBRARY_PATH`, omitting empty path components. Keep the same local app settings and model paths.
 3. [Check your actual workflow](#verify-your-apps). In the original terminal, use `auto status` to inspect both workers. A trial of one pair applies only to the tested configurations.
-4. After the trial jobs finish, close the trial apps and run `auto disable`. Confirm `enabled` and `login` are false. This saves an Off preference. If you decide to keep it, install at a permanent path and explicitly turn sharing on after the check.
+4. After the trial jobs finish, close the trial apps and run `auto disable`. Confirm `enabled` and `login` are false. This saves an Off preference. To use VRAMShift every time you sign in, [install it](install.md), let the GPU check finish and turn on **Applications → Automatic GPU sharing**.
 
 ## Disable or exclude an app
 
