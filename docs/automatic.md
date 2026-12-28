@@ -1,6 +1,6 @@
 # Automatic GPU sharing on Windows and Linux
 
-Start with your NVIDIA driver and the [verified alpha.6 installer or portable kit](install.md). No AI model or saved launch command is required. You can install VRAMShift before your first model or add it to an existing setup.
+Start with your NVIDIA driver and the [verified v1.0.0-alpha.1 installer or portable kit](install.md). No AI model or saved launch command is required. You can install VRAMShift before your first model or add it to an existing setup.
 
 ## Install once
 
@@ -17,7 +17,7 @@ Check the exit code first. `auto setup` runs the check or reuses a matching resu
 
 In `auto status`, look for `enabled`, `login` and `this_install` all true. `live_swapping` means the kit offers live handoffs. Verify the application separately. Zero apps before the first CUDA launch is normal.
 
-On Windows, run `auto status` **from the terminal or editor that launches the app**. The source build also reports `launch_environment`. With sharing on, expect `matches`. A value of `missing` or `different` means this process inherited no CUDA startup path or a different one. A long-running editor can pass an old version to its children even though the account setting is correct. Check for a profiler first, then fully quit and reopen the parent from Start. Opening another tab in the same process can preserve the old path. `other_install` means another kit is active. Check the actual worker PID after launch.
+On Windows, run `auto status` **from the terminal or editor that launches the app**. The v1 controller also reports `launch_environment`. With sharing on, expect `matches`. A value of `missing` or `different` means this process inherited no CUDA startup path or a different one. A long-running editor can pass an old version to its children even though the account setting is correct. Check for a profiler first, then fully quit and reopen the parent from Start. Opening another tab in the same process can preserve the old path. `other_install` means another kit is active. Check the actual worker PID after launch.
 
 | Platform | One-time activation | Where to find the controller |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Compare the next observation with the same PID and check the original job ID bef
 
 ## Windows ComfyUI
 
-Start ComfyUI with its ordinary command. In the **source build**, PyTorch can use `cudaMallocAsync` with the Windows automatic worker. No allocator switch, app profile or model-specific launcher is required. [Verify a handoff](#verify-your-apps) on the CUDA process. A Python virtual environment can launch a second interpreter.
+Start ComfyUI with its ordinary command. In **v1**, PyTorch can use `cudaMallocAsync` with the Windows automatic worker. No allocator switch, app profile or model-specific launcher is required. [Verify a handoff](#verify-your-apps) on the CUDA process. A Python virtual environment can launch a second interpreter.
 
 The [worker](../experiment/auto_async.h) can park allocations of at least 2 MiB from the default CUDA pool on one visible GPU, in the current context, outside graph capture. It uses private mappings for those allocations, so native pool counters only measure the memory that CUDA still allocates directly. Smaller requests stay in the native pool. At a confirmed handoff CUDA can trim unused pool pages. A queued free keeps its address until the corresponding stream event completes.
 
@@ -68,7 +68,7 @@ Some dynamic memory managers also keep [CUDA virtual memory handles](../experime
 
 **If an image encoder reports too little free memory**, the engine may have rejected the request before allocating. A parked process can still own VRAM. Its tracked size does not tell you how much is free.
 
-In the **Windows development build**, a low memory query can give the caller exclusive access, reclaim optional parked caches and move eligible private mappings of the active app to GPU-accessible RAM. The worker asks CUDA for a fresh reading after each change. No reserve or model setting changes. The same address remains usable, though repeatedly reading host memory can take longer. The worker can return these mappings to VRAM when temporary allocations are freed.
+In **Windows v1**, a low memory query can give the caller exclusive access, reclaim optional parked caches and move eligible private mappings of the active app to GPU-accessible RAM. The worker asks CUDA for a fresh reading after each change. No reserve or model setting changes. The same address remains usable, though repeatedly reading host memory can take longer. The worker can return these mappings to VRAM when temporary allocations are freed.
 
 This path requires one visible GPU, accessible host mappings, sufficient RAM and commit space, and a safe point with no other admitted caller. It leaves native pool pages, aliases, peer-accessible allocations and live captures alone. If the actual reading remains low, an engine can still reject the request. [Execution rules](execution.md) · [Windows tests](experiments/56-execution.md)
 
@@ -76,7 +76,7 @@ For example, an engine that needs 539 MiB for an image encoder and keeps a 1,536
 
 **Native CUDA** means the app runs under driver control. An unsupported operation such as allocating from a custom pool can put the process in this state. It keeps its live memory and releases its place in the automatic queue. Other apps still need enough memory to run. **Stays resident** means the worker is keeping its turn for safety. A failed restore or an uncertain driver state never counts as a successful handoff.
 
-The published **alpha.6** Windows worker predates this change. If it shows **Stays resident** with `cudaMallocAsync`, use a newer worker or, on builds that support it, add `--disable-cuda-malloc` to that launch after your jobs finish. Leave global PyTorch settings alone.
+The older **0.1.0-alpha.6** Windows worker predates this change. If it shows **Stays resident** with `cudaMallocAsync`, use a newer worker or, on builds that support it, add `--disable-cuda-malloc` to that launch after your jobs finish. Leave global PyTorch settings alone.
 
 ### Prioritize an interactive app
 

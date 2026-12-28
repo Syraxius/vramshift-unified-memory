@@ -8,11 +8,25 @@ Choose a package for your machine. The installers include VRAMShift and its comm
 | [Debian, Ubuntu or Mint x64](#linux) | `vramshift-linux-amd64.deb` | System applications |
 | [Portable](agents.md#check-a-package) | Windows ZIP or Linux tarball | A folder you choose |
 
-[Download alpha.6](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.6) or let the [setup agent](agents.md) fetch the package for your platform. Use [development builds](#verify-a-development-download) for changes newer than the prerelease.
+[Download v1.0.0-alpha.1](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.1) or let the [setup agent](agents.md) fetch the package for your platform. Use [development builds](#verify-a-development-download) for changes newer than the prerelease.
 
 ## Verify a release download
 
-For [0.1 alpha.6](https://github.com/Syraxius/vramshift-unified-memory/tree/v0.1.0-alpha.6), follow the [verified installation procedure at that tag](https://github.com/Syraxius/vramshift-unified-memory/blob/v0.1.0-alpha.6/docs/install.md#verify-a-release-download). Keep the installer and helper from the same version. Review the exact commit and provenance before running Setup. See [manual migration](v1.md) before installing a new major version.
+Use a trusted checkout of [v1.0.0-alpha.1](https://github.com/Syraxius/vramshift-unified-memory/tree/v1.0.0-alpha.1), Git, Cargo and an authenticated GitHub CLI. From the repository root in PowerShell or Bash, run the following command on the target OS. Choose a new destination.
+
+~~~sh
+cargo run --locked --release --manifest-path maintainer/Cargo.toml -- download v1.0.0-alpha.1 "$(git rev-parse HEAD)" installer ../VRAMShift-download
+~~~
+
+The helper checks the tag, checksum and GitHub attestation for the exact main commit on a GitHub-hosted runner. Require exit code zero and `attestation_verified: true` before opening the downloaded installer. Replace `installer` with `kit` to verify and extract a portable archive. The helper leaves the software stopped.
+
+Already downloaded an installer? To check its provenance without building anything, run the following from its folder with an authenticated GitHub CLI. Substitute `vramshift-linux-amd64.deb` on Linux. Check that the tag lookup returns a full commit and the verification succeeds.
+
+~~~sh
+gh attestation verify VRAMShift-Setup-x64.exe --repo Syraxius/vramshift-unified-memory --signer-workflow Syraxius/vramshift-unified-memory/.github/workflows/check.yml --source-ref refs/heads/main --source-digest "$(gh api repos/Syraxius/vramshift-unified-memory/commits/v1.0.0-alpha.1 --jq .sha)" --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners
+~~~
+
+[Upgrading from 0.1 or a local preview](v1.md) · [Original alpha.6 release instructions](https://github.com/Syraxius/vramshift-unified-memory/blob/v0.1.0-alpha.6/docs/install.md#verify-a-release-download)
 
 ## Automatic sharing
 

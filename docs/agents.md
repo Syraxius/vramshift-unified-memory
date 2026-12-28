@@ -33,7 +33,7 @@ Use [release setup](install.md#verify-a-release-download) and the matching setup
 cargo run --locked --release --manifest-path maintainer/Cargo.toml -- download main "$(git rev-parse HEAD)" kit ../VRAMShift-portable
 ~~~
 
-The helper checks the exact successful main workflow, GitHub attestation, archive digest and manifest, then extracts the kit. For an installer, substitute `installer` for `kit`. For a future v1 tag, substitute the full version tag for `main` from the matching checkout. Stop on failure. If the build expired, build from source or use a verified release. Local builds are not attested.
+The helper checks the exact successful main workflow, GitHub attestation, archive digest and manifest, then extracts the kit. For an installer, substitute `installer` for `kit`. For the published prerelease, use the [tagged download command](install.md#verify-a-release-download) from the matching checkout. Stop on failure. If the build expired, build from source or use a verified release. Local builds are not attested.
 
 ## Choose local apps
 

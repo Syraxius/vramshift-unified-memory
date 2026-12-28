@@ -1,6 +1,8 @@
 # Hardware results and GPU handoff checks
 
-**Historical evidence.** These measurements and original reproduction commands belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.
+**1.0.0-alpha.1** · [Windows and Linux hardware records](../evidence/v1/) · [Adaptive reservations](experiments/57-residency.md) · [Windows interactive scheduling](experiments/62-pressure.md). The studies identify their own workers and revisions. The timing study used a separate opt-in configuration.
+
+**Historical evidence.** The measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.
 
 [Windows alpha.6 tests](experiments/55-return-window.md#alpha6-source-build) · [Alpha.5 on Windows](experiments/54-alpha5.md) · [Automatic sharing on Linux](experiments/52-agent-render.md) · [Alpha.4 measurements](experiments/35-release.md) · [How to read the comparisons](benchmarks.md#how-to-read-the-results) · [Machine-readable compatibility](../compatibility.json) · [Test your own apps](test-your-stack.md)
 

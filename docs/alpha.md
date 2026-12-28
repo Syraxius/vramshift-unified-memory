@@ -1,10 +1,12 @@
 # Alpha qualification
 
-[**v0.1.0-alpha.6**](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.6) is an experimental prerelease. See [installation and verification](install.md) and [the checklist](release.md) for outstanding qualification. The project uses [Apache 2.0](../LICENSE). [Agent setup](agents.md) uses the same controller as the desktop.
+[**v1.0.0-alpha.1**](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.1) is an experimental prerelease. See [installation and verification](install.md) and [the checklist](release.md) for outstanding qualification. The project uses [Apache 2.0](../LICENSE). [Agent setup](agents.md) uses the same controller as the desktop.
 
 ## Validation status
 
-Alpha.6 adds [partial parking and longer turns for returning Windows workloads](experiments/55-return-window.md). See the [Windows upgrade checks](qualification.md#tested-configurations) and [ten paired app tests](experiments/55-return-window.md#alpha6-source-build). The [alpha.5 checks](experiments/54-alpha5.md#installation-and-recovery) cover the previous release and recovery tests.
+For v1, review the [migration steps](v1.md), [platform checks](../evidence/v1/) and the [opt-in Windows timing study](experiments/62-pressure.md). The study compares submission timing with driver-managed memory. Ordinary automatic sharing uses a separate policy.
+
+The earlier 0.1.0-alpha.6 added [partial parking and longer turns for returning Windows workloads](experiments/55-return-window.md). See the [Windows upgrade checks](qualification.md#tested-configurations) and [ten paired app tests](experiments/55-return-window.md#alpha6-source-build). The [alpha.5 checks](experiments/54-alpha5.md#installation-and-recovery) cover the previous release and recovery tests.
 
 The packaged [Rust controller](../runtime) passed [local GPU and agent event tests](qualification.md#agent-wake-up-tests-with-rust) on both platforms. Earlier results cover the versions named in each report. Use the [release checklist](release.md) with the exact candidate archive and keep simulated handoffs separate from CUDA results.
 

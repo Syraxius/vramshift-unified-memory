@@ -11,7 +11,7 @@
     "install_guide": "docs/install.md",
     "discovery": "runtime/src/discovery.rs",
     "local_workflow": "docs/local-agent.md",
-    "package_helper": "runtime/Cargo.toml",
+    "package_helper": "maintainer/Cargo.toml",
     "cli": {
       "reference": "docs/cli.md",
       "recovery": "docs/recovery.md",

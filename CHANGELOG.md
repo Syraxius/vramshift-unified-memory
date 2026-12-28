@@ -1,11 +1,11 @@
 # Changes
 
-## 1.0.0-alpha.1 · source preview
+## [1.0.0-alpha.1](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.1) · Automatic sharing and recovery
 
 Versioned CLI, catalog and package contracts. Manual catalog import and rollback. Instance-aware automatic status. Bounded policy requests and separate Windows and Linux transfer adapters. Lean-checked Linux checkpoint table. Rust discovery, packaging, simulations and workload checks. See the [upgrade guide](docs/v1.md) for host adapters and retired tools.
 
-## Unreleased
-
+- Windows users get one Start menu shortcut and an entry in Installed apps. Upgrade only after the active CUDA workers finish. See [installation and rollback](docs/install.md).
+- [Adaptive reservations](docs/experiments/57-residency.md) and [Windows submission pacing](docs/experiments/62-pressure.md) are opt-in experiments. The Windows timing study leaves memory management to the driver. Diagnostics report background waits separately from priority waits.
 - The [controller](docs/controller-refactor.md) now reports waits separately from the last memory recovery. Windows publishes active and parked states after the corresponding gate and lease changes. Explicit sessions isolate device work by GPU group and keep reservations while completion is uncertain.
 
 - The automatic workers now share [admission, memory queries and handoff decisions](docs/execution.md). Windows can back a single eligible CUDA allocation across GPU and host memory. It can also move private mappings of the active process when a vision engine checks available VRAM before allocating. [Windows results and replay](docs/experiments/56-execution.md)
