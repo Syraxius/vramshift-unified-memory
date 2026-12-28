@@ -138,6 +138,13 @@ static AutoFile lease = -1, demand = -1, row = -1, waiters = -1;
 static PairLocks budget_locks = EMPTY_PAIR;
 #ifdef VRAMSHIFT_RETURN_WINDOW
 #include "auto_elastic.h"
+#include "phase_policy.h"
+static enum PhaseMode phase_mode;
+static int phase_driver(void) {
+    return phase_mode == PH_DRIVER || phase_mode == PH_OBSERVE || phase_mode == PH_ONCE;
+}
+static _Atomic uint64_t phase_samples, phase_yields, phase_delay_us, phase_matches;
+static _Atomic uint64_t phase_early, phase_kept, phase_offsets, phase_collisions;
 static int pair_elastic;
 static AutoFile pressure_claim = INVALID_HANDLE_VALUE;
 static uint64_t pressure_since;
@@ -613,6 +620,7 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
     const char *mode = pair_adaptive ? "adaptive" : "fixed";
 #ifdef VRAMSHIFT_RETURN_WINDOW
     if (pair_elastic) mode = "elastic";
+    if (phase_driver()) mode = "driver";
 #endif
     int extra = snprintf(text + size, sizeof text - size,
         "budget1 %s %s %llu %llu %u %u %u %u %u\n", mode, pair_reason(),
@@ -628,6 +636,19 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
         if (length < 1 || length >= (int)sizeof text - size) return;
         size += length;
     }
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (phase_mode) {
+        int length = snprintf(text + size, sizeof text - size,
+            "phase1 %u %llu %llu %llu %llu %llu %llu %llu %llu\n",
+            (unsigned)phase_mode, (unsigned long long)phase_samples,
+            (unsigned long long)phase_yields, (unsigned long long)phase_delay_us,
+            (unsigned long long)phase_matches, (unsigned long long)phase_early,
+            (unsigned long long)phase_kept, (unsigned long long)phase_offsets,
+            (unsigned long long)phase_collisions);
+        if (length < 1 || length >= (int)sizeof text - size) return;
+        size += length;
+    }
+#endif
     DWORD n;
     SetFilePointer(row, 0, NULL, FILE_BEGIN);
     if (WriteFile(row, text, size, &n, NULL) && n == (DWORD)size) SetEndOfFile(row);
@@ -693,6 +714,15 @@ static int registration(void) {
 #ifdef VRAMSHIFT_RETURN_WINDOW
     const char *elastic = getenv("VRAMSHIFT_ELASTIC");
     pair_elastic = elastic && !strcmp(elastic, "1");
+    const char *phases = getenv("VRAMSHIFT_PHASES");
+    if (phases && !strcmp(phases, "managed")) {
+        phase_mode = PH_MANAGED;
+        pair_elastic = 1;
+    } else if (phases && !pair_elastic && !pair_adaptive) {
+        if (!strcmp(phases, "driver")) phase_mode = PH_DRIVER;
+        if (!strcmp(phases, "observe")) phase_mode = PH_OBSERVE;
+        if (!strcmp(phases, "once")) phase_mode = PH_ONCE;
+    }
     if (pair_elastic) pair_adaptive = 1;
 #endif
 #endif

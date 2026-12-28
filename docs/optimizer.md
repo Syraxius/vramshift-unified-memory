@@ -1,5 +1,7 @@
 # Inference and GPU scheduling research
 
+**Windows scheduling.** [Experiment 59](experiments/59-windows-scheduling.md) separates GPU memory ownership from submission timing. It compares direct execution, a higher Windows GPU priority and VRAMShift at three points in a video render.
+
 **Windows follow-up.** [Experiment 58](experiments/58-elastic.md) compares a mid-render question to Muse Glimmer or Qwen with and without automatic sharing. It separates first-token latency, time to the complete reply and time to finish the video. The new elastic policy is opt-in.
 
 **v1 source experiment.** [Experiment 57](experiments/57-residency.md) tests unequal reservations, bounded retries and a Windows stream-ordered allocation path. It also tests Q4_K integer products on both GPUs and revisits input registration, cache sizing, CPU placement and repeat uploads. The default policy and host interfaces are unchanged.

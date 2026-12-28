@@ -68,6 +68,8 @@ typedef struct {
     int previous_light, candidate, remote;
 #ifdef VRAMSHIFT_RETURN_WINDOW
     int movable, in_ram;
+    unsigned phase_returns;
+    uint64_t retention_value;
 #endif
 #endif
 } Block;
@@ -180,6 +182,7 @@ TRACKED(DECLARE)
 #include "gpu_identity.h"
 #ifdef VRAMSHIFT_RETURN_WINDOW
 #include "auto_window.h"
+#include "phase_windows.h"
 #endif
 static void observe_context(CUcontext ctx);
 #include "transfer.h"
@@ -338,6 +341,34 @@ static void leave(void) {
  }
 WRAP(LaunchCooperativeKernel,(CUfunction f,unsigned x,unsigned y,unsigned z,unsigned a,unsigned b,
                   unsigned c,unsigned m,CUstream s,void **p),(f,x,y,z,a,b,c,m,s,p))
+#ifdef VRAMSHIFT_RETURN_WINDOW
+/* Driver-backed sessions opt in before any allocation. Managed calls
+ * pin an ordinary in-flight reference before any CUDA timing probe and
+ * keep it until after recording. No scheduler lock is held in between. */
+#define PH_IMPL(prefix,fn,name,sig,args,op,stream,n,shape,admit,implicit) \
+ static CUresult CUDAAPI prefix##name sig { \
+    CUstream boundary = phase_mode ? (stream) : NULL; \
+    if (!boundary) boundary = implicit; \
+    if (!phase_driver()) { admit; } \
+    int sample = phase_mode ? phase_before(op,boundary,n) : 0; \
+    CUresult rc = fn##name args; \
+    if (sample) phase_after(sample,op,boundary,(uintptr_t)(shape),rc); \
+    if (!phase_driver()) { \
+        if ((op) == PH_GRAPH && rc == CUDA_SUCCESS) InterlockedIncrement64(&graphs); \
+        leave(); \
+    } \
+    return rc; \
+ }
+#define PH_WRAP(name,sig,args,op,stream,n,shape,admit) \
+ static PFN_cu##name thread_##name; \
+ PH_IMPL(track_,real_,name,sig,args,op,stream,n,shape,admit,CU_STREAM_LEGACY) \
+ PH_IMPL(per_thread_,thread_,name,sig,args,op,stream,n,shape,admit,CU_STREAM_PER_THREAD)
+PH_WRAP(LaunchKernel,(CUfunction f,unsigned x,unsigned y,unsigned z,unsigned a,unsigned b,unsigned c,
+        unsigned m,CUstream s,void **p,void **e),(f,x,y,z,a,b,c,m,s,p,e),PH_KERNEL,s,0,f,enter())
+PH_WRAP(LaunchKernelEx,(const CUlaunchConfig *config,CUfunction f,void **p,void **e),
+        (config,f,p,e),PH_KERNEL,(config ? config->hStream : NULL),0,f,enter())
+PH_WRAP(GraphLaunch,(CUgraphExec g,CUstream s),(g,s),PH_GRAPH,s,0,g,begin_observed(1,CALL_GRAPH,0))
+#else
 WRAP(LaunchKernel,(CUfunction f,unsigned x,unsigned y,unsigned z,unsigned a,unsigned b,unsigned c,
                   unsigned m,CUstream s,void **p,void **e),(f,x,y,z,a,b,c,m,s,p,e))
 WRAP(LaunchKernelEx,(const CUlaunchConfig *config,CUfunction f,void **p,void **e),(config,f,p,e))
@@ -363,6 +394,7 @@ static CUresult CUDAAPI track_GraphLaunch(CUgraphExec g, CUstream s) {
     leave();
     return rc;
 }
+#endif
 /* One-dimensional copies and fills have explicit access ranges. All
  * other ordinary launches take the opaque path, including graph replay. */
 #ifdef NVSB_APP
@@ -438,10 +470,22 @@ RANGE_PAIR(MemcpyDtoD,CUdeviceptr,CUdeviceptr,1,ACCESS(d,n); ACCESS(p,n); copy_v
 #else
 #define fixed_upload(p,n) ((void)0)
 #endif
+#ifdef VRAMSHIFT_RETURN_WINDOW
+#define PH_COPY(name,dst,src,write,ranges,op) \
+ RANGE_THREAD(name,(dst d,src p,size_t n),(d,p,n),write,ranges) \
+ RANGE_IMPL(track_,real_,name,(dst d,src p,size_t n),(d,p,n),write,ranges) \
+ PH_WRAP(name##Async,(dst d,src p,size_t n,CUstream s),(d,p,n,s),op,s,n,0,begin_call(write);ranges)
+PH_COPY(MemcpyHtoD,CUdeviceptr,const void *,1,ACCESS(d,n); TRACE_COPY('H',p,n); copy_volume(0,n); fixed_upload(p,n),PH_UPLOAD)
+PH_COPY(MemcpyDtoH,void *,CUdeviceptr,0,ACCESS(p,n);copy_volume(1,n),PH_DOWNLOAD)
+#undef PH_COPY
+#undef PH_IMPL
+#undef PH_WRAP
+#else
 RANGE_PAIR(MemcpyHtoD,CUdeviceptr,const void *,1,ACCESS(d,n); TRACE_COPY('H',p,n); copy_volume(0,n); fixed_upload(p,n))
+RANGE_PAIR(MemcpyDtoH,void *,CUdeviceptr,0,ACCESS(p,n); copy_volume(1,n))
+#endif
 #undef fixed_upload
 #undef TRACE_COPY
-RANGE_PAIR(MemcpyDtoH,void *,CUdeviceptr,0,ACCESS(p,n); copy_volume(1,n))
 RANGE_PAIR(MemsetD8,CUdeviceptr,unsigned char,1,ACCESS(d,n))
 RANGE_PAIR(MemsetD16,CUdeviceptr,unsigned short,1,ACCESS(d,n > SIZE_MAX/2 ? SIZE_MAX : n*2))
 RANGE_PAIR(MemsetD32,CUdeviceptr,unsigned int,1,ACCESS(d,n > SIZE_MAX/4 ? SIZE_MAX : n*4))
@@ -1891,6 +1935,20 @@ __declspec(dllexport) int InitializeInjection(void) {
     prepared_hooks = 1;
 #endif
 #define OBSERVE(n,v) MH(MH_CreateHook(entry("cu" #n, v), (void *)track_##n, (void **)&real_##n));
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (phase_mode) {
+        phase_record = (PFN_cuEventRecord)entry("cuEventRecord", 2000);
+        phase_capturing = (PFN_cuStreamIsCapturing)entry("cuStreamIsCapturing", 10000);
+    }
+    if (phase_driver()) {
+        /* No allocator, capture, memory query or synchronization hooks.
+         * This worker never owns a VMM mapping or a swap lease. */
+#define PH_SUBMISSIONS(X) X(LaunchKernel,4000) X(LaunchKernelEx,11060) X(GraphLaunch,10000) \
+        X(MemcpyHtoDAsync,3020) X(MemcpyDtoHAsync,3020)
+        PH_SUBMISSIONS(OBSERVE)
+        goto phase_threads;
+    }
+#endif
     TRACKED(OBSERVE)
 #ifdef NVSB_APP
 #define WATCH(n,v) MH(MH_CreateHook(entry("cu" #n, v), (void *)hold_##n, (void **)&original_##n))
@@ -1942,9 +2000,19 @@ __declspec(dllexport) int InitializeInjection(void) {
     THREAD_HOOK(LaunchHostFunc,10000)
     THREAD_HOOK(MemAllocManaged,6000)
 #endif
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    goto enable_all;
+phase_threads:
+    PH_SUBMISSIONS(THREAD_HOOK)
+    show_state("active", 0);
+enable_all:
+#endif
     MH(MH_EnableHook(MH_ALL_HOOKS));
 #ifdef NVSB_APP
     setup_thread = 0;
+#endif
+#ifdef VRAMSHIFT_RETURN_WINDOW
+    if (phase_driver()) return 1;
 #endif
     HANDLE thread = CreateThread(NULL, 0, control, NULL, 0, NULL);
 #ifdef NVSB_APP

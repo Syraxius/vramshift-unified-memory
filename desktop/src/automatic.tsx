@@ -16,13 +16,22 @@ export type AutoState = {
     priority: string;
     turns: number;
     tracked_mib: number | null;
+    memory_owner?: "driver";
+    scheduling?: {
+      mode: "observe" | "once" | "driver" | "managed";
+      samples: number;
+      yields: number;
+      delay_us: number;
+      early_bytes: number;
+      retained_bytes: number;
+    };
     operation?: string;
     wait_reason?: string;
     elapsed_ms?: number;
     recovery_stage?: string;
     last_memory_outcome?: string;
     admission?: {
-      policy: "fixed" | "adaptive";
+      policy: "fixed" | "adaptive" | "elastic";
       reason: string;
       peak_bytes: number;
       reserved_bytes: number;
@@ -89,7 +98,8 @@ const memory: Record<string, string> = {
 
 export function WorkerDetails({ apps }: { apps: AutoState["apps"] }) {
   const details = apps.filter(
-    (a) => a.wait_reason || a.last_memory_outcome || a.admission,
+    (a) =>
+      a.wait_reason || a.last_memory_outcome || a.admission || a.scheduling,
   );
   if (!details.length) return null;
   return (
@@ -110,13 +120,35 @@ export function WorkerDetails({ apps }: { apps: AutoState["apps"] }) {
               s
             </p>
           )}
+          {a.scheduling && (
+            <p>
+              {a.scheduling.mode === "observe"
+                ? "Observing only"
+                : a.scheduling.mode === "once"
+                  ? "Upload timing"
+                  : "Priority scheduling"}{" "}
+              · {a.scheduling.samples} completion samples ·{" "}
+              {a.scheduling.yields} waits ·{" "}
+              {Math.round(a.scheduling.delay_us / 1000)} ms total wait
+              {a.scheduling.mode === "managed" &&
+                " · " +
+                  Math.round(a.scheduling.early_bytes / 1048576) +
+                  " MiB restored early · " +
+                  Math.round(a.scheduling.retained_bytes / 1048576) +
+                  " MiB retained across handoffs"}
+            </p>
+          )}
           {a.admission && (
             <>
               <p>
                 Last sharing decision · {admissionReasons[a.admission.reason]}
               </p>
               <p>
-                {a.admission.policy === "adaptive" ? "Adaptive" : "Fixed"}{" "}
+                {
+                  { adaptive: "Adaptive", fixed: "Fixed", elastic: "Elastic" }[
+                    a.admission.policy
+                  ]
+                }{" "}
                 budget
                 {a.admission.peak_bytes > 0 &&
                   " · " +
@@ -245,7 +277,9 @@ export function Automatic({
                 </small>
               )}
               <small>
-                {app.turns} {app.turns === 1 ? "GPU turn" : "GPU turns"}
+                {app.memory_owner === "driver"
+                  ? "Windows manages GPU memory"
+                  : app.turns + (app.turns === 1 ? " GPU turn" : " GPU turns")}
                 {app.tracked_mib
                   ? " · " +
                     (app.tracked_mib >= 1024

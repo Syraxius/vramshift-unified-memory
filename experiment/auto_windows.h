@@ -5,6 +5,7 @@
 #include "auto_shadow.h"
 #ifdef VRAMSHIFT_RETURN_WINDOW
 #include "auto_retention.h"
+#include "phase_restore.h"
 #endif
 
 #include "handoff.h"
@@ -239,7 +240,13 @@ static int await_handoff(void) {
 static void await_demand(void) {
     if (!turns) show_state("ready", 0);
 #ifdef VRAMSHIFT_RETURN_WINDOW
-    for (;;) {
+    int woke = phase_standby_candidate() && WaitForSingleObject(wake, 20) == WAIT_OBJECT_0;
+    if (!woke && phase_try_standby()) {
+        schedule.rested = GetTickCount64() - schedule.parked_at >= auto_quiet_ms;
+        withdraw_interest();
+        return;
+    }
+    while (!woke) {
         DWORD wait = retained ? 16 : host_stage && !host_used ? auto_window_ttl : INFINITE;
         if (WaitForSingleObject(wake, wait) != WAIT_TIMEOUT) break;
         window_service(0);
@@ -327,6 +334,9 @@ static DWORD automatic_loop(void) {
             show_state("restoring", bytes >> 20);
             schedule.restore_start = GetTickCount64();
             Outcome out = execute(retry ? RETRY : PARKED, (Command){CMD_RESTORE, d.epoch, 0});
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            if (!retry && out.phase == RESTORED) window_measure(0, schedule.restore_start);
+#endif
             confirm(&s, d, out.phase == RESTORED ? HR_RESTORED : HR_PRESSURE);
             break;
         }
@@ -366,8 +376,14 @@ static DWORD automatic_loop(void) {
         }
         case HA_COPY:
             show_state("saving", bytes >> 20);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            U64 save_started = phase_mode == PH_MANAGED ? GetTickCount64() : 0;
+#endif
             if (execute(DRAINED, (Command){CMD_COPY, d.epoch, 0}).phase != COPIED)
                 fault("automatic-copy", -1);
+#ifdef VRAMSHIFT_RETURN_WINDOW
+            window_measure(1, save_started);
+#endif
             confirm(&s, d, HR_COPIED);
             break;
         case HA_UNMAP:

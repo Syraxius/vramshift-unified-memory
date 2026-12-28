@@ -6,6 +6,9 @@
 #include <string.h>
 #include "../experiment/auto_window_policy.h"
 #include "../experiment/auto_elastic.h"
+#include "../experiment/phase_policy.h"
+static enum PhaseMode phase_mode;
+static uint64_t phase_kept;
 static int pair_elastic;
 
 typedef uint64_t U64;
@@ -19,7 +22,10 @@ typedef struct {
     size_t ptr, span, request;
     unsigned char *snapshot;
     int skip, sparse, direct, pinned, valid;
+    uint64_t retention_value;
+    unsigned phase_returns;
 } Block;
+static size_t shadow_bytes(Block *b) { return b->sparse ? 0 : b->request; }
 
 #define CAP (24564ull << 20)
 #define AUTO_OPEN(x) 1
@@ -234,5 +240,19 @@ int main(void) {
     assert(host_stage && !host_used && host_slot);
     window_retire();
     assert(freed==5 && !host_stage);
+    /* Same span, one dense fragmented return costs more than an untouched
+       all-zero snapshot. Choose the high-value range despite its address. */
+    phase_mode=PH_MANAGED;
+    count=2; held=retained=0;
+    charge=window_peak=2ull<<30;
+    blocks[0]=(Block){.ptr=5, .span=1ull<<30, .request=1ull<<30, .sparse=1};
+    blocks[1]=(Block){.ptr=9, .span=1ull<<30, .request=1ull<<30};
+    peer=window_limit(CAP)-1400;
+    now=1100; copied_bytes=1ull<<30;
+    window_measure(1,1000);
+    window_measure(0,900);
+    assert(restore_rate.seen && save_rate.seen && blocks[1].phase_returns==1);
+    window_keep();
+    assert(count==1 && retained==1 && blocks[1].ptr==9 && phase_kept==(1ull<<30));
     return 0;
 }

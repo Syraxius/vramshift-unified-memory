@@ -148,18 +148,63 @@ fn parse_row(line: &str, pid: u32, now: u64) -> Option<V> {
             }
         }
     }
-    if let Some(v) = line.lines().nth(3).and_then(budget) {
-        row["admission"] = v;
-        if let Some(n) = line
-            .lines()
-            .nth(4)
+    let mut extensions = line.lines().skip(3).peekable();
+    if let Some(line) = extensions.next() {
+        // Driver-backed timing never claims a scheduling seat or an
+        // allocation count, even if the following counters are truncated.
+        let driver = line == "budget1 driver sampling 0 0 0 0 0 0 0" && tracked == 0 && turns == 0;
+        if driver {
+            row["memory_owner"] = json!("driver");
+            row["tracked_mib"] = V::Null;
+        } else if let Some(v) = budget(line) {
+            row["admission"] = v;
+        } else {
+            return Some(row);
+        }
+        if let Some(n) = extensions
+            .peek()
+            .filter(|_| !driver)
             .and_then(|l| l.strip_prefix("pool1 "))
             .and_then(|s| s.parse::<u64>().ok())
         {
             row["admission"]["pool_requests"] = json!(n);
+            extensions.next();
+        }
+        if let Some(s) = extensions
+            .next()
+            .and_then(|l| phases(l, driver, row["admission"]["policy"] == "elastic"))
+        {
+            row["scheduling"] = s;
         }
     }
     Some(row)
+}
+
+fn phases(line: &str, driver: bool, elastic: bool) -> Option<V> {
+    let mut fields = line.strip_prefix("phase1 ")?.split_ascii_whitespace();
+    let mode = match fields.next()? {
+        "1" if driver => "observe",
+        "2" if driver => "once",
+        "3" if driver => "driver",
+        "4" if elastic => "managed",
+        _ => return None,
+    };
+    let mut counters = [0u64; 8];
+    for n in &mut counters {
+        *n = fields.next()?.parse().ok()?;
+    }
+    let [samples, yields, delay, slow, early, kept, offsets, collisions] = counters;
+    if fields.next().is_some()
+        || (driver && (early != 0 || kept != 0))
+        || (mode == "observe" && (yields != 0 || delay != 0 || offsets != 0))
+    {
+        return None;
+    }
+    Some(
+        json!({"mode":mode,"samples":samples,"yields":yields,"delay_us":delay,
+        "slow_samples":slow,"early_bytes":early,"retained_bytes":kept,
+        "upload_offsets":offsets,"collisions":collisions}),
+    )
 }
 
 // A partial or unfamiliar extension must never hide a live process.
@@ -222,6 +267,8 @@ pub fn sanitized(apps: &V) -> Vec<V> {
                 "recovery_stage",
                 "last_memory_outcome",
                 "admission",
+                "memory_owner",
+                "scheduling",
             ] {
                 if !row[key].is_null() {
                     copy[key] = row[key].clone();
@@ -230,6 +277,38 @@ pub fn sanitized(apps: &V) -> Vec<V> {
             copy
         })
         .collect()
+}
+
+#[test]
+fn phase_counters_never_imply_ownership() {
+    let row =
+        |suffix: &str| {
+            parse_row(
+        &format!("active\tnormal\t0\t0\tprivate.exe\ndetail1 - 0 -\nworker2 id\nbudget1 {suffix}"),
+        10, 100).unwrap()
+        };
+    let driver = |phase: &str| row(&format!("driver sampling 0 0 0 0 0 0 0\nphase1 {phase}"));
+    let raw = driver("3 22 7 139 5 0 0 1 10");
+    assert!(raw["tracked_mib"].is_null() && raw["admission"].is_null());
+    let safe = sanitized(&json!([raw]));
+    assert_eq!(safe[0]["memory_owner"], "driver");
+    assert_eq!(safe[0]["scheduling"]["delay_us"], 139);
+    assert!(safe[0]["name"].is_null());
+    for s in [
+        "4 1 2 3 4 5 6 7 8",
+        "1 0 1 1 0 0 0 0 0",
+        "3 1 0 0 0 0 1 0 0",
+        "2 0 0 0 0",
+        "3 1 2 3 4 0 0 1 1 private",
+        "3 1 18446744073709551616 3 4 0 0 1 2",
+    ] {
+        assert!(driver(s)["scheduling"].is_null());
+    }
+    let forged = row("driver reserved 4 5 1 0 0 0 0\nphase1 3 1 2 3 4 0 0 1 2");
+    assert!(forged["memory_owner"].is_null() && forged["scheduling"].is_null());
+    let mixed = row("elastic reserved 10 11 1 0 0 0 1\npool1 2\nphase1 4 1 2 3 4 5 6 0 1");
+    assert_eq!(mixed["scheduling"]["early_bytes"], 5);
+    assert_eq!(mixed["admission"]["pool_requests"], 2);
 }
 
 #[test]

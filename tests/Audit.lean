@@ -1,4 +1,5 @@
 import VRAMShift.Receipt
+import VRAMShift.Pipeline
 import Lean
 import Main
 import VRAMShift.TransferProofs

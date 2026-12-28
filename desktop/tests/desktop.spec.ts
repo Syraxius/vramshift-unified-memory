@@ -534,3 +534,24 @@ test("diagnostics distinguish two reservations from a denied share", async ({
   await expect(details).toContainText("Could not reserve both memory ranges");
   await expect(details).toContainText("Grants 0 · Conflicts 2");
 });
+
+test("driver timing reports waits separately from memory grants", async ({
+  page,
+}) => {
+  await page.goto("/?automatic");
+  await page.evaluate(() => {
+    const apps = (window as any).fixture.automatic.apps;
+    Object.assign(apps[0], {
+      state: "active",
+      tracked_mib: null,
+      memory_owner: "driver",
+      turns: 0,
+      scheduling: { mode: "driver", samples: 21, yields: 3, delay_us: 23123 },
+    });
+  });
+  await expect(page.getByText("Windows manages GPU memory")).toBeVisible();
+  await page.getByText("Diagnostics", { exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Worker diagnostics" }),
+  ).toContainText("21 completion samples · 3 waits · 23 ms total wait");
+});

@@ -386,9 +386,237 @@ fn interactive_checks_real_overlap_and_both_output_controls() {
     }
 }
 
+fn phase_controls(report: &V) -> Result<V> {
+    let solo = series(&report["solo"])?;
+    let mut modes = BTreeSet::new();
+    let expected = &solo[0]["warmup"];
+    ensure!(hash(expected));
+    for row in solo {
+        let mode = row["mode"].as_str().context("Missing arm")?;
+        let first = number(&row["first_us"])?;
+        let reply = number(&row["reply_us"])?;
+        ensure!(row["waits"] == 0 && modes.insert(mode));
+        ensure!(row["answer"] == *expected && row["warmup"] == *expected);
+        ensure!(first > 0 && first <= reply && reply <= number(&row["total_us"])?);
+    }
+    ensure!(modes == BTreeSet::from(["native", "driver", "managed", "observe", "once"]));
+    let mut medians = json!({});
+    for row in series(&report["transfer"])? {
+        let block = number(&row["block"])?;
+        let mode = row["mode"].as_str().context("Missing arm")?;
+        ensure!(matches!(block, 1 | 2) && modes.contains(mode) && mode != "managed");
+        let offsets = series(&row["upload_offsets"])?;
+        ensure!(offsets.len() == 2 && row["checked_matrices"] == 20);
+        let counts = [number(&offsets[0])?, number(&offsets[1])?];
+        ensure!(counts.iter().any(|&n| n > 0) == matches!(mode, "once" | "driver"));
+        let mut times = series(&row["total_us"])?
+            .iter()
+            .map(number)
+            .collect::<Result<Vec<_>>>()?;
+        let skew = series(&row["launch_skew_us"])?;
+        ensure!(times.len() == 5 && skew.len() == times.len());
+        for (duration, gap) in times.iter().zip(skew) {
+            ensure!(number(gap)? < *duration);
+        }
+        times.sort_unstable();
+        let key = block.to_string();
+        ensure!(medians[&key][mode].is_null());
+        medians[&key][mode] = json!(times[2]);
+    }
+    for key in ["1", "2"] {
+        ensure!(medians[key].as_object().is_some_and(|m| m.len() == 4));
+    }
+    Ok(medians)
+}
+
+// Replay intervention and output evidence independently of the report.
+// Block zero contains calibration and follow-up runs, never pooled with
+// the three comparisons at matching sampler steps.
+fn phases(report: &V) -> Result<V> {
+    ensure!(report["steps"] == 24 && report["frames"] == 9 && report["reply_tokens"] == 128);
+    ensure!(
+        report["models"]["glimmer"]["context"] == 131072
+            && report["models"]["qwen"]["context"] == 8192
+    );
+    for key in [
+        "launcher_sha256",
+        "main_sha256",
+        "source_graph_sha256",
+        "manifest_sha256",
+        "packaged_worker",
+        "worker_id",
+        "rgb_sha256",
+    ] {
+        ensure!(hash(&report[key]));
+    }
+    let mut blocks = std::collections::BTreeMap::new();
+    let modes = ["native", "priority", "driver"];
+    for row in series(&report["trials"])? {
+        let model = row["model"].as_str().context("Missing model")?;
+        let mode = row["mode"].as_str().context("Missing arm")?;
+        ensure!(matches!(model, "glimmer" | "qwen"));
+        let reference = &report["models"][model]["reply_sha256"];
+        ensure!(hash(reference) && row["reply"] == *reference && row["warmup"] == *reference);
+        ensure!(
+            row["events"] == 128
+                && row["rgb"] == report["rgb_sha256"]
+                && row["control_rgb"] == row["rgb"]
+        );
+        let first = number(&row["first_us"])?;
+        let reply = number(&row["reply_us"])?;
+        let ask = number(&row["ask_us"])?;
+        ensure!(first > 0 && first <= reply && ask > 0 && number(&row["control_us"])? > 0);
+        ensure!(
+            number(&row["gap_us"])? <= reply
+                && row["during"] == true
+                && ask.checked_add(reply).context("Elapsed time overflow")?
+                    < number(&row["total_us"])?
+        );
+        let block = number(&row["block"])?;
+        let step = number(&row["step"])?;
+        ensure!(block <= 5 && step == [6, 6, 12, 3, 6, 6][block as usize]);
+        // The two repeat blocks compare a fresh packaged worker to direct launches.
+        if block > 3 {
+            ensure!(
+                mode == "native"
+                    || (mode == "driver" && row["library"] == report["packaged_worker"])
+            );
+        }
+        if block != 0 {
+            let prompt = number(&row["prompt_eval_us"])?;
+            ensure!(prompt > 0 && prompt <= first);
+            ensure!(modes.contains(&mode) && blocks.insert((model, mode, block), row).is_none());
+        }
+        let lib = row["library"].as_str().context("Missing library")?;
+        let counters = row["counters"].as_array().context("Missing counters")?;
+        if matches!(mode, "native" | "priority") {
+            ensure!(lib == "native" && counters.is_empty());
+            ensure!(
+                row["foreground"]
+                    == if mode == "priority" {
+                        "above_normal"
+                    } else {
+                        "normal"
+                    }
+            );
+            continue;
+        }
+        ensure!(
+            hash(&row["library"]) && hash(&report["workers"][lib]) && row["foreground"] == "high"
+        );
+        if block >= 2 || row["library"] == report["packaged_worker"] {
+            ensure!(report["workers"][lib] == report["worker_id"]);
+        }
+        if mode == "elastic" {
+            ensure!(row["counters"] == json!([[], []]));
+            continue;
+        }
+        let code = match mode {
+            "observe" => 1,
+            "once" => 2,
+            "driver" => 3,
+            "managed" => 4,
+            _ => bail!("Unknown phase mode"),
+        };
+        ensure!(counters.len() == 2);
+        for (index, c) in counters.iter().enumerate() {
+            let values = series(c)?;
+            ensure!(values.len() == 9 && values.iter().all(V::is_u64) && c[0] == code);
+            let waits = number(&c[2])?;
+            let delay = number(&c[3])?;
+            ensure!(number(&c[7])? <= waits && waits <= number(&c[8])?);
+            ensure!((delay > 0) == (waits > 0));
+            if index == 0 || mode == "observe" {
+                ensure!(waits == 0);
+            }
+            if index == 1 && block != 0 {
+                ensure!(waits > 0);
+            }
+            if mode != "managed" {
+                ensure!(c[5] == 0 && c[6] == 0);
+            }
+        }
+    }
+    let mut summary = json!({"transfer_median_us":phase_controls(report)?});
+    for model in ["glimmer", "qwen"] {
+        for mode in modes {
+            let rows = (1..=if mode == "priority" { 3 } else { 5 })
+                .map(|b| {
+                    blocks
+                        .get(&(model, mode, b))
+                        .context("Unpaired phase comparison")
+                })
+                .collect::<Result<Vec<_>>>()?;
+            for metric in [
+                "control_us",
+                "prompt_eval_us",
+                "first_us",
+                "gap_us",
+                "reply_us",
+                "total_us",
+            ] {
+                let values = rows
+                    .iter()
+                    .map(|r| number(&r[metric]))
+                    .collect::<Result<Vec<_>>>()?;
+                let mut main = [values[0], values[1], values[2]];
+                main.sort_unstable();
+                summary[model][mode][metric] = json!(main[1]);
+                if values.len() == 5 {
+                    summary["repeats"][model][mode][metric] = json!(&values[3..]);
+                    let mut all = values;
+                    all.sort_unstable();
+                    summary["all_five"][model][mode][metric] = json!(all[2]);
+                }
+            }
+        }
+    }
+    Ok(summary)
+}
+
+#[test]
+fn phase_replay_requires_matched_arrivals_outputs_and_intervention() {
+    let raw: V = serde_json::from_str(include_str!(
+        "../../../evidence/residency/windows-phases.json"
+    ))
+    .unwrap();
+    phases(&raw).unwrap();
+    let mut incomplete = raw.clone();
+    incomplete["trials"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r["block"] != 5);
+    assert!(phases(&incomplete).is_err());
+    for (key, bad) in [
+        ("step", json!(3)),
+        ("during", json!(false)),
+        ("foreground", json!("normal")),
+        ("rgb", json!("wrong")),
+        ("events", json!(127)),
+        ("block", json!(0)),
+        ("prompt_eval_us", json!(0)),
+        ("ask_us", json!(u64::MAX)),
+        ("reply_us", json!(1)),
+    ] {
+        let mut report = raw.clone();
+        report["trials"][0][key] = bad;
+        assert!(phases(&report).is_err());
+    }
+    let mut report = raw;
+    report["solo"][0]["waits"] = json!(1);
+    assert!(phases(&report).is_err());
+    report["solo"][0]["waits"] = json!(0);
+    report["transfer"][0]["checked_matrices"] = json!(19);
+    assert!(phases(&report).is_err());
+    report["transfer"][0]["checked_matrices"] = json!(20);
+    report["trials"][1]["counters"][1][2] = json!(0);
+    assert!(phases(&report).is_err());
+}
+
 pub(super) fn verify() -> Result<V> {
     Ok(
         json!({"linux":replays("linux")?,"windows":replays("windows")?,
-            "windows_interactive":interactive(&load("windows","elastic")?)?,"kernel_medians_us":kernels()?}),
+            "windows_interactive":interactive(&load("windows","elastic")?)?,
+            "windows_phases":phases(&load("windows","phases")?)?,"kernel_medians_us":kernels()?}),
     )
 }

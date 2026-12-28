@@ -10,6 +10,57 @@ use std::{
 };
 
 struct Service(Child, u16, u64);
+
+// Restrict the Windows control to the disposable process we launched.
+// Check it again after the measurement rather than assuming it stuck.
+#[cfg(windows)]
+fn gpu_priority(child: &Child, set: bool) -> Result<()> {
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn D3DKMTSetProcessSchedulingPriorityClass(handle: RawHandle, class: i32) -> i32;
+        fn D3DKMTGetProcessSchedulingPriorityClass(handle: RawHandle, class: *mut i32) -> i32;
+    }
+    const ABOVE_NORMAL: i32 = 3;
+    let mut actual = -1;
+    // SAFETY: Child owns a live process handle throughout. The query
+    // writes one D3DKMT_SCHEDULINGPRIORITYCLASS into a local integer.
+    unsafe {
+        let handle = child.as_raw_handle();
+        if set {
+            ensure!(
+                D3DKMTSetProcessSchedulingPriorityClass(handle, ABOVE_NORMAL) == 0,
+                "Cannot set the Windows GPU priority"
+            );
+        }
+        ensure!(
+            D3DKMTGetProcessSchedulingPriorityClass(handle, &mut actual) == 0
+                && actual == ABOVE_NORMAL,
+            "Unexpected Windows GPU priority"
+        );
+    }
+    Ok(())
+}
+
+fn timing(mode: &str) -> bool {
+    matches!(mode, "observe" | "once" | "driver" | "managed")
+}
+fn enrolled(mode: &str, a: &V) -> bool {
+    if timing(mode) && a["scheduling"]["mode"] != mode {
+        return false;
+    }
+    if timing(mode) && mode != "managed" {
+        return a["memory_owner"] == "driver"
+            && a["turns"] == 0
+            && a["admission"].is_null()
+            && a["state"] == "active";
+    }
+    a["turns"].as_u64().is_some_and(|n| n > 0)
+        && matches!(a["state"].as_str(), Some("active" | "parked"))
+        && a["memory_owner"] != "driver"
+        && (!matches!(mode, "elastic" | "managed") || a["admission"]["policy"] == "elastic")
+        && (mode == "managed" || a["scheduling"].is_null())
+}
 impl Drop for Service {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -70,6 +121,7 @@ impl Profile {
             "VRAMSHIFT_ADAPTIVE",
             "VRAMSHIFT_POOL_TRIAL",
             "VRAMSHIFT_ELASTIC",
+            "VRAMSHIFT_PHASES",
         ] {
             c.env_remove(name);
         }
@@ -94,7 +146,7 @@ impl Profile {
             mode: mode.into(),
             static_vram,
         };
-        if mode != "native" {
+        if !matches!(mode, "native" | "priority") {
             p.enabled = p.call(&["auto", "enable", "--session"])?;
         }
         Ok(p)
@@ -118,6 +170,9 @@ impl Profile {
             }
             if self.mode == "elastic" {
                 c.env("VRAMSHIFT_ELASTIC", "1");
+            }
+            if timing(&self.mode) {
+                c.env("VRAMSHIFT_PHASES", &self.mode);
             }
             if self.mode == "adaptive" || self.mode == "pool" {
                 c.env("VRAMSHIFT_ADAPTIVE", "1");
@@ -174,6 +229,10 @@ impl Profile {
             thread::sleep(Duration::from_millis(150));
         }
         if !comfy {
+            #[cfg(windows)]
+            if self.mode == "priority" {
+                gpu_priority(&service.0, true)?;
+            }
             ensure!(
                 String::from_utf8_lossy(&fs::read(log)?)
                     .lines()
@@ -185,6 +244,10 @@ impl Profile {
     }
     fn observations(&self, services: &[&Service]) -> Result<Vec<V>> {
         let managed = !self.enabled.is_null();
+        #[cfg(windows)]
+        if self.mode == "priority" {
+            gpu_priority(&services[0].0, false)?;
+        }
         for s in services {
             s.verify(managed)?;
         }
@@ -204,18 +267,12 @@ impl Profile {
                 ensure!(
                     a["worker_matches"] == true
                         && a["started"].as_str().and_then(|v| v.parse::<u64>().ok()) == Some(s.2)
-                        && a["turns"].as_u64().unwrap_or(0) > 0
-                        && matches!(a["state"].as_str(), Some("active" | "parked")),
+                        && enrolled(&self.mode, a),
                     "Invalid participation {a}"
                 );
-                if self.mode == "elastic" {
-                    ensure!(
-                        a["admission"]["policy"] == "elastic",
-                        "Worker did not enable elastic admission"
-                    );
-                }
                 states.push(
-                    json!({"state":a["state"],"turns":a["turns"],"admission":a["admission"]}),
+                    json!({"state":a["state"],"turns":a["turns"],"admission":a["admission"],
+                    "memory_owner":a["memory_owner"],"scheduling":a["scheduling"]}),
                 );
             }
         }
@@ -249,6 +306,8 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
         .stdout(Stdio::piped())
         .spawn()?;
     let mut first = None;
+    let mut previous = None;
+    let mut longest_gap = 0;
     let mut content = String::new();
     let mut tokens = 0;
     let result = (|| -> Result<()> {
@@ -260,7 +319,11 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
                 }
                 let chunk: V = serde_json::from_str(raw)?;
                 if let Some(s) = chunk["content"].as_str().filter(|s| !s.is_empty()) {
-                    first.get_or_insert_with(|| clock.elapsed().as_micros());
+                    let us = clock.elapsed().as_micros();
+                    first.get_or_insert(us);
+                    if let Some(last) = previous.replace(us) {
+                        longest_gap = longest_gap.max(us - last);
+                    }
                     content.push_str(s);
                 }
                 if chunk["stop"] == true {
@@ -280,7 +343,9 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
         status.success() && tokens == 128 && first.is_some(),
         "Incomplete completion ({tokens} tokens)"
     );
-    Ok(json!({"first_us":first,"done_us":done,"sha256":digest(content.as_bytes())}))
+    Ok(
+        json!({"first_us":first,"done_us":done,"longest_gap_us":longest_gap,"sha256":digest(content.as_bytes())}),
+    )
 }
 fn burst(ports: &[u16]) -> Result<Vec<V>> {
     let now = Instant::now();
@@ -306,8 +371,8 @@ fn burst(ports: &[u16]) -> Result<Vec<V>> {
     })
 }
 
-fn render(port: u16, graph: &V, requests: &[u16]) -> Result<V> {
-    let total = check_graph(graph, "14", &[6])?;
+fn render(port: u16, graph: &V, requests: &[u16], trigger: u64) -> Result<V> {
+    let total = check_graph(graph, "14", &[trigger])?;
     let queue = api(port, "queue", None)?;
     ensure!(queue["queue_running"] == json!([]) && queue["queue_pending"] == json!([]));
     let session = tempfile::Builder::new().prefix("pair").tempdir()?;
@@ -355,7 +420,7 @@ fn render(port: u16, graph: &V, requests: &[u16]) -> Result<V> {
                 let step = d["value"].as_u64().context("Invalid progress")?;
                 ensure!(step > last && step <= total);
                 last = step;
-                if step == 6 && !requests.is_empty() {
+                if step == trigger && !requests.is_empty() {
                     ensure!(api(port, "queue", None)?["queue_running"]
                         .as_array()
                         .is_some_and(|a| a.iter().any(|j| j[1] == id)));
@@ -396,11 +461,22 @@ pub fn run(args: &[&str]) -> Result<()> {
     };
     ensure!(
         matches!(*mode, "native" | "current" | "adaptive")
-            || cfg!(windows) && matches!(*mode, "pool" | "elastic")
+            || cfg!(windows) && (matches!(*mode, "pool" | "elastic" | "priority") || timing(mode))
     );
     let kit = Path::new(kit).canonicalize()?;
     let manifest = super::package::verify(&kit)?;
     let hash = hash_file(&kit.join("manifest.json"))?;
+    let (trigger, rest) = match rest {
+        ["--step", n, "--single" | "--single-static", ..] => {
+            let step = n.parse::<u64>()?;
+            ensure!(
+                (1..24).contains(&step),
+                "Choose a sampler step from 1 to 23"
+            );
+            (step, &rest[2..])
+        }
+        _ => (6, rest),
+    };
     let (parallel, static_vram, rest) = match rest {
         ["--single", items @ ..] if items.len() == 4 => ("1", false, items),
         ["--single-static", items @ ..] if cfg!(windows) && items.len() == 4 => ("1", true, items),
@@ -414,7 +490,11 @@ pub fn run(args: &[&str]) -> Result<()> {
     // Only the single-request render gives the interactive client priority.
     // The historical four-client comparison uses normal priority throughout.
     let interactive = parallel == "1" && rest.len() == 4;
-    if interactive && *mode != "native" {
+    ensure!(
+        *mode != "priority" || interactive,
+        "Priority control requires a single-client render"
+    );
+    if interactive && !profile.enabled.is_null() {
         let name = Path::new(server)
             .file_name()
             .and_then(|s| s.to_str())
@@ -481,14 +561,17 @@ pub fn run(args: &[&str]) -> Result<()> {
                 true,
             )?;
             services.push(&other);
-            let control = render(other.1, &graph, &[])?;
+            let control = render(other.1, &graph, &[], trigger)?;
             steps.push(profile.observations(&services)?);
             before = clock.elapsed().as_micros();
-            measured = render(other.1, &graph, &ports)?;
+            let mut report = render(other.1, &graph, &ports, trigger)?;
             ensure!(
-                control["frames"] == measured["frames"],
+                control["frames"] == report["frames"],
                 "Decoded frames changed"
             );
+            report["control_us"] = control["total_us"].clone();
+            report["trigger_step"] = json!(trigger);
+            measured = report;
         }
         [] | [_] => {
             if let [ctx] = rest {
@@ -560,4 +643,25 @@ pub fn run(args: &[&str]) -> Result<()> {
     }
     ensure!(matched, "Reply changed from warmup");
     Ok(())
+}
+
+#[test]
+fn timing_modes_require_distinct_worker_evidence() {
+    let mut app = json!({"state":"active","turns":0,"memory_owner":"driver",
+        "scheduling":{"mode":"driver"}});
+    assert!(enrolled("driver", &app));
+    for other in ["managed", "elastic", "current", "observe", "once"] {
+        assert!(!enrolled(other, &app));
+    }
+    app["admission"] = json!({"policy":"elastic"});
+    assert!(!enrolled("driver", &app));
+    app["turns"] = json!(1);
+    app["scheduling"]["mode"] = json!("managed");
+    assert!(!enrolled("managed", &app));
+    app["memory_owner"] = V::Null;
+    assert!(enrolled("managed", &app));
+    assert!(!enrolled("elastic", &app));
+    app["scheduling"] = V::Null;
+    assert!(enrolled("elastic", &app));
+    assert!(!enrolled("managed", &app));
 }

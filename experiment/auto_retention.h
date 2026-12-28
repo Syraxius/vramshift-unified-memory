@@ -1,8 +1,30 @@
 /* Snapshot storage for every reclaimable mapping was reserved before
  * the split. Keep complete, dense regions first. No mapping is re-created
  * or aliased for this optimization. The skipped suffix stays authoritative. */
+static PhaseAverage save_rate, restore_rate;
+
+/* Learn batch costs in microseconds per MiB. A mapping's density and
+ * observed return count refine its rank. No extra timers in copy lanes. */
+static void window_measure(int saving, U64 start) {
+    if (phase_mode != PH_MANAGED || !start || !count) return;
+    U64 now = GetTickCount64();
+    if (now <= start || now - start > 60000) return;
+    U64 amount = saving ? copied_bytes : 0;
+    if (!saving) {
+        for (size_t i = 0; i < count; ++i) {
+            amount += blocks[i].request;
+            if (blocks[i].phase_returns < 4) ++blocks[i].phase_returns;
+        }
+    }
+    if (amount >= (64ull << 20))
+        phase_sample(saving ? &save_rate : &restore_rate,
+                     (now - start) * 1000 / window_mib(amount));
+}
+
 static int window_order(const void *a, const void *b) {
     const Block *x = a, *y = b;
+    if (x->retention_value != y->retention_value)
+        return x->retention_value > y->retention_value ? -1 : 1;
     if (!!x->sparse != !!y->sparse) return x->sparse ? 1 : -1;
     return (x->ptr > y->ptr) - (x->ptr < y->ptr);
 }
@@ -35,6 +57,13 @@ static void window_keep(void) {
     if (!FILE_OK(window_signal) || probe_lock(window_signal, 0) != 0 ||
         !window_edge(window_space, limit, reservation, 1)) goto cancel;
     size_t free_bytes = room << 20;
+    if (phase_mode == PH_MANAGED && save_rate.seen && restore_rate.seen) {
+        for (size_t i = 0; i < count; ++i) {
+            Block *b = blocks + i;
+            b->retention_value = phase_value(b->span, b->request, shadow_bytes(b),
+                save_rate.mean, restore_rate.mean, b->phase_returns);
+        }
+    }
     qsort(blocks, count, sizeof(Block), window_order);
     /* Choose before moving any blocks. The swap pass preserves membership
      * and can reorder either part. Free and remap use allocation identity. */
@@ -53,6 +82,7 @@ static void window_keep(void) {
         ++retained;
     }
     if (retained) {
+        if (phase_mode == PH_MANAGED) phase_kept += (room << 20) - free_bytes;
         window_since = GetTickCount64();
         return;
     }
