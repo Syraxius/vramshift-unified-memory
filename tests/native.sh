@@ -9,7 +9,7 @@ if (( EUID == 0 )); then
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-unset VRAMSHIFT_ADAPTIVE LD_PRELOAD CUDA_INJECTION64_PATH NVSB_ACTIVITY_FD
+unset VRAMSHIFT_RECALL VRAMSHIFT_PHASES VRAMSHIFT_ELASTIC VRAMSHIFT_ADAPTIVE LD_PRELOAD CUDA_INJECTION64_PATH NVSB_ACTIVITY_FD
 compile_fixture(){ cc -std=gnu11 -O2 -Wall -Wextra -Werror "$@"; }
 for src in tests/*_stub.c; do
     case $src in *handoff*|*checkpoint*|*managed*|*slot*) continue;; esac

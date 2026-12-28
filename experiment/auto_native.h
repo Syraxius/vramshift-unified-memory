@@ -135,8 +135,11 @@ static AutoFile lease = -1, demand = -1, row = -1, waiters = -1;
 
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
 #include "pair_budget.h"
+#if defined(VRAMSHIFT_RETURN_WINDOW) || defined(VRAMSHIFT_LIVE)
+#define VRAMSHIFT_PHASES_AVAILABLE
+#endif
 static PairLocks budget_locks = EMPTY_PAIR;
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
 #include "auto_elastic.h"
 #include "phase_policy.h"
 static enum PhaseMode phase_mode;
@@ -144,11 +147,25 @@ static int phase_driver(void) {
     return phase_mode == PH_DRIVER || phase_mode == PH_OBSERVE ||
         phase_mode == PH_ONCE || phase_mode == PH_PRESSURE;
 }
+static int phase_pressure(void) {
+#ifdef VRAMSHIFT_LIVE
+    /* In Linux managed mode the same pacing applies only while
+       two compatible workers are actually co-resident. */
+    if (phase_mode == PH_MANAGED) return 1;
+#endif
+    return phase_mode == PH_PRESSURE;
+}
 static _Atomic uint64_t phase_samples, phase_yields, phase_delay_us, phase_matches;
 static _Atomic uint64_t phase_early, phase_kept, phase_offsets, phase_collisions;
 static _Atomic uint64_t phase_clear, phase_pending, phase_brakes, phase_brake_us;
+#ifdef VRAMSHIFT_LIVE
+static _Atomic unsigned managed_allocations;
+static int recall_enabled;
+static _Atomic uint64_t recall_calls, recall_bytes, recall_skips;
+#endif
 static int pair_elastic;
-static AutoFile pressure_claim = INVALID_HANDLE_VALUE;
+static AutoFile pressure_claim = (AutoFile)-1;
+static uint64_t status_clock(void);
 static uint64_t pressure_since;
 static uint64_t elastic_reservation(void);
 #endif
@@ -193,7 +210,7 @@ typedef struct {
     int after_growth, writer_grew;
     uint64_t scratch_left;
     unsigned misses, cooldown;
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     uint64_t elastic;
 #endif
 } AutoAdmission;
@@ -338,7 +355,7 @@ static int active_due(int regular, int interested, int idle, uint64_t now) {
         return 0;
     }
     if (admission.active_probe.sample.peak) return active_spaced(&admission.active_probe, now);
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     /* An idle owner can have been up for hours before a live second
        process arrives. Its initial quantum no longer dates the request. */
     if (pair_elastic) return 1;
@@ -376,7 +393,7 @@ static int share_here(const WarmSample *sample) {
     if (!auto_share_here[dual + 2 * !!sample->proven + 4 * joining() + 8 * !ordinary_waiter()])
         return 0;
     uint64_t credit = scratch_limit(sample);
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     if (pair_elastic && (!credit || !elastic_room(sample->total, sample->peak + credit))) return 0;
 #endif
     if (!fund_pair(1, sample, credit) || !release_file(seats[1])) return 0;
@@ -409,7 +426,7 @@ static void reserve_seat(int cold) {
     if (!FILE_OK(seats[0]) || !FILE_OK(seats[1])) return;
     if (cold) {
         if (!acquire(seats[0], 1, 0)) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
             /* Only a fresh process with no mappings can start in the
              * remainder. The first slot is already owned, and neither
              * the offer nor a capacity observation authorizes growth. */
@@ -447,9 +464,9 @@ static void reserve_seat(int cold) {
     }
 }
 static void clear_pressure(void) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     if (FILE_OK(pressure_claim)) AUTO_CLOSE(pressure_claim);
-    pressure_claim = INVALID_HANDLE_VALUE;
+    pressure_claim = (AutoFile)-1;
 #endif
     if (FILE_OK(pressure)) AUTO_CLOSE(pressure);
     pressure = (AutoFile)-1;
@@ -467,7 +484,7 @@ static void release_capture(void) {
 }
 
 static void drop_seat(void) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     admission.elastic = 0;
 #endif
 #ifdef VRAMSHIFT_GRAPH_PACING
@@ -502,7 +519,7 @@ static inline int use_scratch(uint64_t n, uint64_t quantum) {
  * slots or be parked and re-enter as a writer. A second requester can
  * independently park, even if both applications ask at the same time. */
 static int room_for_growth(void) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     admission.elastic = 0;
 #endif
     if (!admission.seat) {
@@ -532,7 +549,7 @@ static int room_for_growth(void) {
         pressure = AUTO_OPEN("waiters");
 #endif
         if (FILE_OK(pressure) && !acquire(pressure, 0, 0)) clear_pressure();
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
         /* The pressure file is visible to the requester too. One blocked
          * reader may briefly defer its OWN pause. Only possession of the
          * other seat (above) lets the allocation through. If both ask,
@@ -542,7 +559,7 @@ static int room_for_growth(void) {
             if (FILE_OK(claim)) {
                 if (acquire(claim, 1, 0)) {
                     pressure_claim = claim;
-                    pressure_since = GetTickCount64();
+                    pressure_since = status_clock();
                 } else AUTO_CLOSE(claim);
             }
         }
@@ -620,7 +637,7 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
     if (size < 1 || size >= (int)sizeof text) return;
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
     const char *mode = pair_adaptive ? "adaptive" : "fixed";
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     if (pair_elastic) mode = "elastic";
     if (phase_driver()) mode = "driver";
 #endif
@@ -638,7 +655,8 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
         if (length < 1 || length >= (int)sizeof text - size) return;
         size += length;
     }
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#endif
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     if (phase_mode) {
         int length = snprintf(text + size, sizeof text - size,
             "phase1 %u %llu %llu %llu %llu %llu %llu %llu %llu\n",
@@ -649,15 +667,31 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
             (unsigned long long)phase_collisions);
         if (length < 1 || length >= (int)sizeof text - size) return;
         size += length;
-        if (phase_mode == PH_PRESSURE) {
+        if (phase_pressure()) {
             length = snprintf(text + size, sizeof text - size, "pressure1 %llu %llu %llu %llu\n",
                 (unsigned long long)phase_clear, (unsigned long long)phase_pending,
                 (unsigned long long)phase_brakes, (unsigned long long)phase_brake_us);
             if (length < 1 || length >= (int)sizeof text - size) return;
             size += length;
+#ifdef VRAMSHIFT_LIVE
+            if (phase_driver()) {
+                length = snprintf(text + size, sizeof text - size, "uvm1 %u\n",
+                                  (unsigned)managed_allocations);
+                if (length < 1 || length >= (int)sizeof text - size) return;
+                size += length;
+                if (recall_enabled) {
+                    length = snprintf(text + size, sizeof text - size, "recall1 %llu %llu %llu\n",
+                        (unsigned long long)recall_calls, (unsigned long long)recall_bytes,
+                        (unsigned long long)recall_skips);
+                    if (length < 1 || length >= (int)sizeof text - size) return;
+                    size += length;
+                }
+            }
+#endif
         }
     }
 #endif
+#ifdef _WIN32
     DWORD n;
     SetFilePointer(row, 0, NULL, FILE_BEGIN);
     if (WriteFile(row, text, size, &n, NULL) && n == (DWORD)size) SetEndOfFile(row);
@@ -720,7 +754,7 @@ static int registration(void) {
 #if defined(_WIN32) || defined(VRAMSHIFT_LIVE)
     const char *trial = getenv("VRAMSHIFT_ADAPTIVE");
     pair_adaptive = trial && !strcmp(trial, "1");
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     const char *elastic = getenv("VRAMSHIFT_ELASTIC");
     pair_elastic = elastic && !strcmp(elastic, "1");
     const char *phases = getenv("VRAMSHIFT_PHASES");
@@ -789,7 +823,7 @@ static void request_slot(void) {
     AutoFile owner = AUTO_OPEN("pair-offer");
     if (!FILE_OK(owner)) return;
     if (probe_lock(owner, 0) == 1) {
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
         if (pair_elastic && !turns) {
             interest = AUTO_OPEN("joining");
             if (FILE_OK(interest) && !acquire(interest, 1, 0)) withdraw_interest();
@@ -831,7 +865,7 @@ static int take_turn(void) {
        readers. No lock is converted while any mapping is live. */
     int cold = !turns && !admission.warm.proven && probe_lock(lease, 0) == 1;
     if (pending_unlock) return 0;
-#ifdef VRAMSHIFT_RETURN_WINDOW
+#ifdef VRAMSHIFT_PHASES_AVAILABLE
     /* Start as a writer holding both slots on a shared lease. A fresh
      * contender can ask an already measured owner to release slot B.
      * Never wait for a writer while holding this speculative lease. */

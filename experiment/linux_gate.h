@@ -16,9 +16,16 @@ typedef void *P;
 typedef float F;
 typedef struct { char bytes[64]; } Block;
 
+#define KERNEL_API API
+#define EXTENDED_API API
+#define GRAPH_API API
+#define UPLOAD_API API
+#define DOWNLOAD_API API
 #define VMM_API API
 #define SIZED_API API
 #define INFO_API API
+#define MANAGED_API API
+#define FREE_API API
 #define API(name, params, args) int name params;
 #include "cuda_abi.inc"
 #undef API
@@ -37,7 +44,7 @@ static struct {
     const char *name;
     void *wrapper, *target;
     unsigned kind;
-    int growth;
+    int growth, retires;
 } api[FUNCTIONS] = {
 #define API(fn, params, args) {.name=#fn, .wrapper=(void *)fn},
 #include "cuda_abi.inc"
@@ -76,6 +83,9 @@ static void link_driver(void) {
         else if (PREFIX("cuInit") || PREFIX("cuDevicePrimaryCtxRetain") || PREFIX("cuCtxCreate") ||
                  PREFIX("cuMemAlloc") || PREFIX("cuMemCreate") || PREFIX("cuLaunchKernel"))
             api[i].kind = CONTEXT;
+        api[i].retires = PREFIX("cuCtxDestroy") || PREFIX("cuDevicePrimaryCtxReset") ||
+            PREFIX("cuDevicePrimaryCtxRelease") || PREFIX("cuMemAdvise") ||
+            PREFIX("cuStreamAttachMem") || PREFIX("cuMemPrefetch") || PREFIX("cuMemDiscard");
         api[i].growth = api[i].kind == PIN ||
             (PREFIX("cuMemAlloc") && !PREFIX("cuMemAllocHost")) || PREFIX("cuMemCreate") ||
             PREFIX("cuArrayCreate") || PREFIX("cuArray3DCreate") || PREFIX("cuMipmappedArrayCreate") ||
@@ -84,9 +94,13 @@ static void link_driver(void) {
     }
 }
 
+#include "elastic_linux.h"
+static void recall_retire(unsigned index, W address);
+
 static int enter_driver(unsigned index, uint64_t allocation) {
     pthread_once(&linked, link_driver);
     if (child || depth++) return 1;
+    if (recall_enabled && api[index].retires) recall_retire(index, 0);
 #ifdef VRAMSHIFT_GRAPH_PACING
     if (index == I_cuGraphLaunch || index == I_cuGraphLaunch_ptsz) {
         pthread_mutex_lock(&gate);
@@ -112,7 +126,7 @@ static int enter_driver(unsigned index, uint64_t allocation) {
             continue;
         }
         if ((api[index].kind == BEGIN_CAPTURE && !can_capture()) ||
-            ((recheck || api[index].growth) &&
+            ((recheck || api[index].growth) && !(api[index].growth && elastic_charge(allocation)) &&
              !admit_growth(api[index].growth, recheck, ready && !pinned && !captures,
                            allocation, auto_scratch_quantum))) {
             pthread_mutex_unlock(&gate);
@@ -166,7 +180,10 @@ static int leave_driver(unsigned i, int rc) {
             break;
         case BEGIN_CAPTURE: ++captures; break;
         case END_CAPTURE: if (captures) --captures; break;
-        case PIN: pinned = 1; break;
+        case PIN:
+            if (i == I_cuMemAllocManaged) ++managed_allocations;
+            pinned = 1;
+            break;
         }
     }
     activity = now_ms();
@@ -176,9 +193,19 @@ static int leave_driver(unsigned i, int rc) {
     return rc;
 }
 
+#include "phase_linux.h"
+#include "recall_linux.h"
+
+#undef KERNEL_API
+#undef EXTENDED_API
+#undef GRAPH_API
+#undef UPLOAD_API
+#undef DOWNLOAD_API
 #undef VMM_API
 #undef SIZED_API
 #undef INFO_API
+#undef MANAGED_API
+#undef FREE_API
 /* Leave the first read before asking the scheduler for both seats.
  * Always return the vendor's actual reading, including a retry error.
  * The legacy 32-bit size ABI remains an unmodified driver call. */
@@ -204,6 +231,44 @@ int cuMemGetInfo_v2(P available, P total) {
 }
 /* Charge even host-targeted handles as device memory. Do not inspect
  * application-owned property pointers or assume a particular ABI layout. */
+#define KERNEL_API(name, params, args) PH_CALL(name, params, args, PH_KERNEL, a8, 0, a0)
+#define EXTENDED_API(name, params, args) PH_CALL(name, params, args, PH_KERNEL, launch_stream(a0), 0, a1)
+#define GRAPH_API(name, params, args) PH_CALL(name, params, args, PH_GRAPH, a1, 0, a0)
+#define UPLOAD_API(name, params, args) PH_CALL(name, params, args, PH_UPLOAD, a3, a2, 0)
+#define DOWNLOAD_API(name, params, args) PH_CALL(name, params, args, PH_DOWNLOAD, a3, a2, 0)
+#define MANAGED_API(name, params, args) \
+    int name params { \
+        if (!enter_driver(I_##name, 0)) return DEINITIALIZED; \
+        int (*fn) params = api[I_##name].target; \
+        int rc = fn ? fn args : 801; \
+        if (!rc && recall_enabled && !child && depth == 1) recall_alloc(a0, a1, a2); \
+        return leave_driver(I_##name, rc); \
+    }
+#define FREE_API(name, params, args) \
+    int name params { \
+        if (!enter_driver(I_##name, 0)) return DEINITIALIZED; \
+        int (*fn) params = api[I_##name].target; \
+        if (recall_enabled && !child && depth == 1) recall_retire(I_##name, a0); \
+        return leave_driver(I_##name, fn ? fn args : 801); \
+    }
+#define PH_CALL(name, params, args, op, src, bytes, shape) \
+    int name params { \
+        if (!enter_driver(I_##name, 0)) return DEINITIALIZED; \
+        void *fn = api[I_##name].target; \
+        P stream = NULL; \
+        int ticket = 0; \
+        if (phase_mode && !child && depth == 1 && fn) { \
+            stream = (src); \
+            if (!stream) stream = strstr(#name, "_ptsz") ? CU_STREAM_PER_THREAD : CU_STREAM_LEGACY; \
+            ticket = phase_before(op, stream, bytes); \
+            if (ticket && recall_enabled && (op) < PH_UPLOAD) \
+                recall_return(stream, ph.previous_compute); \
+        } \
+        int rc = fn ? ((int (*)params)fn) args : 801; \
+        if (ticket && recall_enabled && !rc && (op) == PH_UPLOAD) recall_upload((W)a0, bytes); \
+        if (ticket) phase_after(ticket, op, stream, (uintptr_t)(shape), rc); \
+        return leave_driver(I_##name, rc); \
+    }
 #define VMM_API(name, params, args) DRIVER_CALL(name, params, args, a2 && !a3 ? a1 : 0)
 #define SIZED_API(name, params, args) DRIVER_CALL(name, params, args, a1)
 #define API(name, params, args) DRIVER_CALL(name, params, args, 0)
@@ -218,7 +283,15 @@ int cuMemGetInfo_v2(P available, P total) {
 #undef API
 #undef SIZED_API
 #undef INFO_API
+#undef MANAGED_API
+#undef FREE_API
 #undef VMM_API
+#undef KERNEL_API
+#undef EXTENDED_API
+#undef GRAPH_API
+#undef UPLOAD_API
+#undef DOWNLOAD_API
+#undef PH_CALL
 #undef DRIVER_CALL
 
 static int wrap_result(unsigned i, const char *name, int rc, void **result) {

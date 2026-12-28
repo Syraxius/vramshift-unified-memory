@@ -2,12 +2,30 @@
 
 ## Automatic sharing
 
-**Alpha.5** can switch between CUDA applications started after activation. Use a trusted kit in a stable location on native x86-64 Linux. Leave the GPU idle for the first check. Open **VRAMShift** and wait for all five steps to pass, or follow the [headless setup](#ssh-and-boot-services). Automatic sharing turns on unless you previously opted out.
+**VRAMShift v1** can switch between CUDA applications started after activation. Use a trusted kit in a stable location on native x86-64 Linux. Leave the GPU idle for the first check. Open **VRAMShift** and wait for all five steps to pass, or follow the [headless setup](#ssh-and-boot-services). Automatic sharing turns on unless you previously opted out.
 
 1. For desktop apps, sign out and back in. Open your apps normally. Check **Applications** or run `./vramshiftctl auto status`. Set a higher priority by executable name before launching your LLM if you want longer turns.
 2. With one server idle, send a request to the other. A successful handoff shows **In system RAM** for the first server. Its next request should increase the GPU turn count without changing its PID.
 3. If the app never appears, check the launcher’s environment. VRAMShift installs a systemd `environment.d` file and a shell session file under your account. For LightDM with the default config location it also creates `~/.xprofile` if absent. Existing profile files are preserved. In a terminal that did not inherit the settings, run `. "${XDG_CONFIG_HOME:-$HOME/.config}/vramshift-auto/session.sh"` and open both apps from that terminal. The session file exists after persistent live sharing is enabled.
 4. Turn off **Automatic GPU sharing** before removing or moving the kit. Existing clients finish with their original settings. Sign out again to clear the inherited environment.
+
+### Linux scheduling options
+
+Ordinary automatic sharing uses NVIDIA process checkpoints when another app needs the GPU. A returning high-priority worker now gets a protected start after a restore. The controller still waits for a safe boundary and a confirmed driver state before it hands off the GPU.
+
+The [Linux scheduling experiment](experiments/63-linux-scheduling.md) adds two opt-in modes for a single visible GPU. Use the same mode for both apps in an isolated session. Keep the regular setting if you need to park one process and have not tested your pair.
+
+| Per-process environment | Memory owner | When to try it |
+| --- | --- | --- |
+| No override | VRAMShift with NVIDIA process checkpoints | One workload needs the other to release its VRAM |
+| `VRAMSHIFT_PHASES=managed` | VRAMShift with measured reservations and checkpoint fallback | Two stable working sets may fit side by side |
+| `VRAMSHIFT_PHASES=pressure` | NVIDIA driver | Both apps can run together and one needs a prompt reply |
+
+`managed` here names the **scheduler mode**. It does not convert CUDA allocations to Unified Memory. In `pressure` mode, VRAMShift paces submissions, reports zero checkpoint turns and leaves memory placement to the driver. If an app already supports NVIDIA managed allocations, it can enable them independently.
+
+For a returning interactive app that already uses CUDA Unified Memory, set `VRAMSHIFT_RECALL=1` on the **high-priority process only**. Both workers must use `VRAMSHIFT_PHASES=pressure`. The [optional Linux prefetch](experiments/64-linux-recall.md) runs just before the first eligible launch after a quiet interval. It uses upload history to pick one allocation and queues a hint on that launch’s stream before passing the launch through. The `scheduling.recall` counters in `./vramshiftctl auto status` show accepted requests, bytes requested and skipped attempts. CUDA decides how much data moves. Ordinary device allocations still use their original memory policy.
+
+Set priority before starting new processes. Check `./vramshiftctl auto status` for the two PIDs, matching workers, memory owner and scheduling counters. To return to the default, close those two test processes and relaunch them with `VRAMSHIFT_RECALL`, `VRAMSHIFT_PHASES`, `VRAMSHIFT_ELASTIC` and `VRAMSHIFT_ADAPTIVE` unset. Remove any app memory flag you enabled for the experiment. These options are available in the v1.0.0-alpha.2 Linux package.
 
 ### SSH and boot services
 
@@ -148,15 +166,35 @@ The [overlap test](v1.md#what-moved) observed an active ComfyUI queue twice, one
 
 ### Native Basalt pilot
 
-One [Basalt to llama.cpp round trip](../evidence/linux-basalt-4070.json) passed on the same laptop. The tested binary was Basalt RTX40 v0.3.10 for Linux x64 with CUDA 13 runtime libraries. The local Qwen4 35B A3B Unbound NVFP4 file had SHA-256 5cbfb2aba314fc95888a42e55f51942cabee3f11578f1cbbf7d2b26c0bf7f6ec. The engine reported 5.3 GiB on CUDA, 4.5 GiB in RAM and 9.8 GiB of experts on SSD. The test used a 23 GiB memory limit for its process group.
+In a [recorded Linux test](../evidence/linux-basalt-4070.json), two servers shared an **8 GB RTX 4070 Laptop GPU**. Basalt answered a short prompt with Qwen4 35B. VRAMShift saved Basalt, let llama.cpp answer with Qwen3 4B, then restored Basalt. Both servers stayed open. Basalt returned the same answer when asked again. The **1.241 s** measures the restore alone.
 
-Select **Basalt bridge**, choose a Python interpreter with the upstream server dependencies and set the working folder to the extracted engine directory. The tested launch arguments were
+| Server | Model | File size in bytes |
+| --- | --- | ---: |
+| Basalt RTX40 v0.3.10 | Qwen4 35B A3B Unbound NVFP4 | 34,384,265,959 |
+| llama.cpp b13533 | Qwen3 4B GGUF | 2,497,280,256 |
+| **Total on disk** | | **36,881,546,215** |
+
+The two files total **36.9 GB on disk** in decimal units. At runtime, Basalt estimated **19.8 GiB** for the larger model and handled its own streaming. Its placement log reported 5.3 GiB on the GPU, 4.5 GiB in RAM and 9.8 GiB of experts on SSD. VRAMShift handled the switch between the two servers. The process group had a 23 GiB memory limit.
+
+<details>
+<summary>Verify the model files and historical settings</summary>
+
+We rechecked the files from the original test profile on 28 December 2026. Their SHA-256 digests are
+
+~~~text
+5cbfb2aba314fc95888a42e55f51942cabee3f11578f1cbbf7d2b26c0bf7f6ec  qwen.basalt
+7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5  qwen.gguf
+~~~
+
+The [pre-v1 test](v1.md#what-moved) used the Basalt bridge with CUDA 13 runtime libraries. It launched the upstream server from the extracted engine directory with these arguments.
 
 ~~~sh
 -B serve/server.py --engine-bin /absolute/engine/bin/basalt --model /models/qwen.basalt --host 127.0.0.1 --port 28455 --alias test --resident-budget-gib 4 --max-context 1024 --vram-reserve-mib 768
 ~~~
 
-For ordinary Basalt sharing verify the actual CUDA worker in `auto status` after a fresh launch.
+</details>
+
+For [automatic sharing in v1](#automatic-sharing), start Basalt as usual and check for its CUDA process in `auto status`.
 
 ## Synthetic hardware test
 

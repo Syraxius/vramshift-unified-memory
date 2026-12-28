@@ -155,9 +155,15 @@ static void *scheduler(void *unused) {
     (void)unused;
     depth = 1; /* Only this thread operates the driver's checkpoint API. */
     int rested = 0, ordinary_drain = 0;
-    uint64_t start = now_ms();
+    uint64_t start = now_ms(), restore = 0, budget = quantum, published = start;
     for (;;) {
         usleep(20000);
+        /* Only the scheduler writes the managed row. Counters are atomic
+           and cannot influence a reservation. */
+        if (phase_mode == PH_MANAGED && now_ms() - published >= 250) {
+            published = now_ms();
+            show_state("active", 0);
+        }
         int regular = ordinary_waiter(), interest_now = joining();
         pthread_mutex_lock(&gate);
         /* Do not qualify an empty CUDA context while the CPU is still
@@ -166,13 +172,16 @@ static void *scheduler(void *unused) {
         int touched = reader_activity();
         uint64_t now = now_ms();
         if (touched) activity = now;
-        int idle = now - activity >= auto_idle_ms[1 + 2 * rested];
+        int idle = linux_quiet(quantum, restore, now - start, now - activity,
+                               rested, pair_elastic && regular);
         int active;
         /* A returning call refreshes activity as it finishes a drain.
            Keep an already-due ordinary handoff while demand persists.
            A speculative drain can never give it an early turn. */
-        requested = handoff_due(regular, interest_now, idle, now, now - start >= quantum,
+        requested = handoff_due(regular, interest_now, idle, now, now - start >= budget,
                                  closed && ordinary_drain, &active);
+        if (elastic_defer(FILE_OK(pressure_claim), pressure_since, now, quantum))
+            requested = 0;
         ordinary_drain = requested && regular;
         if (!regular && !interest_now) admission.initial_idle.sample = (WarmSample){0};
         if (pinned) {
@@ -210,6 +219,7 @@ static void *scheduler(void *unused) {
         int saved = result.action == CP_RELEASE;
         if (saved) rested = exchange_lease(candidate);
         else withdraw_interest();
+        uint64_t restoring_at = now_ms();
         if (!await_running()) return NULL;
         if (result.action == CP_INVITE) {
             validate_offer(candidate, active);
@@ -226,9 +236,13 @@ static void *scheduler(void *unused) {
         }
         recheck_after_unlock();
         finish_admission();
-        start = now_ms();
+        if (saved) {
+            ++turns;
+            start = now_ms();
+            restore = start - restoring_at;
+            budget = window_turn(1, quantum, restore);
+        }
         reopen(0);
-        if (saved) ++turns;
         if (!saved && !result.busy) break;
         show_state("active", 0);
         if (result.busy) usleep(250000);
@@ -262,6 +276,7 @@ static void *scheduler(void *unused) {
 static void after_fork(void) {
 #ifdef VRAMSHIFT_LIVE
     child = 1;
+    if (ph.channel) close(ph.slot);
 #endif
     detach_files();
 }
@@ -273,9 +288,21 @@ __attribute__((visibility("default"))) int InitializeInjection(void) {
        lease. Keep the handler's own library mapped until process exit. */
     if (!dlopen(getenv("CUDA_INJECTION64_PATH"), RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE) ||
         pthread_atfork(NULL, NULL, after_fork)) goto skip;
+#ifdef VRAMSHIFT_LIVE
+    if (phase_driver()) {
+        const char *option = getenv("VRAMSHIFT_RECALL");
+        recall_enabled = phase_mode == PH_PRESSURE && !strcmp(priority, "high") &&
+            option && !strcmp(option, "1");
+        show_state("active", 0);
+        return 1;
+    }
+#endif
     show_state("waiting", 0);
     if (!take_turn()) goto skip;
     ++turns;
+#ifdef VRAMSHIFT_LIVE
+    finish_admission();
+#endif
     show_state("active", 0);
 #ifdef VRAMSHIFT_LIVE
     pthread_t worker;

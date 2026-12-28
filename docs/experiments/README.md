@@ -4,6 +4,8 @@ Start with the [current test report](../qualification.md) for package results. E
 
 | Report | Question |
 | --- | --- |
+| [64 · Returning to a large context](64-linux-recall.md) | Can we reduce the cost of resuming interactive work during a render without bringing the entire cache back? |
+| [63 · Linux scheduling](63-linux-scheduling.md) | When do stream pacing, CUDA Unified Memory and process checkpoints help an interactive render on 8 GiB? |
 | [62 · Work already submitted](62-pressure.md) | Can the renderer leave room for a question before it arrives and still finish sooner? |
 | [61 · Protecting an interactive reply](61-burst.md) | When does giving the LLM a longer turn also finish the video sooner? |
 | [60 · CUDA queue depth](60-ready-window.md) | How much work can a producer queue without making an interactive process wait? |

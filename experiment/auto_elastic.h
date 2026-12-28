@@ -41,6 +41,16 @@ static inline uint64_t elastic_grace(uint64_t restore) {
     return restore < cap ? restore : cap;
 }
 
+/* A checkpoint is indivisible on Linux. Keep the native idle rule on
+ * initial admission. Protect the first burst after a measured restore. */
+static inline int linux_quiet(unsigned base, uint64_t restore, uint64_t age,
+                              uint64_t quiet, int rested, int expedited) {
+    if (!restore || !window_protect(1, base, restore))
+        return quiet >= auto_idle_ms[1 + 2 * !!rested];
+    uint64_t gap = expedited && base == auto_quantum[2] ? elastic_grace(restore) : restore;
+    return window_quiet(1, age, quiet, rested, gap);
+}
+
 /* Small, measured returning workers do not need the burst allowance
  * used for large and fluctuating heaps. Include a fresh scratch budget.
  * A later allocation exceeding this hint still recalls retained pages. */

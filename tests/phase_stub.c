@@ -2,12 +2,42 @@
 #include <assert.h>
 #include <stdio.h>
 #include "../experiment/phase_policy.h"
+#include "../experiment/auto_elastic.h"
+#include "../experiment/recall_policy.h"
 
 int main(int argc, char **argv) {
     (void)argv;
     if (argc > 1) {
         /* Same transitions as Pressure.lean, including repayment,
          * fractional credit, a backward clock and a very long idle. */
+        const uint64_t delays[] = {0,1,279,280,841,3003,UINT64_MAX};
+        const uint64_t gaps[] = {31,32,149,150,179,180,279,280,999,1000};
+        for (unsigned p=0; p<3; ++p)
+            for (unsigned i=0; i<sizeof delays/sizeof *delays; ++i)
+                for (unsigned age=279; age<=280; ++age)
+                    for (unsigned j=0; j<sizeof gaps/sizeof *gaps; ++j)
+                        for (int f=0; f<4; ++f)
+                            printf("%d %llu\n", linux_quiet(auto_quantum[p], delays[i],
+                                   age, gaps[j], f & 1, f >> 1),
+                                   (unsigned long long)window_turn(1, auto_quantum[p], delays[i]));
+        const uint64_t ranges[] = {0,1,RECALL_MIN-1,RECALL_MIN,2491323904,RECALL_MAX,
+                                   RECALL_MAX+1,UINT64_MAX};
+        for (unsigned k=0; k<sizeof ranges/sizeof *ranges; ++k) {
+            uint64_t n=ranges[k];
+            UploadCoverage c={0};
+            uint64_t offsets[]={0,n/4,n/4,n/2,0,n ? n-1 : 0,UINT64_MAX};
+            uint64_t lengths[]={0,n/4,1,UINT64_MAX};
+            for (unsigned i=0; i<7; ++i)
+                for (unsigned j=0; j<4; ++j) {
+                    c=recall_note(c,n,offsets[i],lengths[j]);
+                    printf("%llu %llu %d\n",(unsigned long long)c.end,
+                           (unsigned long long)c.covered,recall_dense(n,c.covered,8ull<<30));
+                }
+        }
+        uint64_t prior[]={0,1,750001,UINT64_MAX-750000,UINT64_MAX};
+        uint64_t ticks[]={0,750000,750001,UINT64_MAX};
+        for (unsigned i=0; i<5; ++i)
+            for(unsigned j=0; j<4; ++j) printf("%d\n",recall_due(prior[i],ticks[j]));
         WaitBudget w = {0};
         uint64_t now = 1;
         const uint64_t spans[] = {0,1,124,125,169,170,2800,4000,511999,512000,UINT64_MAX/2};

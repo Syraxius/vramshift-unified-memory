@@ -30,6 +30,7 @@ static unsigned char shared[1024] __attribute__((aligned(64)));
 static const wchar_t directory[] = L"test";
 static const char priority[] = "normal";
 static enum PhaseMode phase_mode;
+static int phase_pressure(void) { return phase_mode == PH_PRESSURE; }
 static int phase_driver(void) { return phase_mode != PH_MANAGED; }
 static uint64_t phase_samples, phase_yields, phase_delay_us, phase_offsets, phase_matches, phase_collisions;
 static uint64_t phase_clear, phase_pending, phase_brakes, phase_brake_us;

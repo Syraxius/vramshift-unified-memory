@@ -175,14 +175,46 @@ fn parse_row(line: &str, pid: u32, now: u64) -> Option<V> {
             .and_then(|l| phases(l, driver, row["admission"]["policy"] == "elastic"))
         {
             row["scheduling"] = s;
-            if row["scheduling"]["mode"] == "pressure" {
+            if row["scheduling"]["mode"] == "pressure"
+                || (cfg!(target_os = "linux") && row["scheduling"]["mode"] == "managed")
+            {
                 if let Some(details) = extensions.next().and_then(pressure_stats) {
                     row["scheduling"]["pressure"] = details;
+                    #[cfg(target_os = "linux")]
+                    if driver {
+                        if let Some(count) = extensions
+                            .next()
+                            .and_then(|l| l.strip_prefix("uvm1 "))
+                            .and_then(|s| s.parse::<u32>().ok())
+                        {
+                            row["scheduling"]["managed_allocations"] = json!(count);
+                            if let Some(details) = extensions.next().and_then(recall_stats) {
+                                row["scheduling"]["recall"] = details;
+                            }
+                        }
+                    }
                 }
             }
         }
     }
     Some(row)
+}
+
+#[cfg(target_os = "linux")]
+fn recall_stats(line: &str) -> Option<V> {
+    let mut fields = line.strip_prefix("recall1 ")?.split_ascii_whitespace();
+    let mut counts = [0u64; 3];
+    for n in &mut counts {
+        *n = fields.next()?.parse().ok()?;
+    }
+    let [calls, bytes, skipped] = counts;
+    if fields.next().is_some()
+        || bytes < calls.checked_mul(256 << 20)?
+        || bytes > calls.saturating_mul(4 << 30)
+    {
+        return None;
+    }
+    Some(json!({"requests":calls, "requested_bytes":bytes, "skipped":skipped}))
 }
 
 fn pressure_stats(line: &str) -> Option<V> {
@@ -328,6 +360,34 @@ fn phase_counters_never_imply_ownership() {
     assert_eq!(phases["mode"], "pressure");
     assert_eq!(phases["pressure"]["waits"], 40);
     assert_eq!(phases["pressure"]["delay_us"], 28901);
+    #[cfg(target_os = "linux")]
+    {
+        let managed = row("elastic sampling 0 0 0 0 0 0 0\nphase1 4 2 3 4 5 0 0 0 3\npressure1 20 130 40 28901\nuvm1 20");
+        assert_eq!(managed["scheduling"]["pressure"]["waits"], 40);
+        assert!(managed["scheduling"]["managed_allocations"].is_null());
+        let uvm = |n: &str| {
+            driver(&format!(
+                "5 2 3 4 5 0 0 0 3\npressure1 20 130 40 28901\nuvm1 {n}"
+            ))
+        };
+        assert_eq!(uvm("11")["scheduling"]["managed_allocations"], 11);
+        let sample = uvm("3\nrecall1 1 2491323904 0");
+        assert_eq!(
+            sample["scheduling"]["recall"]["requested_bytes"],
+            2491323904u64
+        );
+        for invalid in [
+            "1 0 0",
+            "0 1 0",
+            "1 4294967297 0",
+            "2 4096 0",
+            "1 268435456 0 extra",
+            "18446744073709551615 0 0",
+        ] {
+            assert!(uvm(&format!("3\nrecall1 {invalid}"))["scheduling"]["recall"].is_null());
+        }
+        assert!(uvm("11 private")["scheduling"]["managed_allocations"].is_null());
+    }
     assert!(paced["admission"].is_null() && paced["tracked_mib"].is_null());
     for counts in ["1 2", "1 2 3 4", "1 2 0 1", "1 2 1 0", "1 2 1 2 private"] {
         let raw = driver(&format!("5 2 3 4 5 0 0 0 3\npressure1 {counts}"));

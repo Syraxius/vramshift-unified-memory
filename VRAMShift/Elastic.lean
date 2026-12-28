@@ -1,7 +1,7 @@
 import VRAMShift.PairBudget
 import VRAMShift.ReturnWindow
 
-/- Windows automatic sharing. The OS owns the lifetime of both range
+/- Windows and Linux automatic sharing. The OS owns the lifetime of both range
    locks. The worker owns the submission gate and observes device memory.
    A sample does not reserve a page against unrelated CUDA processes. -/
 namespace VRAMShift.Elastic
@@ -141,5 +141,56 @@ theorem pool_sample {capacity used n : Nat} (size : n ≤ poolCap capacity)
     (used + n) * poolDivisor ≤ capacity ∧ used + n ≤ poolScale * poolLimit := by
   unfold poolCap poolDivisor at *
   omega
+
+/-- On Linux a contiguous pair of mirror extents suggests a cold seat.
+    The observation is not authority. Successful locks and the current
+    free-space sample are still independent hypotheses. After a debit the
+    remaining credit covers only bytes not yet charged, including rounding. -/
+theorem remaining_credit {ta tb a b spent left free n gran : Nat}
+    (pa : 0 < a) (pb : 0 < b) (fa : a ≤ limit ta) (fb : b ≤ limit tb)
+    (forward : compatible (limit tb) a b) (reverse : compatible (limit ta) b a)
+    (ledger : spent + left = b) (ok : fits left 0 0 free n gran) :
+    let span := ((n + gran - 1) / gran) * gran
+    n ≤ span ∧ spent + span + (left - span) = b ∧ left - span < left ∧
+      a + spent + span + pairMargin ≤ min ta tb ∧ span + pairMargin ≤ free := by
+  obtain ⟨hn, hg, funds, live⟩ := ok
+  have fitsFull : fits b spent 0 free n gran :=
+    ⟨hn, hg, by omega, live⟩
+  have bound := debit pa pb fa fb forward reverse fitsFull
+  rw [debit_rounds_up _ _ hg] at funds
+  dsimp at bound ⊢
+  omega
+
+/-- The first turn on Linux retains the platform's idle threshold. A real
+    restore protects a high priority turn regardless of its previous rest.
+    Short CPU gaps do not force another full checkpoint. -/
+def linuxQuiet (base restore age elapsed : Nat) (rested expedited : Bool) :=
+  if 0 < restore ∧ ReturnWindow.protectStart true base restore = true then
+    ReturnWindow.quietAfterRestore true rested age elapsed
+      (if expedited && base == quantum 2 then grace restore else restore)
+  else decide (idleMs true rested ≤ elapsed)
+
+theorem linux_first_turn (base age elapsed : Nat) (r e : Bool) :
+    linuxQuiet base 0 age elapsed r e = decide (idleMs true r ≤ elapsed) := by
+  simp [linuxQuiet]
+
+theorem linux_protected {restore age elapsed : Nat} (r e : Bool)
+    (saved : 0 < restore) (early : age < 280 ∨ elapsed < 150) :
+    linuxQuiet (quantum 2) restore age elapsed r e = false := by
+  simp [linuxQuiet, saved, ReturnWindow.protectStart, ReturnWindow.quietAfterRestore,
+        ReturnWindow.quiet, ReturnWindow.startMs, idleMs]
+  intro h
+  have := of_decide_eq_true h
+  omega
+
+theorem linux_release {base restore age elapsed : Nat} (r e : Bool)
+    (started : 280 ≤ age) (quiet : 1000 ≤ elapsed) :
+    linuxQuiet base restore age elapsed r e = true := by
+  unfold linuxQuiet
+  split
+  · simp [ReturnWindow.quietAfterRestore, ReturnWindow.quiet, ReturnWindow.startMs,
+          ReturnWindow.gapCapMs, started, idleMs]
+    omega
+  · cases r <;> simp [idleMs, quietMs] <;> omega
 
 end VRAMShift.Elastic

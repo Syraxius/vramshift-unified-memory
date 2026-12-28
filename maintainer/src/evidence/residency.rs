@@ -2,7 +2,9 @@
 //! Keep failed probes visible without letting them qualify a build.
 use super::*;
 mod burst;
+mod linux_pressure;
 mod pressure;
+mod recall;
 
 fn load(os: &str, name: &str) -> Result<V> {
     let v = read(&Path::new("evidence/residency").join(format!("{os}-{name}.json")))?;
@@ -682,6 +684,8 @@ pub(super) fn verify() -> Result<V> {
     let burst = load("windows", "burst")?;
     Ok(
         json!({"linux":replays("linux")?,"windows":replays("windows")?,
+            "linux_pressure":linux_pressure::replay(&load("linux","pressure")?)?,
+            "linux_recall":recall::replay(&load("linux","recall")?)?,
             "windows_interactive":interactive(&load("windows","elastic")?)?,
             "windows_phases":phases(&reference)?,
             "windows_burst":burst::replay(&burst, &reference)?,

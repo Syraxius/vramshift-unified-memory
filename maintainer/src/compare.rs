@@ -2,7 +2,7 @@
 use super::*;
 use crate::stack::{api, check_graph, frames, wait_receipt};
 use std::{
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
     process::{Child, Stdio},
     thread,
@@ -110,6 +110,8 @@ struct Profile {
     enabled: V,
     mode: String,
     static_vram: bool,
+    uvm: bool,
+    recall: bool,
 }
 impl Profile {
     fn command(&self, exe: &Path) -> Command {
@@ -123,8 +125,10 @@ impl Profile {
             "NVSB_ACTIVITY_FD",
             "VRAMSHIFT_ADAPTIVE",
             "VRAMSHIFT_POOL_TRIAL",
+            "GGML_CUDA_ENABLE_UNIFIED_MEMORY",
             "VRAMSHIFT_ELASTIC",
             "VRAMSHIFT_PHASES",
+            "VRAMSHIFT_RECALL",
         ] {
             c.env_remove(name);
         }
@@ -141,13 +145,15 @@ impl Profile {
         );
         Ok(v["result"].clone())
     }
-    fn new(kit: &Path, mode: &str, static_vram: bool) -> Result<Self> {
+    fn new(kit: &Path, mode: &str, static_vram: bool, uvm: bool, recall: bool) -> Result<Self> {
         let mut p = Self {
             work: tempfile::tempdir()?,
             ctl: kit.join(format!("vramshiftctl{}", env::consts::EXE_SUFFIX)),
             enabled: V::Null,
             mode: mode.into(),
             static_vram,
+            uvm,
+            recall,
         };
         if !matches!(mode, "native" | "priority") {
             p.enabled = p.call(&["auto", "enable", "--session"])?;
@@ -183,6 +189,12 @@ impl Profile {
         }
         search.push(exe.parent().context("Absolute path required")?.to_owned());
         if !comfy {
+            if self.recall {
+                c.env("VRAMSHIFT_RECALL", "1");
+            }
+            if self.uvm {
+                c.env("GGML_CUDA_ENABLE_UNIFIED_MEMORY", "1");
+            }
             if let Some(paths) = env::var_os("LD_LIBRARY_PATH") {
                 search.extend(
                     env::split_paths(&paths)
@@ -262,7 +274,7 @@ impl Profile {
         );
         let mut states = vec![];
         if managed {
-            for s in services {
+            for (index, s) in services.iter().enumerate() {
                 let a = apps
                     .iter()
                     .find(|a| a["pid"] == s.0.id())
@@ -273,6 +285,14 @@ impl Profile {
                         && enrolled(&self.mode, a),
                     "Invalid participation {a}"
                 );
+                if self.uvm && index == 0 {
+                    ensure!(
+                        a["scheduling"]["managed_allocations"]
+                            .as_u64()
+                            .is_some_and(|n| n > 0),
+                        "The LLM did not report a successful cuMemAllocManaged call"
+                    );
+                }
                 states.push(
                     json!({"state":a["state"],"turns":a["turns"],"admission":a["admission"],
                     "memory_owner":a["memory_owner"],"scheduling":a["scheduling"]}),
@@ -290,8 +310,20 @@ const PROMPTS: [&str; 4] = [
     "Document the cancellation semantics.",
 ];
 const TASK:&str = "A queue stores requests as (id, cost) in arrival order. submit rejects duplicate IDs. start(budget) checks only the head and returns None if its cost exceeds the budget. A running request consumes its cost until finish(id) removes it. There are three producers and two workers. They share one mutex and condition variable. finish wakes one worker and submit wakes both. The scheduler may receive requests that never fit. ";
-fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
-    let body = json!({"prompt":format!("{TASK}{} Give concrete examples.",PROMPTS[index]),"id_slot":slot,"temperature":0,"seed":17,"n_predict":128,"ignore_eos":true,"cache_prompt":false,"stream":true});
+// A reproducible, genuinely long prefill. Never send files from the user's workspace.
+const REVIEW: &str = concat!(
+    "Review this CUDA scheduler for lock ordering and missed wakeups.\n",
+    include_str!("../../experiment/auto_pair.h"),
+    include_str!("../../experiment/auto_window_policy.h"),
+    include_str!("../../experiment/auto_elastic.h"),
+    include_str!("../../experiment/auto_readers.h"),
+    include_str!("../../experiment/checkpoint_linux.h"),
+    include_str!("../../experiment/checkpoint.h"),
+    include_str!("../../experiment/auto_linux.c"),
+    "\nHow should the scheduler deal with a stalled worker? "
+);
+fn reply(port: u16, index: usize, slot: usize, clock: Instant, task: &str) -> Result<V> {
+    let body = json!({"prompt":format!("{task}{} Give concrete examples.",PROMPTS[index]),"id_slot":slot,"temperature":0,"seed":17,"n_predict":128,"ignore_eos":true,"cache_prompt":false,"stream":true});
     let mut child = Command::new("curl")
         .args([
             "-q",
@@ -303,17 +335,24 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
             "-H",
             "Content-Type: application/json",
             "--data-binary",
-            &body.to_string(),
+            "@-",
             &format!("http://127.0.0.1:{port}/completion"),
         ])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
+    let mut evaluated = 0;
     let mut first = None;
     let mut previous = None;
     let mut longest_gap = 0;
     let mut content = String::new();
     let mut tokens = 0;
     let result = (|| -> Result<()> {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(body.to_string().as_bytes())?;
         for line in BufReader::new(child.stdout.take().unwrap()).lines() {
             let line = line?;
             if let Some(raw) = line.strip_prefix("data: ") {
@@ -330,6 +369,7 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
                     content.push_str(s);
                 }
                 if chunk["stop"] == true {
+                    evaluated = chunk["tokens_evaluated"].as_u64().unwrap_or(0);
                     tokens = chunk["tokens_predicted"].as_u64().unwrap_or(0);
                 }
             }
@@ -347,14 +387,14 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
         "Incomplete completion ({tokens} tokens)"
     );
     Ok(
-        json!({"first_us":first,"done_us":done,"longest_gap_us":longest_gap,"sha256":digest(content.as_bytes())}),
+        json!({"prompt_tokens":evaluated,"first_us":first,"done_us":done,"longest_gap_us":longest_gap,"sha256":digest(content.as_bytes())}),
     )
 }
-fn burst(ports: &[u16]) -> Result<Vec<V>> {
-    burst_from(ports, Instant::now())
+fn burst(ports: &[u16], task: &str) -> Result<Vec<V>> {
+    burst_from(ports, Instant::now(), task)
 }
 
-fn burst_from(ports: &[u16], now: Instant) -> Result<Vec<V>> {
+fn burst_from(ports: &[u16], now: Instant, task: &str) -> Result<Vec<V>> {
     thread::scope(|s| {
         let joins: Vec<_> = ports
             .iter()
@@ -366,6 +406,7 @@ fn burst_from(ports: &[u16], now: Instant) -> Result<Vec<V>> {
                         i,
                         ports[..i].iter().filter(|p| **p == port).count(),
                         now,
+                        task,
                     )
                 })
             })
@@ -462,7 +503,7 @@ fn observe_render(
     })
 }
 
-fn render(port: u16, graph: &V, requests: &[u16], trigger: u64) -> Result<V> {
+fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: &str) -> Result<V> {
     let total = check_graph(graph, "14", &[trigger])?;
     let queue = api(port, "queue", None)?;
     ensure!(queue["queue_running"] == json!([]) && queue["queue_pending"] == json!([]));
@@ -505,7 +546,7 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64) -> Result<V> {
             let sent = Instant::now();
             Ok(Interruption {
                 sent_us: sent.duration_since(start).as_micros(),
-                replies: burst_from(requests, sent)?,
+                replies: burst_from(requests, sent, task)?,
                 still_running: running()?,
             })
         }),
@@ -536,15 +577,33 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64) -> Result<V> {
 
 pub fn run(args: &[&str]) -> Result<()> {
     let [mode, kit, server, model, context, rest @ ..] = args else {
-        bail!("Expected mode kit server model context [second-context | [--single|--single-static] interpreter main.py paths.yaml graph]")
+        bail!("Expected mode kit server model context [--uvm [--recall]] [--review] [second-context | [--single|--single-static] interpreter main.py paths.yaml graph]")
     };
     ensure!(
-        matches!(*mode, "native" | "current" | "adaptive")
-            || cfg!(windows) && (matches!(*mode, "pool" | "elastic" | "priority") || timing(mode))
+        matches!(*mode, "native" | "current" | "adaptive" | "elastic")
+            || timing(mode)
+            || cfg!(windows) && matches!(*mode, "pool" | "priority")
     );
     let kit = Path::new(kit).canonicalize()?;
     let manifest = super::package::verify(&kit)?;
     let hash = hash_file(&kit.join("manifest.json"))?;
+    // Managed allocations and process checkpoints have different lifetimes.
+    // The renderer keeps its own allocator in both arms.
+    let uvm = rest.first() == Some(&"--uvm");
+    ensure!(
+        !uvm || (cfg!(target_os = "linux") && matches!(*mode, "native" | "pressure")),
+        "--uvm requires Linux native or pressure mode"
+    );
+    let rest = if uvm { &rest[1..] } else { rest };
+    let recall = rest.first() == Some(&"--recall");
+    ensure!(
+        !recall || (uvm && *mode == "pressure"),
+        "--recall requires pressure --uvm"
+    );
+    let rest = if recall { &rest[1..] } else { rest };
+    let review = rest.first() == Some(&"--review");
+    let task = if review { REVIEW } else { TASK };
+    let rest = if review { &rest[1..] } else { rest };
     let (trigger, rest) = match rest {
         ["--step", n, "--single" | "--single-static", ..] => {
             let step = n.parse::<u64>()?;
@@ -565,13 +624,17 @@ pub fn run(args: &[&str]) -> Result<()> {
         [_, _, _, _] => ("4", false, rest),
         _ => ("1", false, rest),
     };
-    let profile = Profile::new(&kit, mode, static_vram)?;
+    let profile = Profile::new(&kit, mode, static_vram, uvm, recall)?;
     // Only the single-request render gives the interactive client priority.
     // The historical four-client comparison uses normal priority throughout.
     let interactive = parallel == "1" && rest.len() == 4;
     ensure!(
         *mode != "priority" || interactive,
         "Priority control requires a single-client render"
+    );
+    ensure!(
+        !recall || interactive,
+        "--recall requires a priority render"
     );
     if interactive && !profile.enabled.is_null() {
         let name = Path::new(server)
@@ -580,6 +643,10 @@ pub fn run(args: &[&str]) -> Result<()> {
             .context("Missing server executable name")?;
         profile.call(&["auto", "rule", name, "high"])?;
     }
+    ensure!(
+        !review || (interactive && context.parse::<u32>()? >= 16384),
+        "--review requires a single-client render with at least 16K context"
+    );
     let launch = |ctx: &str| -> Result<Service> {
         ensure!(ctx.parse::<u32>()? >= 512);
         profile.launch(
@@ -607,7 +674,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     let clock = Instant::now();
     let a = launch(context)?;
     let ports = vec![a.1; parallel.parse()?];
-    let mut warm = burst(&ports)?;
+    let mut warm = burst(&ports, task)?;
     let mut prepared = true;
     let mut steps = vec![];
     let before;
@@ -640,10 +707,10 @@ pub fn run(args: &[&str]) -> Result<()> {
                 true,
             )?;
             services.push(&other);
-            let control = render(other.1, &graph, &[], trigger)?;
+            let control = render(other.1, &graph, &[], trigger, task)?;
             steps.push(profile.observations(&services)?);
             before = clock.elapsed().as_micros();
-            let mut report = render(other.1, &graph, &ports, trigger)?;
+            let mut report = render(other.1, &graph, &ports, trigger, task)?;
             ensure!(
                 control["frames"] == report["frames"],
                 "Decoded frames changed"
@@ -657,12 +724,12 @@ pub fn run(args: &[&str]) -> Result<()> {
             if let [ctx] = rest {
                 other = launch(ctx)?;
                 services.push(&other);
-                warm.push(reply(other.1, 1, 0, Instant::now())?);
+                warm.push(reply(other.1, 1, 0, Instant::now(), task)?);
                 let mut prior = None;
                 for _ in 0..2 {
                     for (index, port) in [a.1, other.1].into_iter().enumerate() {
                         // These two alternating requests both use prompt 0.
-                        let probe = burst(&[port])?;
+                        let probe = burst(&[port], task)?;
                         if index == 0 {
                             prepared &= probe[0]["sha256"] == warm[0]["sha256"];
                         } else if let Some(hash) = prior.replace(probe[0]["sha256"].clone()) {
@@ -675,7 +742,7 @@ pub fn run(args: &[&str]) -> Result<()> {
             steps.push(profile.observations(&services)?);
             before = clock.elapsed().as_micros();
             let now = Instant::now();
-            let replies = burst(&ports)?;
+            let replies = burst(&ports, task)?;
             measured = json!({"total_us":now.elapsed().as_micros(),"replies":replies});
         }
         _ => bail!("Invalid workload arguments"),
@@ -686,6 +753,13 @@ pub fn run(args: &[&str]) -> Result<()> {
     ensure!(replies.len() == warm.len());
     let mut matched = prepared;
     for (actual, expected) in replies.iter().zip(&warm) {
+        if review {
+            ensure!(
+                actual["prompt_tokens"].as_u64().is_some_and(|n| n >= 4096)
+                    && actual["prompt_tokens"] == expected["prompt_tokens"],
+                "Missing long-prefill evidence"
+            );
+        }
         matched &= actual["sha256"] == expected["sha256"];
     }
     // File hashing is outside both timed windows. Never publish local paths.
@@ -695,12 +769,12 @@ pub fn run(args: &[&str]) -> Result<()> {
         inputs["main"] = json!(hash_file(Path::new(main))?);
         inputs["graph"] = json!(hash_file(Path::new(file))?);
     }
-    let input = digest(format!("{TASK}{PROMPTS:?}").as_bytes());
+    let input = digest(format!("{task}{PROMPTS:?}").as_bytes());
     println!(
         "{}",
         json!({"schema":1,"revision":manifest["revision"],"manifest":hash,"mode":mode,
         "context":context,"workload":match rest.len(){0=>"solo",1=>"pair",_=>"render"},
-        "static_vram":static_vram,"slots":parallel,"interactive_priority":interactive && *mode != "native",
+        "static_vram":static_vram,"llm_uvm_requested":uvm,"recall_requested":recall,"code_review":review,"slots":parallel,"interactive_priority":interactive && *mode != "native",
         "second_context":rest.first().filter(|_|rest.len()==1),
         "input_sha256":input,"matched":matched,"steps":steps,"measurement":measured,"warmup":warm,"setup_us":before,"inputs":inputs})
     );
@@ -713,6 +787,18 @@ pub fn run(args: &[&str]) -> Result<()> {
                     .as_u64()
                     .is_some_and(|n| n > 0)),
             "No pool routing observed"
+        );
+    }
+    if recall {
+        let counters = |step: &[V]| -> Result<u64> {
+            step.first()
+                .and_then(|app| app["scheduling"]["recall"]["requests"].as_u64())
+                .context("Missing managed prefetch counters")
+        };
+        ensure!(
+            counters(steps.last().context("Missing final state")?)?
+                > counters(steps.first().context("Missing initial state")?)?,
+            "No successful managed prefetch during the measured render"
         );
     }
     if interactive {

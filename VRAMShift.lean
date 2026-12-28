@@ -3,6 +3,7 @@ import VRAMShift.PairBudget
 import VRAMShift.Elastic
 import VRAMShift.Pipeline
 import VRAMShift.ReadyWindow
+import VRAMShift.Recall
 import VRAMShift.Pool
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow

@@ -19,7 +19,7 @@ static inline int phase_recent(uint64_t now, uint64_t at, uint64_t range) {
 
 /* Charge the entire planned wait before dispatch. Retries within the
  * window share the allowance. This bounds requested delays, not time
- * Windows may spend descheduling the calling thread. */
+ * the OS may spend descheduling the calling thread. */
 static inline uint64_t phase_bill(WaitBudget *w, uint64_t now, uint64_t request) {
     const uint64_t period = PH_PERIOD, limit = PH_LIMIT;
     if (!now || now < w->since || !request) return 0;

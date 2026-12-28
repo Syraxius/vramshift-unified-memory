@@ -1,0 +1,919 @@
+{
+  "os": "linux",
+  "gpu": "RTX 4070 Laptop",
+  "driver": "595.112.07",
+  "base": "0e3d678b66e3d8c5aa33ab2bd06385c38ee35eca",
+  "kernel": "7.0.0-44-generic",
+  "builds": {
+    "v1": {
+      "worker_id": "f43822bb1014ae2e734e9fc25a304ab763f92afbc1268e2e8add673ef94ff6c2",
+      "manifest": "0fe4c84d66e4d0e6b1eb147ea652f91f200406a6ca37c8203aef225093403d05"
+    },
+    "v3": {
+      "worker_id": "e90836b9b494c329860c121ec55a7f507d4a52c14e3b32859577c92d97e1c872",
+      "manifest": "1cb8f7cf0746da73a6e19238b781cf53dbaa8f3dad539eae23a8b5f79cbf7f55"
+    },
+    "v2": {
+      "worker_id": "afbb815054dffec3008cb692d0139d7263c2935dadff1aced6f7730275db52c3",
+      "manifest": "ba7f6f8c1a255d0eaf4ddf7462dc606fcd60e435915516000db2a6a85ffa8274"
+    },
+    "released": {
+      "worker_id": "a97df3692257ad9e32d2e8a53ced21f220700b3a950a494d8e299d977dc6d354",
+      "manifest": "68202907de215c32928e799c18eb41e4524a62c7da82d16220c475af39ef604a"
+    }
+  },
+  "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+  "inputs": {
+    "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    "graph": "e893ef18f848234ad72bd2431ef1d7d4add3ae1d084a5e693d273156dc2d1fc7",
+    "launcher": "8cb18467ba6cbe84a3f7eb41887b7cba552980a658b42c009b0a11989dce1c79",
+    "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336"
+  },
+  "frames": [
+    "5660f63e05ce809c056c0b1f0bdb6406e8e357f9586663d0ade671d60273c670",
+    "16631d912dabfef1b659efaee5f23c45044aa8dd5b40b70687ddabbf8613ce9e",
+    "114ca63cc677fd30e3b8dae5f52dc4d15fd2aa2f8f537959535666160efe58b8",
+    "4b08d1045c49171a24ab9c4e20f60a2a40f49259e6075b38ad603b286351cb13",
+    "d9d1754c5b2fb4070d19f4b1ec06e5771827be0e3e3e63bc424b2f4d212dabfa",
+    "1f290af97a83d9cbe2d4ccba9b3047ed4b9f4c3cf2e5d3acff78f9a5ada1ef0c",
+    "df679b945af24a694d8f6c2b2280f97d10386e0953511d714515863678f3bd47",
+    "688d07b1f06be6fab637cdce958a2f9750f2b1712ad40696c34532bf448df736",
+    "5c6f3945dce5a3554deb6c72075db87651b9ccba49da98a604ed5eef56469747"
+  ],
+  "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+  "resident": [
+    [
+      {
+        "mode": "native",
+        "build": "v1",
+        "ctx": 2048,
+        "setup_us": 18159931,
+        "total_us": 13424661,
+        "before": [],
+        "after": [],
+        "uvm": false,
+        "control_us": 11121136,
+        "step": 6,
+        "ask_us": 8258789,
+        "first_us": 94020,
+        "reply_us": 3552689,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v1",
+        "ctx": 2048,
+        "setup_us": 27302635,
+        "total_us": 11861419,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": false,
+        "control_us": 18430714,
+        "step": 6,
+        "ask_us": 6688687,
+        "first_us": 51465,
+        "reply_us": 1721003,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1617,
+            2523,
+            2338,
+            5336820,
+            432,
+            1749847
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "mode": "native",
+        "build": "v1",
+        "ctx": 2048,
+        "setup_us": 26855442,
+        "total_us": 12496528,
+        "before": [],
+        "after": [],
+        "uvm": false,
+        "control_us": 18096127,
+        "step": 6,
+        "ask_us": 7273731,
+        "first_us": 83571,
+        "reply_us": 3527014,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v1",
+        "ctx": 2048,
+        "setup_us": 17851734,
+        "total_us": 11716285,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": false,
+        "control_us": 10662229,
+        "step": 6,
+        "ask_us": 6475784,
+        "first_us": 72544,
+        "reply_us": 1758137,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1540,
+            2678,
+            2492,
+            5706781,
+            434,
+            1760777
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "mode": "native",
+        "build": "v1",
+        "ctx": 2048,
+        "setup_us": 18092668,
+        "total_us": 12059219,
+        "before": [],
+        "after": [],
+        "uvm": false,
+        "control_us": 10828650,
+        "step": 6,
+        "ask_us": 6902804,
+        "first_us": 85790,
+        "reply_us": 3524418,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v1",
+        "ctx": 2048,
+        "setup_us": 22452801,
+        "total_us": 11519732,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": false,
+        "control_us": 14190745,
+        "step": 6,
+        "ask_us": 6371695,
+        "first_us": 62114,
+        "reply_us": 1732741,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1481,
+            2599,
+            2409,
+            5589600,
+            434,
+            1757139
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "mode": "native",
+        "build": "v3",
+        "ctx": 2048,
+        "setup_us": 27134275,
+        "total_us": 12641816,
+        "before": [],
+        "after": [],
+        "uvm": false,
+        "control_us": 17036677,
+        "step": 6,
+        "ask_us": 7389034,
+        "first_us": 81232,
+        "reply_us": 3517618,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v2",
+        "ctx": 2048,
+        "setup_us": 26790451,
+        "total_us": 11987668,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": false,
+        "control_us": 17509698,
+        "step": 6,
+        "ask_us": 6791683,
+        "first_us": 66354,
+        "reply_us": 1733867,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1511,
+            2727,
+            2531,
+            5814837,
+            433,
+            1754669
+          ]
+        ],
+        "uvm_calls": [
+          0,
+          0
+        ]
+      }
+    ]
+  ],
+  "uvm": [
+    [
+      {
+        "mode": "native",
+        "build": "v2",
+        "ctx": 32768,
+        "setup_us": 24720630,
+        "total_us": 15274714,
+        "before": [],
+        "after": [],
+        "uvm": true,
+        "control_us": 14490171,
+        "step": 6,
+        "ask_us": 8537930,
+        "first_us": 1519553,
+        "reply_us": 4283647,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v2",
+        "ctx": 32768,
+        "setup_us": 19095690,
+        "total_us": 14072197,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": true,
+        "control_us": 11569584,
+        "step": 6,
+        "ask_us": 6734530,
+        "first_us": 1841694,
+        "reply_us": 3611827,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1741,
+            3466,
+            3277,
+            6914943,
+            459,
+            1863698
+          ]
+        ],
+        "uvm_calls": [
+          3,
+          0
+        ]
+      }
+    ],
+    [
+      {
+        "mode": "native",
+        "build": "v2",
+        "ctx": 32768,
+        "setup_us": 26481927,
+        "total_us": 14403933,
+        "before": [],
+        "after": [],
+        "uvm": true,
+        "control_us": 16231793,
+        "step": 6,
+        "ask_us": 7553116,
+        "first_us": 1389684,
+        "reply_us": 4045973,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v2",
+        "ctx": 32768,
+        "setup_us": 24880708,
+        "total_us": 14274094,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": true,
+        "control_us": 14390821,
+        "step": 6,
+        "ask_us": 7299190,
+        "first_us": 1176602,
+        "reply_us": 2849933,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1688,
+            3415,
+            3159,
+            6585693,
+            453,
+            1835365
+          ]
+        ],
+        "uvm_calls": [
+          3,
+          0
+        ]
+      }
+    ],
+    [
+      {
+        "mode": "native",
+        "build": "v3",
+        "ctx": 32768,
+        "setup_us": 21387959,
+        "total_us": 13904814,
+        "before": [],
+        "after": [],
+        "uvm": true,
+        "control_us": 13887312,
+        "step": 6,
+        "ask_us": 7469603,
+        "first_us": 1348702,
+        "reply_us": 3943266,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+      },
+      {
+        "mode": "pressure",
+        "build": "v3",
+        "ctx": 32768,
+        "setup_us": 19921124,
+        "total_us": 15208416,
+        "before": [
+          0,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ],
+        "uvm": true,
+        "control_us": 12446418,
+        "step": 6,
+        "ask_us": 6719818,
+        "first_us": 3203278,
+        "reply_us": 4899978,
+        "during": true,
+        "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+        "pressure": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1654,
+            3543,
+            3354,
+            7208822,
+            435,
+            1759099
+          ]
+        ],
+        "uvm_calls": [
+          3,
+          0
+        ]
+      }
+    ]
+  ],
+  "uvm_pilot": [
+    {
+      "mode": "native",
+      "build": "v1",
+      "ctx": 32768,
+      "setup_us": 23379479,
+      "total_us": 15063318,
+      "before": [],
+      "after": [],
+      "uvm": "env",
+      "control_us": 15830300,
+      "step": 6,
+      "ask_us": 8132585,
+      "first_us": 1456673,
+      "reply_us": 4101047,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "pressure",
+      "build": "v1",
+      "ctx": 32768,
+      "setup_us": 31619034,
+      "total_us": 13186386,
+      "before": [
+        0,
+        0
+      ],
+      "after": [
+        0,
+        0
+      ],
+      "uvm": "env",
+      "control_us": 20933241,
+      "step": 6,
+      "ask_us": 6479047,
+      "first_us": 1470481,
+      "reply_us": 3165396,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e",
+      "pressure": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1623,
+          3385,
+          3137,
+          6815970,
+          458,
+          1847495
+        ]
+      ]
+    }
+  ],
+  "checkpoint": [
+    {
+      "mode": "current",
+      "build": "v1",
+      "ctx": 32768,
+      "setup_us": 28614632,
+      "total_us": 21792801,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 17615815,
+      "step": 6,
+      "ask_us": 9210043,
+      "first_us": 3521681,
+      "reply_us": 5092189,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "managed",
+      "build": "v1",
+      "ctx": 32768,
+      "setup_us": 31607652,
+      "total_us": 20483626,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 19212310,
+      "step": 6,
+      "ask_us": 8138833,
+      "first_us": 3422161,
+      "reply_us": 4956180,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "current",
+      "build": "v1",
+      "ctx": 32768,
+      "setup_us": 23277157,
+      "total_us": 22698950,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 14043671,
+      "step": 6,
+      "ask_us": 9015484,
+      "first_us": 4548334,
+      "reply_us": 6119647,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "managed",
+      "build": "v1",
+      "ctx": 32768,
+      "setup_us": 30566957,
+      "total_us": 24062190,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 18140420,
+      "step": 6,
+      "ask_us": 11865570,
+      "first_us": 3376881,
+      "reply_us": 4911699,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "current",
+      "build": "v2",
+      "ctx": 32768,
+      "setup_us": 31201547,
+      "total_us": 20762816,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 19418558,
+      "step": 6,
+      "ask_us": 7892100,
+      "first_us": 3604209,
+      "reply_us": 5167191,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "managed",
+      "build": "v2",
+      "ctx": 32768,
+      "setup_us": 22417183,
+      "total_us": 23590799,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 13047709,
+      "step": 6,
+      "ask_us": 10178732,
+      "first_us": 4158141,
+      "reply_us": 5735056,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "current",
+      "build": "v3",
+      "ctx": 32768,
+      "setup_us": 23808347,
+      "total_us": 21892543,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 14526806,
+      "step": 6,
+      "ask_us": 9050024,
+      "first_us": 3578092,
+      "reply_us": 5161232,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    },
+    {
+      "mode": "managed",
+      "build": "v1",
+      "ctx": 2048,
+      "setup_us": 30321387,
+      "total_us": 18419075,
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        2,
+        2
+      ],
+      "uvm": false,
+      "control_us": 20147490,
+      "step": 6,
+      "ask_us": 7934382,
+      "first_us": 2821528,
+      "reply_us": 4361291,
+      "during": true,
+      "reply": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "warmup": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+      "frames_sha256": "b88db418591e73c569066bde9d0266c554ac7e22bdff26c56dfe62a88e2e903e"
+    }
+  ],
+  "servers": [
+    {
+      "mode": "native",
+      "build": "v2",
+      "ctx": 8192,
+      "setup_us": 11676771,
+      "total_us": 3284820,
+      "before": [],
+      "after": [],
+      "reserved_bytes": [],
+      "replies": [
+        {
+          "done_us": 3249512,
+          "first_us": 33999,
+          "longest_gap_us": 28332,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 3284627,
+          "first_us": 101727,
+          "longest_gap_us": 25662,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "warmup": [
+        "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+      ]
+    },
+    {
+      "mode": "current",
+      "build": "released",
+      "ctx": 8192,
+      "setup_us": 18723804,
+      "total_us": 6137235,
+      "before": [
+        3,
+        3
+      ],
+      "after": [
+        4,
+        4
+      ],
+      "reserved_bytes": [
+        0,
+        0
+      ],
+      "replies": [
+        {
+          "done_us": 3405133,
+          "first_us": 1865110,
+          "longest_gap_us": 13467,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 6137154,
+          "first_us": 40047,
+          "longest_gap_us": 4566784,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "warmup": [
+        "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+      ]
+    },
+    {
+      "mode": "managed",
+      "build": "v2",
+      "ctx": 8192,
+      "setup_us": 17949286,
+      "total_us": 3102435,
+      "before": [
+        3,
+        3
+      ],
+      "after": [
+        3,
+        3
+      ],
+      "reserved_bytes": [
+        4031512576,
+        2890661888
+      ],
+      "replies": [
+        {
+          "done_us": 3070812,
+          "first_us": 52017,
+          "longest_gap_us": 26339,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 3102242,
+          "first_us": 72161,
+          "longest_gap_us": 41814,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "warmup": [
+        "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+      ]
+    },
+    {
+      "mode": "managed",
+      "build": "v3",
+      "ctx": 8192,
+      "setup_us": 18070038,
+      "total_us": 3099827,
+      "before": [
+        3,
+        3
+      ],
+      "after": [
+        3,
+        3
+      ],
+      "reserved_bytes": [
+        4031512576,
+        2890661888
+      ],
+      "replies": [
+        {
+          "done_us": 3068303,
+          "first_us": 47097,
+          "longest_gap_us": 28997,
+          "sha256": "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2"
+        },
+        {
+          "done_us": 3099688,
+          "first_us": 74526,
+          "longest_gap_us": 38581,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        }
+      ],
+      "warmup": [
+        "e0f7dc2afd472a05a65a3ecd786dfd60b557e52fa102a5c98b6d5bc46a3104e2",
+        "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+      ]
+    }
+  ]
+}

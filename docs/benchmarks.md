@@ -1,5 +1,7 @@
 # GPU sharing benchmarks for local AI
 
+**Linux v1 source experiment · opt-in.** [Qwen3 4B during Wan 2.1](experiments/63-linux-scheduling.md) measured the first token, full reply and video separately. With a 2K context, the median reply took 1.73 s with stream pacing and 3.53 s directly. The same report tests 32K reservations with NVIDIA Unified Memory and with process checkpoints. A [follow-up on 32K reservations](experiments/64-linux-recall.md) measured the effect of selective prefetch. Median first-token latency fell from 1.055 to 0.531 s for a short question and from 3.412 to 3.227 s for a 7,577-token code review.
+
 **Windows v1 source experiment · opt-in.** [Glimmer 30B answered a question during a Wan 14B render](experiments/62-pressure.md). Across four matched runs on one RTX 4090, median time to the first token fell from **842 ms to 122 ms**. The four videos took **97.30 s directly and 84.71 s with VRAMShift**. Qwen3 4B replies also finished sooner, with little change in the total time for its videos.
 
 **Windows and Linux v1 source experiment · opt-in.** [Two warm llama.cpp servers](experiments/57-residency.md) generated 128 tokens each on an RTX 4070 Laptop and an RTX 4090. Both stayed resident with adaptive reservations. The study compares direct launches, fixed shares and adaptive shares, then measures a single server and a concurrent Wan render separately.

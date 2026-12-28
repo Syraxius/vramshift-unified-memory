@@ -80,6 +80,8 @@ pub fn generate(include: &Path) -> Result<()> {
         .join(" ");
     let functions = types(&header)?;
     let names: BTreeSet<_> = functions.values().flatten().copied().collect();
+    // phase_linux.h reads only this public x86-64 prefix of cuLaunchKernelEx.
+    body.push_str("#include <stddef.h>\n_Static_assert(offsetof(CUlaunchConfig, hStream)==32, \"launch stream\");\n");
     body.push_str("#include <stdio.h>\nint main(void) {\nprintf(\"%d\\n\", CUDA_VERSION);\n");
     for ty in &names {
         body +=
@@ -110,6 +112,17 @@ pub fn generate(include: &Path) -> Result<()> {
             "cuMemAlloc" | "cuMemAlloc_v2" => "SIZED_API",
             "cuMemCreate" => "VMM_API",
             "cuMemGetInfo_v2" => "INFO_API",
+            "cuMemAllocManaged" => "MANAGED_API",
+            "cuMemFree" | "cuMemFree_v2" | "cuMemFreeAsync" | "cuMemFreeAsync_ptsz" => "FREE_API",
+            "cuLaunchKernel" | "cuLaunchKernel_ptsz" => "KERNEL_API",
+            "cuLaunchKernelEx" | "cuLaunchKernelEx_ptsz" => "EXTENDED_API",
+            "cuGraphLaunch" | "cuGraphLaunch_ptsz" => "GRAPH_API",
+            "cuMemcpyHtoDAsync" | "cuMemcpyHtoDAsync_v2" | "cuMemcpyHtoDAsync_v2_ptsz" => {
+                "UPLOAD_API"
+            }
+            "cuMemcpyDtoHAsync" | "cuMemcpyDtoHAsync_v2" | "cuMemcpyDtoHAsync_v2_ptsz" => {
+                "DOWNLOAD_API"
+            }
             _ => "API",
         };
         let vars: Vec<_> = (0..types.len()).map(|i| format!("a{i}")).collect();

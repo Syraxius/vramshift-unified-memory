@@ -1,5 +1,7 @@
 # Inference and GPU scheduling research
 
+**Linux scheduling.** [Experiment 63](experiments/63-linux-scheduling.md) tests one submission policy with separate memory backends. It compares native execution, opt-in stream pacing, llama.cpp’s CUDA Unified Memory option and whole-process checkpointing on an 8 GiB laptop. [Experiment 64](experiments/64-linux-recall.md) isolates the effect of prefetching a heavily uploaded managed allocation when an interactive app returns to a busy GPU.
+
 **Work already submitted.** [Experiment 62](experiments/62-pressure.md) checks for unfinished work on the renderer’s CUDA stream before a question arrives. It compares direct Windows execution, the earlier pacing policy and a continuously replenished delay budget.
 
 **Windows contention.** [Experiment 61](experiments/61-burst.md) compares direct execution with a longer turn for the interactive worker. It tracks first tokens, complete replies and the time to finish all background work, including time spent waiting.
