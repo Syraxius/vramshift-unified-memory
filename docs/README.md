@@ -50,13 +50,12 @@
 | [desktop](../desktop) | Windows and Linux Tauri application, interface tests and media renderer |
 | [runtime](../runtime) | Rust CLI, app catalog, session supervisor, server readiness and hardware checks |
 | [contracts](../contracts) and [platform](../platform) | Pure wire invariants and OS process observations |
-| [maintainer](../maintainer) | Rust archive, qualification, evidence and workload tools |
+| [maintainer](../maintainer) | Rust tools for package verification, workload tests, evidence analysis and release review |
 | [experiment](../experiment) | CUDA workers, native driver adapters and allocation mechanisms |
 | [packaging](../packaging) | Portable builds, installers, notices and isolated process tests |
 | [skills](../skills), [AGENTS.md](../AGENTS.md) | Reusable setup and operations instructions |
 | [tests](../tests), [check.sh](../check.sh) | Offline checks and regressions |
-| [tools](../tools) | Evidence analysis, package preparation and release review |
-| [tray](../tray) | Desktop user guide, legacy Windows launcher and maintainer fixtures |
+| [tray](../tray/README.md) | Desktop user guide for automatic sharing, diagnostics and exclusions |
 | [workflows](../workflows), [evidence](../evidence) | Test graphs, model hashes and recorded outcomes |
 
 [Build the desktop](alpha.md#reproduce-the-desktop) · [Contribute](../CONTRIBUTING.md) · [Report a problem](support.md) · [Release checks](release.md) · [Roadmap](roadmap.md) · [Identity](identity.md)
