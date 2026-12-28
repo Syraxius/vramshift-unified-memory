@@ -3,7 +3,7 @@
 <p align="center"><strong>Keep your local AI apps running, even when their models won’t fit in VRAM together.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.1"><img src="https://img.shields.io/badge/v1.0.0--alpha.1-087f70" alt="Download v1.0.0-alpha.1"></a>
+  <a href="https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2"><img src="https://img.shields.io/badge/v1.0.0--alpha.2-087f70" alt="Download v1.0.0-alpha.2"></a>
   <a href="https://github.com/Syraxius/vramshift-unified-memory/actions/workflows/check.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Syraxius/vramshift-unified-memory/check.yml?branch=main&amp;label=tests" alt="Builds and tests"></a>
   <a href="runtime/"><img src="https://img.shields.io/badge/Rust-b94728?logo=rust&amp;logoColor=white" alt="Rust controller"></a>
   <a href="docs/verification.md#what-lean-verifies"><img src="https://img.shields.io/badge/Lean_proofs-405db8" alt="Policy proofs in Lean 4"></a>
@@ -14,7 +14,7 @@
 - **Fit more models.** [Two LLMs with **36.9 GB of model files**](#how-much-can-stay-open) shared one **8 GB RTX&nbsp;4070 Laptop GPU**. Basalt streamed weights from RAM and SSD. VRAMShift gave llama.cpp a turn, then restored Basalt in **1.24 s**.
 - **Get faster replies mid-render.** With [opt-in scheduling on Windows](#can-the-reply-and-the-render-both-finish-sooner), Glimmer’s median 128-token reply fell from **10.15 s to 2.96 s**. All four videos finished sooner too.
 
-**[Agent setup](#setup-with-an-agent)** · **[Windows&nbsp;.exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.1/VRAMShift-Setup-x64.exe)** · **[Linux&nbsp;.deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.1/vramshift-linux-amd64.deb)**
+**[Agent setup](#setup-with-an-agent)** · **[Windows&nbsp;.exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/VRAMShift-Setup-x64.exe)** · **[Linux&nbsp;.deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/vramshift-linux-amd64.deb)**
 
 ## Give your local agent the whole project
 
@@ -48,7 +48,7 @@ Your agent uses the [setup skill](skills/vramshift-setup/SKILL.md) to verify the
 
 You can [try VRAMShift for one session](docs/automatic.md#test-your-own-apps-for-one-session) with the portable kit. If you like it, install VRAMShift and turn on **Automatic GPU sharing** to use it every time you sign in.
 
-1. **Verify your download.** Choose [Windows Setup](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.1/VRAMShift-Setup-x64.exe), the [Debian, Ubuntu or Mint installer](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.1/vramshift-linux-amd64.deb) or a [portable kit](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.1). Check the [GitHub attestation](docs/install.md#verify-a-release-download) before opening it. Windows packages are unsigned.
+1. **Verify your download.** Choose [Windows Setup](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/VRAMShift-Setup-x64.exe), the [Debian, Ubuntu or Mint installer](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/vramshift-linux-amd64.deb) or a [portable kit](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2). Check the [GitHub attestation](docs/install.md#verify-a-release-download) before opening it. Windows packages are unsigned.
 2. **Check your GPU when it’s idle.** Windows Setup opens VRAMShift. On Linux, open it from Applications. After the check passes, automatic sharing turns on unless you previously switched it off.
 3. **Reopen your apps once.** On Windows, quit and reopen any editor or terminal you launch apps from. On Linux, sign out and back in. Restart your CUDA apps. You can now launch them as usual, even with the tray closed.
 
