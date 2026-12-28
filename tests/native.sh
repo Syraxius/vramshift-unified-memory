@@ -2,6 +2,11 @@
 # Exercise only the disposable fake driver, including hostile returns from its ABI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The Linux worker deliberately declines UID 0. The CI build container
+# runs as root, so run the fake CUDA clients as an ordinary user there.
+if (( EUID == 0 )); then
+    exec runuser -u nobody -- env TMPDIR=/tmp bash tests/native.sh
+fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 unset VRAMSHIFT_ADAPTIVE LD_PRELOAD CUDA_INJECTION64_PATH NVSB_ACTIVITY_FD
