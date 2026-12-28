@@ -9,9 +9,9 @@
   <a href="docs/verification.md#what-lean-verifies"><img src="https://img.shields.io/badge/Lean_proofs-405db8" alt="Policy proofs in Lean 4"></a>
 </p>
 
-**Your local AI agent can keep working while ComfyUI renders, even when both models won’t fit in VRAM.** VRAMShift moves data between GPU memory and system RAM so [CUDA apps](#will-it-work-on-my-gpu) can share an NVIDIA GPU on Windows and Linux. Open llama.cpp, Basalt or ComfyUI as usual. No manual model swaps or API proxy.
+**Keep your local agent running while ComfyUI renders, even when the models won’t fit in VRAM together.** VRAMShift works at the CUDA layer on Windows and Linux. It moves data between VRAM and system RAM so [apps like llama.cpp, Basalt and ComfyUI](#will-it-work-on-my-gpu) can share an NVIDIA GPU without manual model swaps, server restarts or an API proxy.
 
-In a [pre-v1 benchmark](docs/benchmarks.md), while ComfyUI rendered an image, Muse Glimmer generated [**128 tokens in 5.76 seconds**](#benchmarks) with VRAMShift, down from 20.16 seconds on the same RTX 4090 running directly on Windows.
+While Wan 14B rendered video, the median wait for Glimmer 30B’s first token fell from **842 ms to 122 ms**. All four videos also finished sooner, taking **12.9% less time in total**. [See the RTX 4090 benchmark](#benchmarks) for the opt-in Windows scheduler in the v1 source build.
 
 **[Windows .exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/VRAMShift-Setup-x64.exe)** · **[Linux .deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v0.1.0-alpha.6/vramshift-linux-amd64.deb)** · **[Agent setup](#setup-with-an-agent)**
 
@@ -49,49 +49,46 @@ The check uses three small CUDA workers. It needs no model download. [Setup skil
 
 ## Benchmarks
 
-### How fast can my agent answer during a render?
+### How fast can my agent answer during a video render?
 
-We gave Muse Glimmer 1.5 30B three Python files to review while ComfyUI generated a 1024 × 1024 image with Qwen Image 2.1. Both apps stayed open on a single 24 GB RTX 4090.
+On a 24 GiB RTX 4090, we asked Muse Glimmer 1.5 30B the same coding question while ComfyUI rendered a video with Wan 2.1 14B. Each run had one question, at step 3, 6, 9 or 12 of 24. **All four replies started and finished sooner with VRAMShift. All four videos finished sooner too.**
 
-**The image and 128 tokens of output were ready 30% sooner** (24.74 seconds vs. 35.49). Glimmer started streaming in 3.30 seconds instead of 10.26. The longest pause between tokens fell from 3.00 seconds to 23 milliseconds. ComfyUI resumed the same job.
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/media/glimmer-wan-compact.svg">
+  <img src="docs/media/glimmer-wan.svg" alt="Windows RTX 4090, direct versus opt-in VRAMShift. Median first token 842 ms versus 122 ms. Median 128-token reply 10.15 s versus 2.96 s. Four videos combined 97.30 s versus 84.71 s.">
+</picture>
 
-![Three-file prompt during image generation. Glimmer generated 128 tokens in 5.76 s with VRAMShift versus 20.16 s directly. The three shorter requests also finished sooner, including one during a Wan video render.](docs/media/alpha6-review.svg)
+**Direct** means running llama.cpp and ComfyUI with the same settings and no VRAMShift. Windows managed memory in both cases. The **opt-in v1 scheduler** paced background CUDA submissions and gave the LLM priority. Median time for a 128-token reply fell from **10.15 s to 2.96 s**.
 
-**In all ten pairs, streaming started sooner and both jobs finished earlier.** We timed the same 128 output tokens per request. Every token sequence and decoded frame matched its reference. The chart shows medians for a local Windows build of the alpha.6 worker versus direct launches. We kept app settings fixed and gave llama.cpp [High priority](docs/automatic.md#prioritize-an-interactive-app) with VRAMShift. [First tokens, warmup and individual runs](docs/experiments/55-return-window.md#alpha6-source-build) · [ComfyUI settings](docs/experiments/55-return-window.md#what-we-measured) · [Replay the data](docs/benchmarks.md#replay-without-a-gpu)
+With **Qwen3 4B**, the median reply fell from **1.57 s to 0.60 s**. The two videos took essentially the same total time, 28.35 s direct and 28.29 s with VRAMShift. Across all 21 launches, including the earlier policies, every reply and all nine decoded frames per video matched their controls.
 
-### What fits on an 8 GB laptop?
+[All timings and settings](docs/experiments/62-pressure.md) · [Run a comparison](docs/experiments/62-pressure.md#repeat-and-audit) · [Raw measurements](evidence/residency/windows-pressure.json)
 
-On an RTX 4070 Laptop running Linux, llama.cpp kept Qwen3 4B loaded with four 8K context slots. ComfyUI needed another 1.96 GiB. **All three direct attempts ran out of VRAM. Both attempts with automatic sharing finished.**
+### What if the models won’t fit together?
 
-![Two measured timelines. Four replies took 5.43 and 6.28 seconds. Both video jobs resumed and finished.](docs/media/automatic-video.svg)
+**34.2 GiB of tracked allocations on a 24 GiB GPU.** In a separate Windows test, VRAMShift moved Glimmer and Wan between VRAM and system RAM. Glimmer answered a code question, then ComfyUI resumed the same 480p video. All 33 frames matched the uninterrupted control.
 
-Four short coding requests arrived together at step 6 of 24. All eight replies and 36 decoded frames matched their references. [Linux development build, settings and direct controls](docs/experiments/52-agent-render.md)
+![Glimmer’s 15.9 GiB and Wan’s 18.3 GiB trade places between VRAM and system RAM. Both processes stay open.](docs/media/alpha5-memory.svg)
 
-### Keep a 30B assistant and a 14B video model open
+[Windows alpha.5 memory samples](docs/experiments/54-alpha5.md#the-full-wan-workflow) · [Three apps sharing one GPU](docs/experiments/24-three-performance.md) · [Compare with unloading and llama-swap](docs/benchmarks.md#three-replies-and-one-image)
 
-On a 24 GB Windows GPU, VRAMShift tracked **34.2 GiB across llama.cpp and ComfyUI**. Wan 2.1 was rendering a 480p video when Glimmer took a turn. Both servers stayed open. All 33 frames matched an uninterrupted render with the same worker.
+**On an 8 GiB Linux laptop**, llama.cpp held four 8K context slots for Qwen3 4B. ComfyUI needed another 1.96 GiB for Wan. All three direct attempts failed in the text encoder. **Both runs with automatic sharing finished.** All eight coding replies and 36 decoded frames matched their references. [RTX 4070 Laptop test](docs/experiments/52-agent-render.md) · [Render timeline](docs/media/automatic-video.svg)
 
-![Wan uses 18.3 GiB while Glimmer’s 15.9 GiB is in RAM. They switch places and the original render resumes.](docs/media/alpha5-memory.svg)
+### How quickly can an agent review code during image generation?
 
-[Windows alpha.5 memory samples](docs/experiments/54-alpha5.md#the-full-wan-workflow) · [Three apps sharing one GPU](docs/experiments/24-three-performance.md) · [Compare with unloading and llama-swap](docs/benchmarks.md#three-replies-and-one-image) · [All benchmarks](docs/benchmarks.md)
+**Windows alpha.6 source build** · While ComfyUI generated a 1024 × 1024 image with Qwen Image 2.1, Glimmer read three files. The first 128 tokens took **5.76 s instead of 20.16 s**. The longest pause between tokens fell from **3.00 s to 23 ms**. The image and 128 tokens were both ready **30% sooner**, in 24.74 s instead of 35.49 s.
 
-### Can the agent still see images after a long session?
+Across ten paired runs on an RTX 4090, spanning four workloads, streaming always started sooner and both outputs were ready earlier. [Compare all four workloads](docs/media/alpha6-review.svg) · [Medians, settings and output checks](docs/experiments/55-return-window.md#alpha6-source-build)
 
-**Windows development build** · On a 24 GiB RTX 4090, Muse Glimmer processed a **117,645-token prompt** in Basalt. During a ComfyUI render, it identified the color in three test images. The same job finished with a tensor that matched the standalone run byte for byte. With another 3 GiB of GPU allocations held open, Glimmer read three more images in **9.64 seconds**.
+### Can an agent still see images after a long session?
 
-The previous worker ran out of room before the image encoder could start. The new worker can move eligible buffers from the active app into GPU-accessible RAM, then ask CUDA how much space it actually recovered. [Five renders, a single allocation larger than VRAM and direct llama.cpp comparisons](docs/experiments/56-execution.md) · [What Lean proves](docs/execution.md)
+**Basalt + ComfyUI on Windows** · After processing a **117,645-token prompt**, Glimmer identified colors in three test images during a render. With another 3 GiB of GPU allocations held open after the render, it read three more images in **9.64 s**. All five renders in this study matched the standalone output tensors byte for byte. [Windows development build and allocation tests](docs/experiments/56-execution.md)
 
-### Can two llama.cpp servers share VRAM without taking turns?
+### What if everything already fits?
 
-**v1 experiment · opt-in.** A long chat and a short background task rarely need equal shares of GPU memory. With adaptive reservations, both Qwen3 4B servers stayed on the GPU during all ten timed runs on each machine. On the 8 GiB laptop, both replies finished in **3.10 s** at the median, compared with **3.29 s** for direct llama.cpp and **6.14 s** with fixed shares.
+**Two llama.cpp servers** · With [adaptive reservations](docs/experiments/57-residency.md) enabled in the v1 source build, both Qwen3 4B servers stayed in VRAM for all ten timed runs on each GPU. On the 8 GiB Linux laptop, the median time for both 128-token replies fell from **3.29 s to 3.10 s**. On Windows the same measure was 1.52 s direct and 1.51 s with VRAMShift.
 
-![Median time for both 128-token replies on Linux and Windows. Adaptive reservations took 3.10 s on the RTX 4070 Laptop and 1.51 s on the RTX 4090.](docs/media/resident-pair.svg)
-
-A single server ran close to native speed. [Four clients sharing a video workload](docs/experiments/57-residency.md) took longer than direct execution on Windows.
-
-### How quickly can the LLM answer during a video render?
-
-**Windows experiment · opt-in.** On a 24 GiB RTX 4090, Muse Glimmer 1.5 30B finished a 128-token reply in **5.18 s** with elastic sharing, down from **9.87 s** directly. Wan 2.1 14B finished in about **22 s** either way. Direct execution showed the first token sooner and finished the smaller Qwen workload faster. [See the three-run medians, allocator comparison and output checks](docs/experiments/58-elastic.md).
+A single server ran close to native speed on both machines. A [four-client video test](docs/experiments/57-residency.md#a-video-render-is-a-different-workload) took longer with that policy. [Two-server chart](docs/media/resident-pair.svg) · [Benchmark guide](docs/benchmarks.md) · [Replay the v1 results without a GPU](docs/optimizer.md)
 
 ## Will it work on my GPU?
 
@@ -109,6 +106,7 @@ In this alpha, some CUDA operations require the app to stay resident. [Tested ap
 ## How VRAMShift shares GPU memory
 
 - **Oversubscribe VRAM at the CUDA layer.** VRAMShift intercepts supported calls and schedules GPU work by priority. Apps keep their own APIs, model formats and optimizations. Your agent keeps using the same tools. [How it compares](docs/choosing.md)
+- **Keep room for an interactive request.** The [opt-in v1 Windows scheduler](docs/experiments/62-pressure.md#before-and-during-a-request) checks for unfinished CUDA work on a background stream. It can briefly delay new submissions so there’s less work ahead of an incoming request.
 - **Check capacity before allocation.** Some engines check free VRAM before loading a model component. The [Windows development build](docs/automatic.md#windows-comfyui) handles that check and backs eligible private allocations across VRAM and RAM at the same CUDA address.
 - **Move less data.** Compatible processes can stay active together. Under pressure, the Windows worker can [keep part of a paused model in VRAM](docs/experiments/55-return-window.md#how-the-worker-makes-room) and reclaim it if another app needs space. Linux uses [driver checkpoints](docs/linux.md#automatic-sharing).
 - **Resume the same job.** The worker waits for a safe boundary before switching. On Windows a busy, high-priority process can get up to two extra seconds based on its measured restore time. [Lean proofs](docs/verification.md#partial-parking-on-windows) cover memory and scheduling bounds. [Hardware tests](docs/qualification.md) check outputs and process continuity.

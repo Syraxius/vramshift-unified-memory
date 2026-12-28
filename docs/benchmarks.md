@@ -1,6 +1,8 @@
 # GPU sharing benchmarks for local AI
 
-**v1 source experiment.** [Two warm llama.cpp servers](experiments/57-residency.md) generated 128 tokens each on an RTX 4070 Laptop and an RTX 4090. Both stayed resident with adaptive reservations. The study compares direct launches, fixed shares and adaptive shares, then measures a single server and a concurrent Wan render separately.
+**Windows v1 source experiment · opt-in.** [Glimmer 30B answered a question during a Wan 14B render](experiments/62-pressure.md). Across four matched runs on one RTX 4090, median time to the first token fell from **842 ms to 122 ms**. The four videos took **97.30 s directly and 84.71 s with VRAMShift**. Qwen3 4B replies also finished sooner, with little change in the total time for its videos.
+
+**Windows and Linux v1 source experiment · opt-in.** [Two warm llama.cpp servers](experiments/57-residency.md) generated 128 tokens each on an RTX 4070 Laptop and an RTX 4090. Both stayed resident with adaptive reservations. The study compares direct launches, fixed shares and adaptive shares, then measures a single server and a concurrent Wan render separately.
 
 Run `vramshift-lab evidence` from the current source root to check the new records and the historical archive. The older measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved).
 
@@ -8,6 +10,7 @@ Choose the question your machine needs to answer. Each study identifies the hard
 
 | Decision | What to compare | Evidence |
 | --- | --- | --- |
+| Answer a question during video generation | Time the first token and the complete reply, then add up the time for all videos | [Glimmer 30B and Qwen3 4B during Wan 14B on Windows](experiments/62-pressure.md#what-the-user-saw) |
 | Read images after a long prompt | Test the encoder before, during and after a render with extra GPU allocations held open after it finishes | [Windows development build with Basalt, Glimmer and ComfyUI](experiments/56-execution.md) |
 | Check the cost of automatic sharing | Compare the same 38 replies directly and with each worker in rotating order | [Single and paired inference on Windows](experiments/56-execution.md#what-does-the-worker-cost-when-everything-fits) |
 | Get a reply while a render is in progress | Compare the first token, longest pause, full reply and time to both outputs with the same apps launched directly | [Glimmer 30B and Qwen 35B with ComfyUI on Windows](experiments/55-return-window.md#alpha6-source-build) |

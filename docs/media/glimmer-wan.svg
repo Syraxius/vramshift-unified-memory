@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500" role="img" aria-labelledby="title desc">
+  <title id="title">Glimmer answers while Wan renders</title>
+  <desc id="desc">Direct Windows versus the opt-in VRAMShift scheduler. Across four matched runs, median first token fell from 842 to 122 ms, median 128-token reply from 10.15 to 2.96 seconds and total video time from 97.30 to 84.71 seconds.</desc>
+  <!-- Experiment 62. Each pair starts at zero. Width = 570 × measured time / direct time, using unrounded microseconds. -->
+  <rect width="900" height="500" rx="18" fill="#0e1e31"/>
+  <g font-family="Segoe UI, Arial, Liberation Sans, sans-serif" fill="#f2f7ff" font-size="18">
+    <text x="32" y="43" font-size="26" font-weight="700">Glimmer answers while Wan renders</text>
+    <text x="868" y="42" text-anchor="end" fill="#bcd0e5">Windows · RTX 4090 · 24 GiB</text>
+    <text x="32" y="74" fill="#bcd0e5">Muse Glimmer 1.5 30B in llama.cpp   +   Wan 2.1 14B in ComfyUI</text>
+    <path d="M32 94H868 M32 214H868 M32 334H868 M32 454H868" stroke="#30465e"/>
+    <g transform="translate(0 126)">
+      <text x="32" y="0" font-size="21" font-weight="700">Time to first token<tspan font-weight="400" font-size="18" fill="#bcd0e5">   ·   Median</tspan></text>
+      <text x="868" y="0" text-anchor="end" font-size="20" font-weight="700" fill="#59e6cd">85% less time</text>
+      <text x="32" y="36">Direct</text>
+      <rect x="166" y="19" width="570" height="22" rx="5" fill="#82b5ff"/>
+      <text x="868" y="36" text-anchor="end" font-weight="600">842 ms</text>
+      <text x="32" y="70" font-weight="700" fill="#59e6cd">VRAMShift</text>
+      <rect x="166" y="53" width="82.72" height="22" rx="5" fill="#59e6cd"/>
+      <text x="868" y="70" text-anchor="end" font-weight="700" fill="#59e6cd">122 ms</text>
+    </g>
+    <g transform="translate(0 246)">
+      <text x="32" y="0" font-size="21" font-weight="700">Complete 128-token reply<tspan font-weight="400" font-size="18" fill="#bcd0e5">   ·   Median</tspan></text>
+      <text x="868" y="0" text-anchor="end" font-size="20" font-weight="700" fill="#59e6cd">71% less time</text>
+      <text x="32" y="36">Direct</text>
+      <rect x="166" y="19" width="570" height="22" rx="5" fill="#82b5ff"/>
+      <text x="868" y="36" text-anchor="end" font-weight="600">10.15 s</text>
+      <text x="32" y="70" font-weight="700" fill="#59e6cd">VRAMShift</text>
+      <rect x="166" y="53" width="166.23" height="22" rx="5" fill="#59e6cd"/>
+      <text x="868" y="70" text-anchor="end" font-weight="700" fill="#59e6cd">2.96 s</text>
+    </g>
+    <g transform="translate(0 366)">
+      <text x="32" y="0" font-size="21" font-weight="700">All four videos<tspan font-weight="400" font-size="18" fill="#bcd0e5">   ·   Total</tspan></text>
+      <text x="868" y="0" text-anchor="end" font-size="20" font-weight="700" fill="#59e6cd">12.9% less time</text>
+      <text x="32" y="36">Direct</text>
+      <rect x="166" y="19" width="570" height="22" rx="5" fill="#82b5ff"/>
+      <text x="868" y="36" text-anchor="end" font-weight="600">97.30 s</text>
+      <text x="32" y="70" font-weight="700" fill="#59e6cd">VRAMShift</text>
+      <rect x="166" y="53" width="496.30" height="22" rx="5" fill="#59e6cd"/>
+      <text x="868" y="70" text-anchor="end" font-weight="700" fill="#59e6cd">84.71 s</text>
+    </g>
+    <text x="32" y="483" font-size="17" fill="#bcd0e5">4 matched runs per mode · Lower is faster · Each pair has its own scale</text>
+    <text x="868" y="483" font-size="17" font-weight="600" text-anchor="end" fill="#bcd0e5">v1 source · Opt-in</text>
+  </g>
+</svg>
