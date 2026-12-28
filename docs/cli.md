@@ -1,6 +1,6 @@
 # Control VRAMShift Unified Memory without the tray
 
-**Version 1.0.0-alpha.1.** JSON responses use protocol 2. [Migrate explicit profiles manually](v1.md#import-an-explicit-catalog). `discover [--root PATH]` scans for candidates without launching them. Use `auto status` to confirm a worker.
+**Version 1.0.0-alpha.2.** JSON responses use protocol 2. [Migrate explicit profiles manually](v1.md#import-an-explicit-catalog). `discover [--root PATH]` scans for candidates without launching them. Use `auto status` to confirm a worker.
 
 `vramshiftctl` is a local command-line interface for agents and scripts. The desktop and CLI share the automatic switch and rules. Use `auto status` for the live CUDA list. The separate saved launch catalog remains available through `status` and the app commands. App requests still go to the apps themselves.
 

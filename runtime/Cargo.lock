@@ -598,11 +598,11 @@ dependencies = [
 
 [[package]]
 name = "vramshift-contracts"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.2"
 
 [[package]]
 name = "vramshift-platform"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "windows-sys",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "vramshiftctl"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "getrandom",

@@ -1,5 +1,7 @@
 # Hardware results and GPU handoff checks
 
+**1.0.0-alpha.2** · [Linux scheduling](experiments/63-linux-scheduling.md) · [Linux prefetch](experiments/64-linux-recall.md). These measurements used the source builds identified in each study.
+
 **1.0.0-alpha.1** · [Windows and Linux hardware records](../evidence/v1/) · [Adaptive reservations](experiments/57-residency.md) · [Windows interactive scheduling](experiments/62-pressure.md). The studies identify their own workers and revisions. The timing study used a separate opt-in configuration.
 
 **Historical evidence.** The measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved). Use `vramshift-lab evidence` from the current source root for archive integrity checks.

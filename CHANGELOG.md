@@ -1,5 +1,11 @@
 # Changes
 
+## [1.0.0-alpha.2](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2) · Linux scheduling and prefetch
+
+- Windows and Linux now share the CUDA submission scheduler. Ordinary Linux sharing still uses driver checkpoints. [Opt-in Linux settings](docs/linux.md#linux-scheduling-options) let two workloads keep their allocations when they fit or pace a renderer when the driver manages memory.
+- A high-priority Linux app that already uses CUDA Unified Memory can [request selective prefetch](docs/experiments/64-linux-recall.md) when it returns to the GPU. The controller reports requested bytes, calls and skips separately from checkpoint turns.
+- Added [Lean proofs](VRAMShift/Recall.lean), native tests and [replayable measurements](docs/experiments/63-linux-scheduling.md) for the Linux changes. The [setup skill](skills/vramshift-setup/SKILL.md) handles release selection and verification.
+
 ## [1.0.0-alpha.1](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.1) · Automatic sharing and recovery
 
 Versioned CLI, catalog and package contracts. Manual catalog import and rollback. Instance-aware automatic status. Bounded policy requests and separate Windows and Linux transfer adapters. Lean-checked Linux checkpoint table. Rust discovery, packaging, simulations and workload checks. See the [upgrade guide](docs/v1.md) for host adapters and retired tools.
