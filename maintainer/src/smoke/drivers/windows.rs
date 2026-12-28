@@ -189,7 +189,9 @@ fn exercise(kit: &Path, mode: &str) -> Result<()> {
     // Windows resolves programs beside the parent executable ahead of PATH.
     let tmp = t.dir.path().join("vramshiftctl.exe");
     fs::copy(&t.ctl, &tmp)?;
-    t.ctl = tmp;
+    // TEMP can use an 8.3 alias on Windows runners. Keep the same canonical
+    // path invariant as Sandbox::new for the scheduler identity check.
+    t.ctl = tmp.canonicalize()?;
     for entry in walkdir::WalkDir::new(kit.join("build")) {
         let entry = entry?;
         let dst = t.dir.path().join(entry.path().strip_prefix(kit)?);
