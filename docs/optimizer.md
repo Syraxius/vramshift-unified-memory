@@ -1,5 +1,9 @@
 # Inference and GPU scheduling research
 
+**Windows contention.** [Experiment 61](experiments/61-burst.md) compares direct execution with a longer turn for the interactive worker. It tracks first tokens, complete replies and the time to finish all background work, including time spent waiting.
+
+**CUDA admission.** [Experiment 60](experiments/60-ready-window.md) tests how far ahead to submit work, including arrivals between completions. It separates the effects of a short queue and reserving the next submission for an interactive process.
+
 **Windows scheduling.** [Experiment 59](experiments/59-windows-scheduling.md) separates GPU memory ownership from submission timing. It compares direct execution, a higher Windows GPU priority and VRAMShift at three points in a video render.
 
 **Windows follow-up.** [Experiment 58](experiments/58-elastic.md) compares a mid-render question to Muse Glimmer or Qwen with and without automatic sharing. It separates first-token latency, time to the complete reply and time to finish the video. The new elastic policy is opt-in.

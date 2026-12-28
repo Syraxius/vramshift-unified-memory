@@ -1,6 +1,7 @@
 //! Replay measured outcomes independently of what the launch tool reported.
 //! Keep failed probes visible without letting them qualify a build.
 use super::*;
+mod burst;
 
 fn load(os: &str, name: &str) -> Result<V> {
     let v = read(&Path::new("evidence/residency").join(format!("{os}-{name}.json")))?;
@@ -429,6 +430,40 @@ fn phase_controls(report: &V) -> Result<V> {
     Ok(medians)
 }
 
+// Separate sequential render trials of the same size. Each reply finished
+// while Wan was still active, so total_us is the observed render completion.
+// For overlapping renders use elapsed batch time instead of summing durations.
+fn service_objectives(pairs: &[(&V, &V)]) -> Result<V> {
+    score_at(pairs, "total_us")
+}
+
+fn score_at(pairs: &[(&V, &V)], completion: &str) -> Result<V> {
+    ensure!(!pairs.is_empty());
+    let mut render = [0u64; 2];
+    let (mut starts, mut finishes, mut both) = (0usize, 0usize, 0usize);
+    for &(direct, paced) in pairs {
+        for (i, row) in [direct, paced].iter().enumerate() {
+            ensure!(row["during"] == true);
+            let elapsed = number(&row[completion])?;
+            render[i] = render[i]
+                .checked_add(elapsed)
+                .context("Render time overflow")?;
+        }
+        let start = number(&paced["first_us"])? < number(&direct["first_us"])?;
+        let finish = number(&paced["reply_us"])? < number(&direct["reply_us"])?;
+        starts += usize::from(start);
+        finishes += usize::from(finish);
+        both += usize::from(start && finish);
+    }
+    Ok(json!({
+        "pairs":pairs.len(),"earlier_first_token":starts,"earlier_complete_reply":finishes,
+        "both_earlier":both,"direct_render_sum_us":render[0],"paced_render_sum_us":render[1],
+        "background_faster":render[1]<render[0],
+        "background_no_slower":render[1]<=render[0],
+        "all_objectives_improved":both==pairs.len() && render[1]<render[0]
+    }))
+}
+
 // Replay intervention and output evidence independently of the report.
 // Block zero contains calibration and follow-up runs, never pooled with
 // the three comparisons at matching sampler steps.
@@ -538,6 +573,7 @@ fn phases(report: &V) -> Result<V> {
         }
     }
     let mut summary = json!({"transfer_median_us":phase_controls(report)?});
+    let mut all_pairs = Vec::new();
     for model in ["glimmer", "qwen"] {
         for mode in modes {
             let rows = (1..=if mode == "priority" { 3 } else { 5 })
@@ -570,8 +606,32 @@ fn phases(report: &V) -> Result<V> {
                 }
             }
         }
+        // All five arrivals were validated above. Pair by model and block,
+        // never by independent medians of first token and completion.
+        let pairs: Vec<_> = (1..=5)
+            .map(|b| (blocks[&(model, "native", b)], blocks[&(model, "driver", b)]))
+            .collect();
+        summary["service_objectives"][model] = service_objectives(&pairs)?;
+        all_pairs.extend(pairs);
     }
+    summary["service_objectives"]["overall"] = service_objectives(&all_pairs)?;
     Ok(summary)
+}
+
+#[test]
+fn aggregate_background_time_but_pair_interactive_endpoints() {
+    let row = |first, reply, total| json!({"first_us":first,"reply_us":reply,"total_us":total,"during":true});
+    let direct = row(10, 50, 100);
+    let later_render = row(7, 45, 110);
+    let earlier_render = row(8, 41, 85);
+    let score =
+        |second: &V| service_objectives(&[(&direct, &later_render), (&direct, second)]).unwrap();
+    assert_eq!(score(&earlier_render)["all_objectives_improved"], true);
+    assert_eq!(score(&row(7, 45, 90))["background_no_slower"], true);
+    assert_eq!(score(&row(7, 45, 91))["background_no_slower"], false);
+    assert_eq!(score(&row(11, 40, 85))["both_earlier"], 1);
+    assert_eq!(score(&row(7, 51, 85))["both_earlier"], 1);
+    assert_eq!(score(&row(7, 50, 85))["all_objectives_improved"], false);
 }
 
 #[test]
@@ -580,7 +640,10 @@ fn phase_replay_requires_matched_arrivals_outputs_and_intervention() {
         "../../../evidence/residency/windows-phases.json"
     ))
     .unwrap();
-    phases(&raw).unwrap();
+    let score = &phases(&raw).unwrap()["service_objectives"]["overall"];
+    assert_eq!(score["both_earlier"], 4);
+    assert_eq!(score["direct_render_sum_us"], 175736190);
+    assert_eq!(score["paced_render_sum_us"], 178469270);
     let mut incomplete = raw.clone();
     incomplete["trials"]
         .as_array_mut()
@@ -614,9 +677,12 @@ fn phase_replay_requires_matched_arrivals_outputs_and_intervention() {
 }
 
 pub(super) fn verify() -> Result<V> {
+    let reference = load("windows", "phases")?;
     Ok(
         json!({"linux":replays("linux")?,"windows":replays("windows")?,
             "windows_interactive":interactive(&load("windows","elastic")?)?,
-            "windows_phases":phases(&load("windows","phases")?)?,"kernel_medians_us":kernels()?}),
+            "windows_phases":phases(&reference)?,
+            "windows_burst":burst::replay(&load("windows","burst")?, &reference)?,
+            "kernel_medians_us":kernels()?}),
     )
 }

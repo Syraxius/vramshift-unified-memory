@@ -348,7 +348,10 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant) -> Result<V> {
     )
 }
 fn burst(ports: &[u16]) -> Result<Vec<V>> {
-    let now = Instant::now();
+    burst_from(ports, Instant::now())
+}
+
+fn burst_from(ports: &[u16], now: Instant) -> Result<Vec<V>> {
     thread::scope(|s| {
         let joins: Vec<_> = ports
             .iter()
@@ -368,6 +371,91 @@ fn burst(ports: &[u16]) -> Result<Vec<V>> {
             .into_iter()
             .map(|j| j.join().expect("client panicked"))
             .collect()
+    })
+}
+
+struct Interruption {
+    sent_us: u128,
+    replies: Vec<V>,
+    still_running: bool,
+}
+
+impl Interruption {
+    fn finished_before(&self, success_us: u128) -> bool {
+        self.still_running
+            && !self.replies.is_empty()
+            && self.replies.iter().all(|r| {
+                r["done_us"]
+                    .as_u64()
+                    .is_some_and(|us| self.sent_us + u128::from(us) < success_us)
+            })
+    }
+}
+
+// Keep reading the render socket while a request is streaming. If the
+// render wins the race, stop its clock before joining the reply worker.
+struct RenderTrace {
+    steps: Vec<(u64, u128)>,
+    success_us: u128,
+    interruption: Option<Interruption>,
+}
+
+fn observe_render(
+    id: &str,
+    total: u64,
+    trigger: u64,
+    start: Instant,
+    mut receive: impl FnMut() -> Result<V>,
+    mut interrupt: Option<impl FnOnce() -> Result<Interruption> + Send>,
+) -> Result<RenderTrace> {
+    thread::scope(|scope| {
+        let mut pending = None;
+        let mut steps = Vec::new();
+        let mut last = 0;
+        loop {
+            ensure!(start.elapsed() < Duration::from_secs(600));
+            let e = receive()?;
+            let d = &e["data"];
+            if d["prompt_id"] != id {
+                continue;
+            }
+            match e["type"].as_str() {
+                Some("execution_success") => break,
+                Some("execution_error" | "execution_interrupted") => {
+                    bail!(
+                        "Render {id} failed at {} ({})",
+                        d["node_id"],
+                        d["exception_type"]
+                    )
+                }
+                Some("progress") if d["node"] == "14" && d["max"] == total => {
+                    let step = d["value"].as_u64().context("Invalid progress")?;
+                    ensure!(step > last && step <= total);
+                    last = step;
+                    steps.push((step, start.elapsed().as_micros()));
+                    if step == trigger {
+                        if let Some(task) = interrupt.take() {
+                            pending = Some(scope.spawn(task));
+                        }
+                    }
+                }
+                _ => (),
+            }
+        }
+        let success_us = start.elapsed().as_micros();
+        ensure!(last == total && interrupt.is_none(), "Incomplete run");
+        let interruption = match pending {
+            Some(task) => Some(
+                task.join()
+                    .map_err(|_| anyhow::anyhow!("Request worker panicked"))??,
+            ),
+            None => None,
+        };
+        Ok(RenderTrace {
+            steps,
+            success_us,
+            interruption,
+        })
     })
 }
 
@@ -392,65 +480,53 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64) -> Result<V> {
     let id = submit["prompt_id"].as_str().context("Submission failed")?;
     ensure!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
     eprintln!("Tracking {id}");
-    let mut replies = vec![];
-    let mut before_finish = None;
-    let mut sent = 0;
-    let mut last = 0;
-    loop {
-        ensure!(start.elapsed() < Duration::from_secs(600));
-        let m = ws.read()?;
-        if !m.is_text() {
-            continue;
-        }
-        let e: V = serde_json::from_str(m.to_text()?)?;
-        let d = &e["data"];
-        if d["prompt_id"] != id {
-            continue;
-        }
-        match e["type"].as_str() {
-            Some("execution_success") => break,
-            Some("execution_error" | "execution_interrupted") => {
-                bail!(
-                    "Render {id} failed at {} ({})",
-                    d["node_id"],
-                    d["exception_type"]
-                )
+    let trace = observe_render(
+        id,
+        total,
+        trigger,
+        start,
+        || {
+            let m = ws.read()?;
+            if !m.is_text() {
+                return Ok(V::Null);
             }
-            Some("progress") if d["node"] == "14" && d["max"] == total => {
-                let step = d["value"].as_u64().context("Invalid progress")?;
-                ensure!(step > last && step <= total);
-                last = step;
-                if step == trigger && !requests.is_empty() {
-                    ensure!(api(port, "queue", None)?["queue_running"]
-                        .as_array()
-                        .is_some_and(|a| a.iter().any(|j| j[1] == id)));
-                    sent = start.elapsed().as_micros();
-                    replies = burst(requests)?;
-                    before_finish = Some(
-                        api(port, "queue", None)?["queue_running"]
-                            .as_array()
-                            .is_some_and(|a| a.iter().any(|j| j[1] == id)),
-                    );
-                }
-            }
-            _ => (),
+            Ok(serde_json::from_str(m.to_text()?)?)
+        },
+        (!requests.is_empty()).then_some(|| {
+            let running = || -> Result<bool> {
+                Ok(api(port, "queue", None)?["queue_running"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|j| j[1] == id)))
+            };
+            ensure!(running()?, "Render finished before interruption");
+            let sent = Instant::now();
+            Ok(Interruption {
+                sent_us: sent.duration_since(start).as_micros(),
+                replies: burst_from(requests, sent)?,
+                still_running: running()?,
+            })
+        }),
+    )?;
+    let (sent, replies, before_finish) = match trace.interruption {
+        Some(request) => {
+            let overlap = request.finished_before(trace.success_us);
+            (request.sent_us, request.replies, Some(overlap))
         }
-    }
-    let done = start.elapsed().as_micros();
-    ensure!(
-        last == total && replies.len() == requests.len(),
-        "Incomplete run"
-    );
+        None => (0, vec![], None),
+    };
+    ensure!(replies.len() == requests.len(), "Incomplete run");
     let row = wait_receipt(
         id,
         50,
         || api(port, &format!("history/{id}"), None),
         || thread::sleep(Duration::from_millis(100)),
     )?;
+    let history_us = start.elapsed().as_micros();
     let pixels = frames(port, &row)?;
     ensure!(pixels.len() == 9);
     Ok(
-        json!({"frames":pixels,"sent_us":sent,"total_us":done,"replies":replies,
+        json!({"frames":pixels,"sent_us":sent,"total_us":trace.success_us,"replies":replies,
+        "progress_us":trace.steps,"history_us":history_us,
         "replied_during_render":before_finish}),
     )
 }
@@ -570,6 +646,7 @@ pub fn run(args: &[&str]) -> Result<()> {
                 "Decoded frames changed"
             );
             report["control_us"] = control["total_us"].clone();
+            report["control_progress_us"] = control["progress_us"].clone();
             report["trigger_step"] = json!(trigger);
             measured = report;
         }
@@ -643,6 +720,75 @@ pub fn run(args: &[&str]) -> Result<()> {
     }
     ensure!(matched, "Reply changed from warmup");
     Ok(())
+}
+
+#[test]
+fn progress_socket_drains_while_reply_is_blocked() {
+    use std::sync::mpsc::channel;
+    let (advance, wait) = channel();
+    let mut stream = [
+        json!({"type":"execution_success","data":{"prompt_id":"other"}}),
+        json!({"type":"progress","data":{"prompt_id":"job","node":"14","max":2,"value":1}}),
+        json!({"type":"progress","data":{"prompt_id":"job","node":"14","max":2,"value":2}}),
+        json!({"type":"execution_success","data":{"prompt_id":"job"}}),
+    ]
+    .into_iter();
+    let trace = observe_render(
+        "job",
+        2,
+        1,
+        Instant::now(),
+        || {
+            let e = stream.next().context("Missed completion")?;
+            if e["data"]["value"] == 2 {
+                advance.send(())?;
+            }
+            Ok(e)
+        },
+        Some(move || {
+            wait.recv_timeout(Duration::from_secs(3))?;
+            Ok(Interruption {
+                sent_us: 1,
+                replies: vec![],
+                still_running: false,
+            })
+        }),
+    )
+    .unwrap();
+    assert_eq!(trace.steps.len(), 2);
+    assert!(trace.steps[0].1 <= trace.steps[1].1 && trace.steps[1].1 <= trace.success_us);
+    assert!(!trace.interruption.unwrap().still_running);
+}
+
+#[test]
+fn overlap_requires_all_replies_and_live_render() {
+    let mut request = Interruption {
+        sent_us: 5,
+        replies: vec![json!({"done_us":8}), json!({"done_us":10})],
+        still_running: true,
+    };
+    assert!(request.finished_before(16));
+    assert!(!request.finished_before(15));
+    request.still_running = false;
+    assert!(!request.finished_before(16));
+}
+
+#[test]
+fn skipped_interruption_cannot_count_as_success() {
+    let mut stream = [
+        json!({"type":"progress","data":{"prompt_id":"job","node":"14","max":2,"value":2}}),
+        json!({"type":"execution_success","data":{"prompt_id":"job"}}),
+    ]
+    .into_iter();
+    let result = observe_render(
+        "job",
+        2,
+        1,
+        Instant::now(),
+        || stream.next().context("Missed completion"),
+        Some(|| -> Result<Interruption> { panic!("Missed step must not start a request") }),
+    );
+    assert!(result.is_err());
 }
 
 #[test]

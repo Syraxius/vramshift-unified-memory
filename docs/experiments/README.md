@@ -4,6 +4,8 @@ Start with the [current test report](../qualification.md) for package results. E
 
 | Report | Question |
 | --- | --- |
+| [61 · Protecting an interactive reply](61-burst.md) | When does giving the LLM a longer turn also finish the video sooner? |
+| [60 · CUDA queue depth](60-ready-window.md) | How much work can a producer queue without making an interactive process wait? |
 | [59 · Windows submission timing](59-windows-scheduling.md) | What changes when we delay competing CUDA work and let Windows manage GPU memory? |
 | [58 · Windows interactive rendering](58-elastic.md) | Can a local LLM answer faster during a Wan render? When can both applications keep their memory on the GPU? |
 | [57 · Adaptive reservations](57-residency.md) | Can two servers with different context sizes avoid handoffs? How does that compare with native inference and a video render? |

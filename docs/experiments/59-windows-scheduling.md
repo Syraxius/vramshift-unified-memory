@@ -4,7 +4,21 @@
 
 ## What changed for the person waiting?
 
-**The full answer arrived sooner in 9 of 10 comparisons with direct launches.** In all 10, both processes stayed alive and the reply finished while Wan was rendering. All 128-token answers and all nine decoded frames matched their controls. The first token and time to finish both jobs varied enough to keep this policy opt-in.
+**Four of ten replies both started streaming sooner and finished sooner.** Nine finished sooner. The ten renders together took 1.56% longer, so this timing policy remains opt-in. Both processes stayed alive and every reply finished while Wan was rendering. All 128-token answers and all nine decoded frames matched their controls.
+
+### Interactive latency and background throughput
+
+Measure an interactive request from arrival to its first visible token and to its full answer. Count a win only when both improve on the same request. For background work, compare the time to finish a fixed amount of work. A later start or slower individual step is acceptable if the whole batch finishes sooner. Equal batch time preserves throughput.
+
+| LLM with Wan | First token sooner | Reply sooner | Both sooner | Direct render time | Paced render time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Glimmer | 2/5 | 4/5 | 2/5 | 109.359 s | 111.332 s |
+| Qwen | 2/5 | 5/5 | 2/5 | 66.378 s | 67.137 s |
+| **All** | **4/10** | **9/10** | **4/10** | **175.736 s** | **178.469 s** |
+
+These are sums of independent, non-overlapping interrupted renders. They exclude test setup and uninterrupted controls. Because the answer always finished first, the render clock ran until both jobs finished. History polling and launch variability limit precision. For a live batch with overlapping jobs, measure from batch availability through the final background completion, including time waiting for admission. The [evidence replay](../../maintainer/src/evidence/residency.rs) reports these paired comparisons under `service_objectives`.
+
+### Median timings
 
 The following medians include all five comparisons per model, including the two repeats at step 6. This gives that arrival point three times the weight of step 3 or 12.
 
