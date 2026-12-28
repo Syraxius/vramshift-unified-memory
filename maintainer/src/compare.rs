@@ -43,10 +43,13 @@ fn gpu_priority(child: &Child, set: bool) -> Result<()> {
 }
 
 fn timing(mode: &str) -> bool {
-    matches!(mode, "observe" | "once" | "driver" | "managed")
+    matches!(mode, "observe" | "once" | "driver" | "managed" | "pressure")
 }
 fn enrolled(mode: &str, a: &V) -> bool {
     if timing(mode) && a["scheduling"]["mode"] != mode {
+        return false;
+    }
+    if mode == "pressure" && !a["scheduling"]["pressure"].is_object() {
         return false;
     }
     if timing(mode) && mode != "managed" {
@@ -796,7 +799,16 @@ fn timing_modes_require_distinct_worker_evidence() {
     let mut app = json!({"state":"active","turns":0,"memory_owner":"driver",
         "scheduling":{"mode":"driver"}});
     assert!(enrolled("driver", &app));
-    for other in ["managed", "elastic", "current", "observe", "once"] {
+    let mut pressure = app.clone();
+    pressure["scheduling"]["mode"] = json!("pressure");
+    assert!(!enrolled("pressure", &pressure));
+    pressure["scheduling"]["pressure"] =
+        json!({"drains":0,"pending_probes":0,"waits":0,"delay_us":0});
+    assert!(enrolled("pressure", &pressure));
+    assert!(!enrolled("driver", &pressure));
+    for other in [
+        "managed", "elastic", "current", "observe", "once", "pressure",
+    ] {
         assert!(!enrolled(other, &app));
     }
     app["admission"] = json!({"policy":"elastic"});

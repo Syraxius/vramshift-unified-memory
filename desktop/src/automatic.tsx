@@ -18,7 +18,13 @@ export type AutoState = {
     tracked_mib: number | null;
     memory_owner?: "driver";
     scheduling?: {
-      mode: "observe" | "once" | "driver" | "managed";
+      mode: "observe" | "once" | "driver" | "managed" | "pressure";
+      pressure?: {
+        drains: number;
+        pending_probes: number;
+        waits: number;
+        delay_us: number;
+      };
       samples: number;
       yields: number;
       delay_us: number;
@@ -129,13 +135,31 @@ export function WorkerDetails({ apps }: { apps: AutoState["apps"] }) {
                   : "Priority scheduling"}{" "}
               · {a.scheduling.samples} completion samples ·{" "}
               {a.scheduling.yields} waits ·{" "}
-              {Math.round(a.scheduling.delay_us / 1000)} ms total wait
+              {Math.round(a.scheduling.delay_us / 1000)} ms{" "}
+              {a.scheduling.mode === "pressure"
+                ? "yielding to a peer"
+                : "total wait"}
               {a.scheduling.mode === "managed" &&
                 " · " +
                   Math.round(a.scheduling.early_bytes / 1048576) +
                   " MiB restored early · " +
                   Math.round(a.scheduling.retained_bytes / 1048576) +
                   " MiB retained across handoffs"}
+            </p>
+          )}
+          {a.scheduling?.mode === "pressure" && (
+            <p>
+              Background pacing ·{" "}
+              {a.scheduling.pressure ? (
+                <>
+                  {a.scheduling.pressure.pending_probes} checks found unfinished
+                  work · {a.scheduling.pressure.waits} waits ·{" "}
+                  {Math.round(a.scheduling.pressure.delay_us / 1000)} ms before
+                  submission
+                </>
+              ) : (
+                "Stream timing unavailable"
+              )}
             </p>
           )}
           {a.admission && (

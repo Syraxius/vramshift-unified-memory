@@ -4,6 +4,7 @@ Start with the [current test report](../qualification.md) for package results. E
 
 | Report | Question |
 | --- | --- |
+| [62 · Work already submitted](62-pressure.md) | Can the renderer leave room for a question before it arrives and still finish sooner? |
 | [61 · Protecting an interactive reply](61-burst.md) | When does giving the LLM a longer turn also finish the video sooner? |
 | [60 · CUDA queue depth](60-ready-window.md) | How much work can a producer queue without making an interactive process wait? |
 | [59 · Windows submission timing](59-windows-scheduling.md) | What changes when we delay competing CUDA work and let Windows manage GPU memory? |

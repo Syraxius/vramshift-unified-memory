@@ -1,12 +1,34 @@
 /* Exercise the generated tables through the native call convention. */
 #include <assert.h>
+#include <stdio.h>
 #include "../experiment/phase_policy.h"
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
+    if (argc > 1) {
+        /* Same transitions as Pressure.lean, including repayment,
+         * fractional credit, a backward clock and a very long idle. */
+        WaitBudget w = {0};
+        uint64_t now = 1;
+        const uint64_t spans[] = {0,1,124,125,169,170,2800,4000,511999,512000,UINT64_MAX/2};
+        const uint64_t sizes[] = {1,170,4000,24000,UINT64_MAX};
+        for (unsigned i=0; i<sizeof spans/sizeof *spans; ++i) {
+            now+=spans[i];
+            for (unsigned j=0; j<sizeof sizes/sizeof *sizes; ++j) {
+                for (int quiet=1; quiet>=0; --quiet) {
+                    uint64_t paid=phase_spend(&w,now,sizes[j],quiet);
+                    printf("%llu %llu\n",(unsigned long long)paid,(unsigned long long)w.spent);
+                    assert(!phase_spend(&w,now-1,100,quiet));
+                }
+            }
+        }
+        return 0;
+    }
     for (int mask = 0; mask < 16; ++mask) {
         int a = mask & 1, b = mask & 2, c = mask & 4, d = mask & 8;
         assert(phase_pace(a,b,c,d) == (mask == 15));
         assert(phase_stage(a,b,c,d) == (mask == 15));
+        assert(phase_probe(a,b,c,d) == (mask == 9));
     }
     for (unsigned mine = 1; mine <= 3; mine++)
         for (unsigned peer = 1; peer <= 3; peer++) {
@@ -31,6 +53,15 @@ int main(void) {
     assert(!phase_bill(&w, start, 1));
     assert(phase_bill(&w, start + 2 * PH_PERIOD - 1, UINT64_MAX) == 1);
     assert(phase_bill(&w, UINT64_MAX, UINT64_MAX) == PH_LIMIT);
+    WaitBudget lead = {0};
+    assert(phase_spend(&lead, start, UINT64_MAX, 1) == 12000);
+    assert(!phase_spend(&lead, start, 1, 1));
+    assert(phase_spend(&lead, start, UINT64_MAX, 0) == 446464 - 12000);
+    assert(!phase_spend(&lead, start - 1, 4000, 0));
+    assert(phase_spend(&lead, start + 125, 4000, 0) == 109);
+    assert(!phase_spend(&lead, start + 125, 1, 0));
+    assert(phase_spend(&lead, UINT64_MAX, UINT64_MAX, 0) == 446464);
+    assert(lead.spent == PH_CAP);
     PhaseAverage a = {0}, b = {0};
     phase_sample(&a, 0);
     phase_sample(&a, 1000001);

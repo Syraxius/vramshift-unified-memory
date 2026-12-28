@@ -175,9 +175,27 @@ fn parse_row(line: &str, pid: u32, now: u64) -> Option<V> {
             .and_then(|l| phases(l, driver, row["admission"]["policy"] == "elastic"))
         {
             row["scheduling"] = s;
+            if row["scheduling"]["mode"] == "pressure" {
+                if let Some(details) = extensions.next().and_then(pressure_stats) {
+                    row["scheduling"]["pressure"] = details;
+                }
+            }
         }
     }
     Some(row)
+}
+
+fn pressure_stats(line: &str) -> Option<V> {
+    let mut fields = line.strip_prefix("pressure1 ")?.split_ascii_whitespace();
+    let mut counts = [0u64; 4];
+    for n in &mut counts {
+        *n = fields.next()?.parse().ok()?;
+    }
+    let [drains, pending, waits, delay] = counts;
+    if fields.next().is_some() || waits > pending || (waits == 0) != (delay == 0) {
+        return None;
+    }
+    Some(json!({"drains":drains, "pending_probes":pending, "waits":waits, "delay_us":delay}))
 }
 
 fn phases(line: &str, driver: bool, elastic: bool) -> Option<V> {
@@ -187,6 +205,7 @@ fn phases(line: &str, driver: bool, elastic: bool) -> Option<V> {
         "2" if driver => "once",
         "3" if driver => "driver",
         "4" if elastic => "managed",
+        "5" if driver => "pressure",
         _ => return None,
     };
     let mut counters = [0u64; 8];
@@ -304,6 +323,20 @@ fn phase_counters_never_imply_ownership() {
     ] {
         assert!(driver(s)["scheduling"].is_null());
     }
+    let paced = driver("5 2 3 4 5 0 0 0 3\npressure1 20 130 40 28901");
+    let phases = &paced["scheduling"];
+    assert_eq!(phases["mode"], "pressure");
+    assert_eq!(phases["pressure"]["waits"], 40);
+    assert_eq!(phases["pressure"]["delay_us"], 28901);
+    assert!(paced["admission"].is_null() && paced["tracked_mib"].is_null());
+    for counts in ["1 2", "1 2 3 4", "1 2 0 1", "1 2 1 0", "1 2 1 2 private"] {
+        let raw = driver(&format!("5 2 3 4 5 0 0 0 3\npressure1 {counts}"));
+        assert!(raw["scheduling"]["pressure"].is_null());
+        assert_eq!(raw["memory_owner"], "driver");
+    }
+    assert!(
+        driver("3 2 3 4 5 0 0 0 3\npressure1 20 130 40 28901")["scheduling"]["pressure"].is_null()
+    );
     let forged = row("driver reserved 4 5 1 0 0 0 0\nphase1 3 1 2 3 4 0 0 1 2");
     assert!(forged["memory_owner"].is_null() && forged["scheduling"].is_null());
     let mixed = row("elastic reserved 10 11 1 0 0 0 1\npool1 2\nphase1 4 1 2 3 4 5 6 0 1");

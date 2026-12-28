@@ -2,6 +2,7 @@ import VRAMShift.Checkpoint
 import VRAMShift.PairBudget
 import VRAMShift.Elastic
 import VRAMShift.Pipeline
+import VRAMShift.ReadyWindow
 import VRAMShift.Automatic
 import VRAMShift.ReturnWindow
 import VRAMShift.Execution
@@ -51,6 +52,7 @@ def main : IO Unit := do
   IO.println "#endif"
   for (name, values) in [("elastic", fourFlags VRAMShift.Elastic.permit),
                          ("phase_pace", fourFlags VRAMShift.Pipeline.pace),
+                         ("phase_probe", fourFlags VRAMShift.ReadyWindow.probe),
                          ("phase_stage", fourFlags VRAMShift.Pipeline.stage),
                          ("phase_lower", VRAMShift.Pipeline.priorityTable),
                          ("adaptive", fourFlags VRAMShift.PairBudget.eligible), ("backoff", (List.range 3).map VRAMShift.PairBudget.penalty), ("checkpoint_step", VRAMShift.Checkpoint.table), ("active_request", fourFlags activeRequest), ("active_step", activeTable),

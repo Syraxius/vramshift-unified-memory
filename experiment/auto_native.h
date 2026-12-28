@@ -141,10 +141,12 @@ static PairLocks budget_locks = EMPTY_PAIR;
 #include "phase_policy.h"
 static enum PhaseMode phase_mode;
 static int phase_driver(void) {
-    return phase_mode == PH_DRIVER || phase_mode == PH_OBSERVE || phase_mode == PH_ONCE;
+    return phase_mode == PH_DRIVER || phase_mode == PH_OBSERVE ||
+        phase_mode == PH_ONCE || phase_mode == PH_PRESSURE;
 }
 static _Atomic uint64_t phase_samples, phase_yields, phase_delay_us, phase_matches;
 static _Atomic uint64_t phase_early, phase_kept, phase_offsets, phase_collisions;
+static _Atomic uint64_t phase_clear, phase_pending, phase_brakes, phase_brake_us;
 static int pair_elastic;
 static AutoFile pressure_claim = INVALID_HANDLE_VALUE;
 static uint64_t pressure_since;
@@ -647,6 +649,13 @@ static void publish_state(const char *state, size_t mib, const char *reason) {
             (unsigned long long)phase_collisions);
         if (length < 1 || length >= (int)sizeof text - size) return;
         size += length;
+        if (phase_mode == PH_PRESSURE) {
+            length = snprintf(text + size, sizeof text - size, "pressure1 %llu %llu %llu %llu\n",
+                (unsigned long long)phase_clear, (unsigned long long)phase_pending,
+                (unsigned long long)phase_brakes, (unsigned long long)phase_brake_us);
+            if (length < 1 || length >= (int)sizeof text - size) return;
+            size += length;
+        }
     }
 #endif
     DWORD n;
@@ -720,6 +729,7 @@ static int registration(void) {
         pair_elastic = 1;
     } else if (phases && !pair_elastic && !pair_adaptive) {
         if (!strcmp(phases, "driver")) phase_mode = PH_DRIVER;
+        if (!strcmp(phases, "pressure")) phase_mode = PH_PRESSURE;
         if (!strcmp(phases, "observe")) phase_mode = PH_OBSERVE;
         if (!strcmp(phases, "once")) phase_mode = PH_ONCE;
     }

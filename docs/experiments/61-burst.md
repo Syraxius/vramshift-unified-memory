@@ -63,7 +63,7 @@ We ran a fresh direct control for each comparison. The two blocks used the first
 
 All four replies finished sooner. Only the step 9 Glimmer reply also started sooner. The four videos took 73.53 → 69.47 s to appear in history and 71.66 → 67.62 s to signal success. These runs used different arrival points and fresh controls, so they cannot isolate the effect of the signal alone.
 
-The next comparison should keep the immediate signal and measure the time from request arrival to the first CUDA submission and its completion. Both variants sometimes took longer to deliver the first token. A shorter queue **before** the request arrives could help here, provided it preserves background throughput. Test that separately from the policy used while the answer streams.
+Both variants sometimes took longer to deliver the first token. [Experiment 62](62-pressure.md) keeps the immediate signal and tests whether the renderer can leave room for a question **before** it arrives.
 
 ## A general rule for sharing
 

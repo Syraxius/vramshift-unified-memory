@@ -555,3 +555,39 @@ test("driver timing reports waits separately from memory grants", async ({
     page.getByRole("region", { name: "Worker diagnostics" }),
   ).toContainText("21 completion samples · 3 waits · 23 ms total wait");
 });
+
+test("stream pacing and priority waits have separate clocks", async ({
+  page,
+}) => {
+  await page.goto("/?automatic");
+  await page.evaluate(() => {
+    const apps = (window as any).fixture.automatic.apps;
+    const scheduling = {
+      mode: "pressure",
+      samples: 5,
+      yields: 3,
+      delay_us: 23123,
+    };
+    Object.assign(apps[0], {
+      state: "active",
+      memory_owner: "driver",
+      tracked_mib: null,
+      turns: 0,
+      scheduling: {
+        ...scheduling,
+        pressure: { drains: 8, pending_probes: 11, waits: 9, delay_us: 17889 },
+      },
+    });
+    apps.push({ ...apps[0], name: "second.exe", pid: 4124, scheduling });
+  });
+  await page.getByText("Diagnostics", { exact: true }).click();
+  const details = page.getByRole("region", { name: "Worker diagnostics" });
+  await expect(details).toContainText("3 waits · 23 ms yielding to a peer");
+  await expect(details).toContainText(
+    "11 checks found unfinished work · 9 waits · 18 ms before submission",
+  );
+  await expect(details).toContainText(
+    "Background pacing · Stream timing unavailable",
+  );
+  await expect(details).not.toContainText("ms total wait");
+});

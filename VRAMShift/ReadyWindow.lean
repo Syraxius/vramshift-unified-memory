@@ -13,6 +13,111 @@ a hardware ready queue. All times are in the same units.
 -/
 namespace VRAMShift.ReadyWindow
 
+/-- For one population of submissions, count cumulative transitions.
+    An operation waiting on a dependency has not yet become eligible.
+    This is a specification. CUDA stream queries do not expose these counts. -/
+structure Activity where
+  issued : Nat
+  eligible : Nat
+  started : Nat
+  completed : Nat
+  observed : Nat
+  order : observed ≤ completed ∧ completed ≤ started ∧ started ≤ eligible ∧ eligible ≤ issued
+
+def Activity.ready (s : Activity) := s.eligible - s.started
+def Activity.pending (s : Activity) := s.issued - s.observed
+
+theorem pending_parts (s : Activity) :
+    s.pending = (s.issued - s.eligible) + s.ready +
+      (s.started - s.completed) + (s.completed - s.observed) := by
+  have := s.order
+  unfold Activity.pending Activity.ready
+  omega
+
+theorem ready_upper_bound (s : Activity) : s.ready ≤ s.pending := by
+  rw [pending_parts]
+  omega
+
+/-- Even with exact completions and the same running count, the number
+    eligible to start can be anywhere between zero and the remaining work. -/
+theorem indistinguishable (n : Nat) :
+    ∀ r ≤ n, ∃ s : Activity, s.pending = n + 1 ∧ s.started - s.completed = 1 ∧
+      s.observed = s.completed ∧ s.ready = r := by
+  intro r hr
+  exact ⟨⟨n + 1, r + 1, 1, 0, 0, by omega⟩, rfl, rfl, rfl, by simp [Activity.ready]⟩
+
+/-- Probe only a lower-priority stream with enough local submissions.
+    A current interactive request takes the ordinary priority path.
+    Copy ownership is handled separately. -/
+def probe (lower active copying enough : Bool) : Bool :=
+  lower && !active && !copying && enough
+
+theorem probe_iff (l a c e : Bool) :
+    probe l a c e = true ↔ l = true ∧ a = false ∧ c = false ∧ e = true := by
+  simp [probe, and_assoc]
+
+/-- Debt is in 125ths of a microsecond. These are requests to the host
+    timer. Scheduling jitter can make actual elapsed time longer.
+    Quiet probes can only spend the first 12 ms of a full balance. -/
+structure Charge where
+  elapsed : Nat
+  request : Nat
+  quiet : Bool
+
+def capacity := 446464 * 125
+def quietCap := 12000 * 125
+
+def remaining (debt : Nat) (c : Charge) := debt - 109 * c.elapsed
+
+def payment (debt : Nat) (c : Charge) :=
+  min c.request (((if c.quiet then quietCap else capacity) - remaining debt c) / 125)
+
+def nextDebt (debt : Nat) (c : Charge) := remaining debt c + 125 * payment debt c
+
+theorem bounded_debt {d : Nat} (h : d ≤ capacity) (c : Charge) :
+    nextDebt d c ≤ capacity ∧ payment d c ≤ c.request ∧
+    d + 125 * payment d c ≤ nextDebt d c + 109 * c.elapsed := by
+  unfold nextDebt payment remaining
+  unfold capacity quietCap at *
+  split <;> omega
+
+/-- A quiet probe can never eat into an interactive reserve. If debt is
+    already above the quiet cap, the only possible change is repayment. -/
+theorem reserve (d : Nat) (c : Charge) (q : c.quiet = true) :
+    nextDebt d c ≤ max (remaining d c) quietCap ∧
+    (quietCap ≤ remaining d c → payment d c = 0) := by
+  unfold nextDebt payment
+  simp only [q, ite_true]
+  omega
+
+def bill (d : Nat) : List Charge → Nat
+  | [] => 0
+  | c :: cs => payment d c + bill (nextDebt d c) cs
+
+/-- No window reset. Every finite sequence has the same burst allowance
+    and a sustained ceiling of 109/125, even with interleaved requests. -/
+theorem sustained (cs : List Charge) (d : Nat) (hd : d ≤ capacity) :
+    d + 125 * bill d cs ≤ capacity + 109 * (cs.map Charge.elapsed).sum := by
+  induction cs generalizing d with
+  | nil => simpa [bill]
+  | cons c cs ih =>
+    obtain ⟨h, _, bound⟩ := bounded_debt hd c
+    have rest := ih (nextDebt d c) h
+    simp only [bill, List.map_cons, List.sum_cons]
+    omega
+
+/-- A probe charges before each sleep. Elapsed time and the sum already
+    charged both limit the next slice, even if the timer returns early. -/
+def probeSlice (debt dt charged elapsed : Nat) : Nat :=
+  payment debt ⟨dt, min 170 (2800 - max charged elapsed), true⟩
+
+theorem probe_slice_bounds (debt dt charged elapsed : Nat) (h : charged ≤ 2800) :
+    let amount := probeSlice debt dt charged elapsed
+    charged + amount ≤ 2800 ∧ amount ≤ 170 ∧ (2800 ≤ elapsed → amount = 0) ∧
+      (0 < amount → 2800 - (charged + amount) < 2800 - charged) := by
+  simp only [probeSlice, payment]
+  omega
+
 /-- Count only observed completions. A lagging observation can waste a
     credit but cannot put extra work into the queue. The caller must never
     count an event from another stream or a previous reuse of its slot. -/

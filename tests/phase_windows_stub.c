@@ -32,17 +32,23 @@ static const char priority[] = "normal";
 static enum PhaseMode phase_mode;
 static int phase_driver(void) { return phase_mode != PH_MANAGED; }
 static uint64_t phase_samples, phase_yields, phase_delay_us, phase_offsets, phase_matches, phase_collisions;
+static uint64_t phase_clear, phase_pending, phase_brakes, phase_brake_us;
 static int gate, running=1, probing, incompatible, captures, calls=1, pressure_claim;
 static struct { int capture_held, solo, seat; } admission={.seat=1};
 static CUcontext context=(void *)11;
 static int devices=1, live=1, query, capturing, records, fail_record, slots;
-static uint64_t now, delay;
+static uint64_t now, delay, requested;
+static int early;
 static void (*on_tick)(void);
 
 static int device_count(int *n) { *n=devices; return 0; }
 static int real_CtxGetDevice(int *d) { *d=0; return 0; }
 static int real_DeviceGetUuid(CUuuid *u,int d) { assert(!d); memset(u,0,sizeof(*u)); return 0; }
 static int real_CtxGetCurrent(CUcontext *out) { *out=context; return 0; }
+static DWORD tid;
+static int pending, queries;
+static DWORD GetCurrentThreadId(void) { return tid; }
+static int real_StreamQuery(CUstream s) { assert(s && !capturing); ++queries; return pending; }
 static int real_EventQuery(CUevent marker) { assert(marker); return query; }
 static int real_EventCreate(CUevent *e,int flags) { assert(flags==2); *e=1; return 0; }
 static int record(CUevent e,CUstream s) { assert(e && s!=CU_STREAM_LEGACY); records++; return fail_record; }
@@ -73,7 +79,8 @@ static int SetWaitableTimer(HANDLE h,LARGE_INTEGER *t,int a,void *b,void *c,int 
 }
 static void WaitForSingleObject(HANDLE h, DWORD ms) {
     assert(h && ms && delay>0 && delay<=750);
-    now+=delay;
+    requested+=delay;
+    now+=early ? 1 : delay;
     if (on_tick) on_tick();
 }
 #include "../experiment/phase_windows.h"
@@ -87,6 +94,10 @@ static void reset(enum PhaseMode mode) {
     context=(void *)11;
     phase_mode=mode;
     slots=records=capturing=query=fail_record=0;
+    phase_clear=phase_pending=phase_brakes=phase_brake_us=0;
+    tid=1;
+    pending=queries=early=0;
+    requested=0;
     phase_offsets=phase_yields=phase_samples=phase_matches=phase_delay_us=phase_collisions=0;
     live=1;
     on_tick=NULL;
@@ -110,7 +121,104 @@ static void upload(int result) {
     phase_after(t,PH_UPLOAD,3,0,result);
     assert(t && !ph.busy);
 }
+static void offered(CUstream stream, int status) {
+    now+=500;
+    int sample=phase_before(PH_KERNEL,stream,0);
+    phase_after(sample,PH_KERNEL,stream,0,status);
+    assert(!ph.busy);
+}
+static void fill_lead(CUstream stream) {
+    reset(PH_PRESSURE);
+    now+=PH_STALE;
+    pending=CUDA_ERROR_NOT_READY;
+    for (unsigned i=0; i<PH_LEAD_SAMPLES; ++i) offered(stream,0);
+    assert(!queries && !ph.budget.spent);
+}
+static void peer_wakes(void) { ph.other->compute=ph.other->seen=now; }
+static void drain(void) { pending=CUDA_SUCCESS; }
+static void capture_begins(void) { capturing=1; }
+
+static void pressure_checks(void) {
+    fill_lead(CU_STREAM_LEGACY);
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_pending==1 && phase_brakes==1 && !phase_yields && !records);
+    assert(phase_brake_us==PH_LEAD_WAIT && ph.budget.spent<=PH_PROBE_CAP);
+    pending=CUDA_SUCCESS;
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_clear==1 && !records && ph.lead.samples==1 && phase_brakes==1);
+    fill_lead(CU_STREAM_LEGACY);
+    early=1;
+    offered(CU_STREAM_LEGACY,0);
+    assert(requested==PH_LEAD_WAIT && phase_brake_us<PH_LEAD_WAIT);
+    fill_lead(CU_STREAM_LEGACY);
+    on_tick=drain;
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_brake_us==PH_LEAD_TICK && phase_clear==1 && queries==2);
+    fill_lead(CU_STREAM_LEGACY);
+    on_tick=peer_wakes;
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_brake_us==PH_LEAD_TICK && !phase_yields);
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_yields==1 && phase_delay_us==4000);
+    /* Prior quiet probes cannot consume an interactive turn. */
+    fill_lead(CU_STREAM_LEGACY);
+    ph.budget=(WaitBudget){now,PH_PROBE_CAP};
+    peer_wakes();
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_yields==1 && phase_delay_us==4000 && !queries);
+    fill_lead(CU_STREAM_LEGACY);
+    on_tick=lost_peer;
+    offered(CU_STREAM_LEGACY,0);
+    assert(queries==1 && phase_brake_us==PH_LEAD_TICK);
+    offered(CU_STREAM_LEGACY,0);
+    assert(queries==1);
+    fill_lead(CU_STREAM_LEGACY);
+    on_tick=handoff;
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_brake_us==PH_LEAD_TICK);
+    offered(CU_STREAM_LEGACY,0);
+    assert(ph.lead.samples==1 && phase_brakes==1);
+    fill_lead(CU_STREAM_LEGACY);
+    on_tick=capture_begins;
+    offered(CU_STREAM_LEGACY,0);
+    assert(phase_brake_us==PH_LEAD_TICK && queries==1);
+    fill_lead(CU_STREAM_LEGACY);
+    pending=-1;
+    offered(CU_STREAM_LEGACY,0);
+    assert(ph.disabled && !phase_brakes && !ph.me->generation);
+    fill_lead(CU_STREAM_LEGACY);
+    pending=0;
+    offered(CU_STREAM_LEGACY,1);
+    assert(!ph.lead.samples);
+    fill_lead(CU_STREAM_LEGACY);
+    ph.other->priority=2;
+    offered(CU_STREAM_LEGACY,0);
+    assert(!queries && !ph.budget.spent);
+    fill_lead(CU_STREAM_LEGACY);
+    now+=PH_STALE;
+    offered(CU_STREAM_LEGACY,0);
+    assert(!queries);
+    fill_lead(CU_STREAM_PER_THREAD);
+    ++tid;
+    offered(CU_STREAM_PER_THREAD,0);
+    assert(!queries && ph.lead.samples==1);
+    fill_lead(3);
+    offered(4,0);
+    assert(!queries && ph.lead.samples==1);
+    fill_lead(3);
+    ph.budget=(WaitBudget){now,PH_CAP};
+    offered(3,0);
+    assert(!phase_brake_us && !phase_brakes);
+    assert(ph.budget.spent==PH_CAP-500*PH_REFILL);
+    for(int mode=PH_OBSERVE;mode<=PH_MANAGED;mode++) {
+        reset(mode);
+        now+=PH_STALE;
+        for(int i=0;i<20;i++) offered(CU_STREAM_LEGACY,0);
+        assert(!queries && !phase_brakes);
+    }
+}
 int main(void) {
+    pressure_checks();
     reset(PH_OBSERVE);
     kernel();
     assert(phase_collisions==1 && !phase_yields && !ph.budget.spent);

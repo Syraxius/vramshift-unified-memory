@@ -29,6 +29,11 @@ static struct {
     CUstream marker_stream;
     int disabled, priority, marked, joined, peer_compute;
     WaitBudget budget;
+    struct {
+        CUstream stream;
+        DWORD thread;
+        unsigned samples;
+    } lead;
     PhaseHistory graph[8];
     CUevent marker;
     HANDLE timer, mapping;
@@ -154,10 +159,11 @@ static void phase_sleep(uint64_t us) {
 static int phase_permitted(void);
 
 static void phase_wait(uint64_t now, uint64_t token, uint64_t age) {
-    uint64_t request = token ? PH_UPLOAD_WAIT : PH_SLICE;
+    uint64_t request = token ? PH_UPLOAD_WAIT : phase_mode == PH_PRESSURE ? 4000 : PH_SLICE;
     if (!ph.timer || phase_mode == PH_OBSERVE || !ph.peer ||
         window_lock(ph.slot, 1 - ph.side, 1, 0) != 0) return;
-    uint64_t left = phase_bill(&ph.budget, now, request);
+    uint64_t left = phase_mode == PH_PRESSURE ? phase_spend(&ph.budget, now, request, 0) :
+        phase_bill(&ph.budget, now, request);
     if (!left) return;
     uint64_t start = now;
     do {
@@ -196,6 +202,52 @@ static int phase_permitted(void) {
     return ok;
 }
 
+/* A sampled launch with a clear stream prefix can go straight through.
+ * NOT_READY includes running and dependency-blocked work. Never wait
+ * unconditionally for a drain. A later host call may be its producer.
+ * Only inspect the stream supplied by this call, including on retries. */
+enum { PH_LEAD_SAMPLES = 7, PH_LEAD_WAIT = 2800, PH_LEAD_TICK = 170 };
+
+static void phase_lookahead(CUstream stream, uint64_t now, int lower, int active) {
+    DWORD thread = stream == CU_STREAM_PER_THREAD ? GetCurrentThreadId() : 0;
+    if (ph.lead.stream != stream || ph.lead.thread != thread ||
+        !phase_recent(now, ph.last_compute, PH_STALE) || active || !lower || ph.claim)
+        ph.lead.samples = 0;
+    ph.lead.stream = stream;
+    ph.lead.thread = thread;
+    if (!phase_probe(lower, active, !!ph.claim, ph.lead.samples >= PH_LEAD_SAMPLES) ||
+        !ph.timer || window_lock(ph.slot, 1 - ph.side, 1, 0) != 0) return;
+    uint64_t start = now, charged = 0;
+    for (;;) {
+        CUresult status = real_StreamQuery(stream);
+        if (status != CUDA_ERROR_NOT_READY) {
+            ph.lead.samples = 0;
+            if (status == CUDA_SUCCESS) ++phase_clear;
+            else phase_disable();
+            break;
+        }
+        if (now == start) ++phase_pending;
+        uint64_t spent = now - start > charged ? now - start : charged;
+        if (spent >= PH_LEAD_WAIT || ph.peer != phase_read(&ph.other->generation) ||
+            phase_recent(now, phase_read(&ph.other->seen), PH_STALE) ||
+            !phase_lower(ph.priority, phase_read(&ph.other->priority), 0)) break;
+        uint64_t left = PH_LEAD_WAIT - spent;
+        uint64_t slice = phase_spend(&ph.budget, now,
+                                     left < PH_LEAD_TICK ? left : PH_LEAD_TICK, 1);
+        if (!slice) break;
+        charged += slice;
+        phase_sleep(slice);
+        uint64_t tick = phase_clock();
+        if (tick <= now) break;
+        now = tick;
+        if (window_lock(ph.slot, 1 - ph.side, 1, 0) != 0 || !phase_capture_free(stream)) break;
+    }
+    if (now > start) {
+        ++phase_brakes;
+        phase_brake_us += now - start;
+    }
+}
+
 /* The return value is a local sampling ticket. It never bypasses the
  * worker admission check. Unsupported streams and reentry pass through. */
 static int phase_before(enum PhaseOp op, CUstream stream, size_t bytes) {
@@ -214,6 +266,7 @@ static int phase_before(enum PhaseOp op, CUstream stream, size_t bytes) {
     uint64_t peer = phase_read(&ph.other->generation);
     if (peer != ph.peer) {
         ph.peer = peer;
+        ph.lead.samples = 0;
         ph.last_upload = 0;
         /* A new peer cannot inherit a contention estimate. A sample
          * which spans this transition belongs to neither population. */
@@ -226,11 +279,19 @@ static int phase_before(enum PhaseOp op, CUstream stream, size_t bytes) {
     int complete = phase_completed(now);
     if (ph.disabled) goto skip;
     if (op < PH_UPLOAD) {
-        ph.last_compute = now;
         uint64_t other = phase_read(&ph.other->priority);
+        int lower = phase_lower(ph.priority, other, 0);
+        if (phase_mode == PH_PRESSURE) {
+            phase_lookahead(stream, now, peer && lower, active);
+            if (ph.disabled) goto skip;
+            now = phase_clock();
+            if (!now || peer != phase_read(&ph.other->generation)) goto skip;
+        }
+        ph.last_compute = now;
         uint64_t age = phase_recent(now, phase_read(&ph.other->slow), PH_STALE) ?
             PH_QUIET : 35000;
-        int conflict = phase_lower(ph.priority, other, 0) &&
+        if (phase_mode == PH_PRESSURE) age = PH_STALE;
+        int conflict = lower &&
             phase_recent(now, phase_read(&ph.other->compute), age);
         if (phase_pace(phase_mode != PH_ONCE, active, conflict, !ph.claim)) {
             ++phase_collisions;
@@ -271,6 +332,10 @@ static void phase_after(int ticket, enum PhaseOp op, CUstream stream,
                         uintptr_t shape, CUresult result) {
     if (!ticket) return;
     uint64_t now = phase_clock();
+    if (phase_mode == PH_PRESSURE && op < PH_UPLOAD) {
+        if (result != CUDA_SUCCESS) ph.lead.samples = 0;
+        else if (ph.lead.samples < PH_LEAD_SAMPLES) ++ph.lead.samples;
+    }
     if (result != CUDA_SUCCESS) phase_release_copy();
     /* Recording into the legacy stream would add a barrier across
        blocking streams. It may publish activity without inserting one. */

@@ -1,5 +1,7 @@
 # Inference and GPU scheduling research
 
+**Work already submitted.** [Experiment 62](experiments/62-pressure.md) checks for unfinished work on the renderer’s CUDA stream before a question arrives. It compares direct Windows execution, the earlier pacing policy and a continuously replenished delay budget.
+
 **Windows contention.** [Experiment 61](experiments/61-burst.md) compares direct execution with a longer turn for the interactive worker. It tracks first tokens, complete replies and the time to finish all background work, including time spent waiting.
 
 **CUDA admission.** [Experiment 60](experiments/60-ready-window.md) tests how far ahead to submit work, including arrivals between completions. It separates the effects of a short queue and reserving the next submission for an interactive process.

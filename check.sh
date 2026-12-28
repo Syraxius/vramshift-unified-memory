@@ -29,6 +29,9 @@ lake env lean -DwarningAsError=true --run tests/Handoff.lean | diff -u - "$trace
 "${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/checkpoint_stub.c -o "$trace_dir/step"
 "$trace_dir/step" > "$trace_dir/actual"
 lake env lean -DwarningAsError=true --run tests/Checkpoint.lean | diff -u - "$trace_dir/actual"
+"${cc[@]}" -std=c11 -Wall -Wextra -Werror tests/phase_stub.c -o "$trace_dir/step"
+"$trace_dir/step" credits > "$trace_dir/actual"
+lake env lean -DwarningAsError=true --run tests/Pressure.lean | diff -u - "$trace_dir/actual"
 cargo run --quiet --locked --manifest-path contracts/Cargo.toml --example receipts > "$trace_dir/actual"
 lake env lean -DwarningAsError=true --run tests/Receipt.lean | diff -u - "$trace_dir/actual"
 for project in contracts platform runtime maintainer; do

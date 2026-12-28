@@ -3,7 +3,6 @@
 use std::{
     collections::BTreeMap,
     io::Write,
-    path::Path,
     process::{Command, Stdio},
 };
 const MIB: usize = 1 << 20;
@@ -164,7 +163,11 @@ fn slot_faults() {
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("slot");
     assert!(Command::new("cc")
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())
+        .current_dir(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+        )
         .args([
             "-std=gnu11",
             "-Wall",

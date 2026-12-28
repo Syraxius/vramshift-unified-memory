@@ -2,7 +2,7 @@
 //! can observe a successful render before its history query returns.
 use super::*;
 
-fn check_sample(row: &V, report: &V, dll: &V, step: usize) -> Result<()> {
+pub(super) fn check_sample(row: &V, report: &V, dll: &V, step: usize) -> Result<()> {
     let model = row["model"].as_str().context("Missing model")?;
     let expected = &report["models"][model]["reply_sha256"];
     ensure!(hash(expected) && row["reply"] == *expected && row["warmup"] == *expected);
@@ -28,19 +28,29 @@ fn check_sample(row: &V, report: &V, dll: &V, step: usize) -> Result<()> {
         .iter()
         .map(number)
         .collect::<Result<Vec<_>>>()?;
-    ensure!(row["step"] == step && ticks.len() == 24 && ticks.windows(2).all(|p| p[0] <= p[1]));
+    ensure!(
+        (1..=24).contains(&step)
+            && row["step"] == step
+            && ticks.len() == 24
+            && ticks.windows(2).all(|p| p[0] <= p[1])
+    );
     ensure!(ask.abs_diff(ticks[step - 1] * 1000) <= 2000 && ticks[23] * 1000 <= success);
     ensure!(ask + reply < success && success <= history + 2000);
 
     if row["mode"] == "native" {
         ensure!(row["library"] == "native" && row["counters"] == json!([]));
     } else {
-        ensure!(row["mode"] == "driver" && row["library"] == *dll);
+        let expected_mode = match row["mode"].as_str() {
+            Some("driver") => 3,
+            Some("pressure") => 5,
+            _ => bail!("Unexpected worker mode"),
+        };
+        ensure!(row["library"] == *dll);
         let counters = series(&row["counters"])?;
         ensure!(counters.len() == 2);
         for (index, c) in counters.iter().enumerate() {
             let v = series(c)?.iter().map(number).collect::<Result<Vec<_>>>()?;
-            ensure!(v.len() == 9 && v[0] == 3 && v[5..8] == [0, 0, 0]);
+            ensure!(v.len() == 9 && v[0] == expected_mode && v[5..8] == [0, 0, 0]);
             ensure!(v[2] <= v[8] && (v[2] > 0) == (index == 1) && (v[3] > 0) == (index == 1));
         }
     }
