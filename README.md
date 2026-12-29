@@ -32,31 +32,29 @@ At **53%**, the LLM answers a question and ComfyUI resumes the same render. This
 
 ## Quick start
 
-**No model downloads, plugins or per-app setup.** Automatic sharing keeps working even when you close the tray.
+**Free and open source.** VRAMShift leaves your NVIDIA driver, AI apps and model files untouched. You can [switch it off](docs/automatic.md#disable-or-exclude-an-app) or [uninstall it](docs/install.md#remove-vramshift) whenever you like.
 
 ### Setup with an agent
 
-Paste this into your coding agent on the computer with your GPU.
+Paste this into your coding agent to install VRAMShift on your machine.
 
 ~~~text
 Install github.com/Syraxius/vramshift-unified-memory (latest tag) via skills/vramshift-setup/SKILL.md
 ~~~
 
-The [setup skill](skills/vramshift-setup/SKILL.md) guides your agent through download verification, installation and an idle GPU check. It also works [over SSH](docs/linux.md#ssh-and-boot-services).
+Your agent uses the [setup skill](skills/vramshift-setup/SKILL.md) to verify the download, install VRAMShift and check your GPU when it’s idle. No model downloads, plugins or per-app setup required. [Linux setup over SSH](docs/linux.md#ssh-and-boot-services)
 
 ### Install it yourself
 
 1. **Download** [Windows Setup](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/VRAMShift-Setup-x64.exe) or the [Debian, Ubuntu or Mint installer](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/vramshift-linux-amd64.deb). [Verify the GitHub attestation](docs/install.md#verify-a-release-download) before opening it. Windows packages are unsigned.
 2. **Open VRAMShift with the GPU idle.** After the check passes, **Automatic GPU sharing** turns on for your account unless you previously switched it off.
-3. **Relaunch your apps.** On Windows, first quit and reopen any terminal or editor you launch them from. On Linux, sign out and back in.
-
-[Try VRAMShift for one session](docs/automatic.md#test-your-own-apps-for-one-session) with the [portable kit](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2).
+3. **Relaunch your apps.** On Windows, reopen the terminals or editors you launch them from. On Linux, [refresh your environment](docs/linux.md#automatic-sharing) first. Sharing works even with the tray closed.
 
 ### See it working
 
 [Ask your LLM a question during a render](docs/automatic.md#verify-your-apps). Open **Applications** or run [`vramshiftctl auto status`](docs/cli.md#find-the-command). When apps take turns on the GPU, their turn counts rise and their process IDs stay the same.
 
-From **Applications**, [give your LLM priority](docs/automatic.md#prioritize-an-interactive-app), [exclude an app or switch sharing off](docs/automatic.md#disable-or-exclude-an-app). Changes apply the next time you launch the app.
+From **Applications**, you can [give your LLM priority](docs/automatic.md#prioritize-an-interactive-app) or [exclude an app](docs/automatic.md#disable-or-exclude-an-app). Changes apply the next time you launch the app.
 
 [Troubleshooting](docs/troubleshooting.md) · [Upgrade and rollback](docs/v1.md#upgrade-a-single-account) · [Agent commands](docs/cli.md)
 
