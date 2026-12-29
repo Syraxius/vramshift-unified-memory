@@ -1,6 +1,6 @@
 # Experiment 35 · What stacks with the framework?
 
-> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+> Archived v0.1.0-alpha.4 study. See the [current image and LLM comparison](65-release.md#image-generation-and-an-independent-reply) for v1.0.0-alpha.2. The original commands require the [pre-v1 checkout](../v1.md#what-moved).
 
 **A 27 GiB language model in llama.cpp and a ComfyUI render shared a 24 GiB RTX 4090.** The model used llama.cpp’s CPU expert offload. VRAMShift checked whether the two workers could stay resident. Overlapping independent requests saved **35.0%** compared with sending them one at a time to the same warm servers.
 

@@ -14,6 +14,8 @@ We tested the downloaded workers from [154cbd1](https://github.com/Syraxius/vram
 
 **For faster replies when both apps can run together**, try the optional pacing mode in a separate session. Set the [LLM to high priority](../automatic.md#prioritize-an-interactive-app) and keep the renderer at normal priority. Launch both with `VRAMSHIFT_PHASES=pressure` in their process environments. In `auto status`, look for `memory_owner: driver` and a rising `scheduling.pressure.waits` count on the renderer. Zero GPU turns are expected in this mode. Relaunch without the override to use default sharing again.
 
+**For independent requests that already fit together**, try [starting both at once](#image-generation-and-an-independent-reply) with `VRAMSHIFT_PHASES=pressure` and both apps at normal priority. Time the last output to finish. Giving the LLM priority can deliver the reply sooner while delaying the image.
+
 **For two warm servers**, try `VRAMSHIFT_PHASES=managed` on both processes in a separate session. This lets VRAMShift use measured reservations. It can keep both workloads on the GPU when there is room or switch between them. Compare both preparation time and warm requests with direct execution. See [Linux mode details](../linux.md#linux-scheduling-options).
 
 ## Linux on 8 GB
@@ -86,7 +88,7 @@ The [four-client follow-up](../../evidence/alpha2/linux-four-clients.json) reser
 
 ## Windows on 24 GB
 
-RTX 4090 · Windows 11 Pro build 26300.10251 · NVIDIA 621.47 · llama.cpp b4db4eb for video tests and b13468 for warm LLM tests · ComfyUI 0.49.0
+RTX 4090 · Windows 11 Pro build 26300.10251 · NVIDIA 621.47 · llama.cpp b4db4eb for image and video tests and b13468 for warm LLM tests · ComfyUI 0.49.0
 
 ### A question during video generation
 
@@ -115,6 +117,27 @@ Qwen3 4B replaced Glimmer. We used one 8,192-token slot, the same Wan 14B graph 
 | 12 | 48 → 31 | 1.158 → 0.623 | 12.996 → 14.675 |
 
 Both replies finished sooner. Across the two pairs the median reply time was **1.446 → 0.598 s** and total video time was **27.32 → 28.19 s**. The uninterrupted control also took longer in the second paced launch. Four launches cannot tell us how much of that difference is normal variation. [Qwen3 measurements](../../evidence/alpha2/windows-qwen.json)
+
+### Image generation and an independent reply
+
+We paired Qwen Image 2.1 in ComfyUI with Qwen3.5 35B A3B in llama.cpp. The LLM could start immediately because its question was independent of the image. We ran eight pairs twice on the same warm servers, asking after each image finished in one schedule and as each render started in the other. The clock stopped when **both** the saved image and the 64-token reply were ready.
+
+| Windows RTX 4090 | Image then reply, total | Start together, total | Pairs faster with overlap | Median reply with overlap |
+| --- | ---: | ---: | ---: | ---: |
+| Direct Windows | 40.20 s | 32.03 s | 8 of 8 | 3.47 s |
+| VRAMShift, equal priority | **39.16 s** | **30.33 s** | 8 of 8 | 3.75 s |
+| VRAMShift, LLM priority | 43.09 s | 43.15 s | 4 of 8 | **2.14 s** |
+| VRAMShift, managed reservations | 129.64 s | 55.90 s | 5 of 8 | 2.56 s |
+
+**For independent jobs**, starting both together saved **22.5%** with equal priority and **20.3%** on direct Windows. In both runs, every pair finished sooner and ComfyUI reported sampling progress during every reply. All four configurations produced matching decoded pixels, reply text and token IDs for each input.
+
+We used one fresh launch per configuration with the schedule order reversed halfway through. At equal priority, the opt-in worker left memory management to Windows and recorded no pacing waits. The comparison measures the value of overlap within each configuration. The 1.70 s difference between the two overlapping totals needs more launches to separate it from run-to-run variation.
+
+**When the answer matters first**, giving llama.cpp priority brought the median reply down to 2.14 s. The renderer reported its first sampling step after the reply in all eight pairs, and overall time stayed about the same as the sequential control.
+
+**Managed reservations** produced the widest spread. One image in the sequential run took 67.97 s. During that job we observed the renderer reporting memory recovery while the LLM was parked. The median pair took 7.19 s sequentially and 6.28 s with overlap. The totals include that slow image. The workers switched GPU turns. Only one of the eight overlapping requests showed sampling progress during the reply.
+
+[Per-pair measurements](../../evidence/alpha2/windows-overlap.json) · [Repeat the experiment](#image-and-reply-pairs) · [Earlier v0.1.0-alpha.4 comparison](35-release.md#llamacpp-and-comfyui)
 
 ### Warm LLM servers
 
@@ -154,7 +177,7 @@ An exploratory pacing run reached the original 180 s socket read timeout. We ext
 
 ## How to repeat the tests
 
-1. Use the published [v1.0.0-alpha.2 assets](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2) and [verify the kit](../agents.md#check-a-package). Use a checkout that contains this report to build the measurement client with `cargo build --release --locked --manifest-path maintainer/Cargo.toml`. The comparison runs the kit's binaries. The short runs used the client at the tag. The new client adds the 480p input and preserves both frame sets when a comparison fails.
+1. Use the published [v1.0.0-alpha.2 assets](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2) and [verify the kit](../agents.md#check-a-package). Use a checkout that contains this report to build the measurement client with `cargo build --release --locked --manifest-path maintainer/Cargo.toml`. The comparison runs the kit's binaries. The short runs used the client at the tag. The new client adds the image overlap test and the 480p video workload. It preserves both sets of video frame hashes when a comparison fails.
 2. Use an idle GPU. Check for existing CUDA workers before each launch. Set `KIT` to the extracted directory, `SERVER` to llama-server, `GGUF` to the model, `COMFY_PYTHON` to ComfyUI's interpreter, `COMFY_MAIN` to main.py and `MODEL_PATHS` to its model paths file. Use absolute paths. Shell examples use Bash from the checkout root. On Windows use native Windows executables and the corresponding paths.
 3. Run each command in a fresh process. Save standard output separately for every invocation and retain any nonzero exit code. Each comparison uses a disposable profile. The client clears inherited sharing settings, checks the loaded worker and uses loopback connections. No prompt, model file or user profile is in the results.
 
@@ -173,6 +196,20 @@ comfy=("$COMFY_PYTHON" "$COMFY_MAIN" "$MODEL_PATHS")
 - On Windows use [wan.json](../../workflows/wan.json) and context 131072 for Glimmer. The short test sets the graph to nine frames and 24 steps. Ask at steps 3, 6, 9 and 12 respectively. Start with native at steps 3 and 12, pacing at 6 and 9. Use 8192 for Qwen3 and steps 6 and 12, native first then pacing first.
 
 Each launch warms the server and runs an uninterrupted control video, then starts a second job and checks that the job is still running at the requested step. The reply clock starts at the question. It includes the local streaming client. The video clock starts at job submission and ends at the WebSocket success event. The client also checks the job ID in ComfyUI history, measures that wait separately and hashes decoded frames. Compute medians within each mode, sum independent video durations and calculate percentages before rounding. The comparisons describe these particular prompts, arrival times and machines.
+
+### Image and reply pairs
+
+Use the Qwen3.5-35B-A3B Q6_K GGUF and point `QWEN_MODELS` to the directory containing the [four pinned ComfyUI files](../../workflows/qwen-models.json). The [benchmark client](../../maintainer/src/compare/overlap.rs) checks the model hashes and submits a [640 × 512 still life](../../workflows/qwen.json) to its own local ComfyUI process. It disables custom nodes, CUDA malloc, dynamic VRAM, pinned memory and asynchronous offload. It leaves conditioning cached and requires all eight sampling steps for each new seed.
+
+```bash
+for mode in native pressure managed pressure-equal; do
+    "$lab" overlap "$mode" "$KIT" "$SERVER" "$GGUF" "$COMFY_PYTHON" "$COMFY_MAIN" "$QWEN_MODELS" > "image-$mode.json" || exit 1
+done
+```
+
+llama.cpp uses six CPU threads, 39 host expert layers, one 4,096-token slot and 256-token batches and microbatches. Each completion uses temperature zero, seed 42 and no prompt cache. The `pressure` run gives llama.cpp high priority. The `pressure-equal` run loads the same worker and leaves both apps at normal priority. The `managed` run uses the reservation policy. All three modes are opt-in.
+
+Each launch excludes one warm-up pair. Run seeds 710–713 sequentially, repeat them with overlap, then run 720–723 with overlap first and sequentially second. Use the same question for both runs of each seed. For the sequential control, wait for ComfyUI’s success event before asking. For overlap, send the question on that job’s execution-start event. Time each pair from image submission until **both** outputs finish. Check the job history and hash the decoded pixels, reply text and token IDs outside the timed interval.
 
 ### Full video and review
 

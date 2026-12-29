@@ -1,0 +1,437 @@
+{
+  "direct": {
+    "inputs": {
+      "gguf": "56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a",
+      "graph": "85cd5480810b56615bfebdaf708fc4d0b7f5e5230a8ad4b606bfb666ac428f7a",
+      "launcher": "878a29c04350baa0b5df0d6908173527c234df1002ee368098e1a8497ff10081",
+      "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336",
+      "models": "f5c6f2c333557b0a420c138c16eff3bf77ad615bd07bb66e0bf09cdb69cd5dcc"
+    },
+    "manifest": "6de5e970a5f8b5aba05ba853f3306794aac5b33915af5acea5982ce22e619a91",
+    "mode": "native",
+    "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+    "runs": [
+      {"image_us":2942358,"overlap":false,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,624045],[2,920676],[3,1233159],[4,1548103],[5,1860370],[6,2174619],[7,2489236],[8,2802664]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":2457395,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":2942359},
+      {"image_us":2921532,"overlap":false,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,588678],[2,886894],[3,1204671],[4,1515032],[5,1831379],[6,2140347],[7,2456583],[8,2769370]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":2252335,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":2921533},
+      {"image_us":2963581,"overlap":false,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,597365],[2,936266],[3,1251168],[4,1568689],[5,1882032],[6,2193178],[7,2509524],[8,2823459]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":2103282,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":2963582},
+      {"image_us":3051711,"overlap":false,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,567146],[2,866193],[3,1180438],[4,1494597],[5,1808813],[6,2124656],[7,2440394],[8,2749986]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":2249489,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":3051711},
+      {"image_us":3842448,"overlap":true,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,610996],[2,1005869],[3,1461030],[4,1917922],[5,2369365],[6,2827573],[7,3285567],[8,3707545]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":3641958,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":8309},
+      {"image_us":4037563,"overlap":true,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,634826],[2,1070455],[3,1520109],[4,1969886],[5,2432810],[6,2887036],[7,3344482],[8,3700935]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":3474018,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":10150},
+      {"image_us":4131396,"overlap":true,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,699845],[2,1201838],[3,1679614],[4,2136774],[5,2641529],[6,3140065],[7,3602327],[8,3976629]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":3474079,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":8298},
+      {"image_us":4066500,"overlap":true,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,662146],[2,1147900],[3,1648821],[4,2157479],[5,2674407],[6,3131791],[7,3583359],[8,3915680]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":3631336,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":10500},
+      {"image_us":3770198,"overlap":true,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,659419],[2,1092376],[3,1548622],[4,1998388],[5,2453620],[6,2914056],[7,3303749],[8,3616532]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":3172469,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":9399},
+      {"image_us":3907366,"overlap":true,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,682407],[2,1117892],[3,1616008],[4,2075036],[5,2524254],[6,2998263],[7,3426180],[8,3758890]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":3182459,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":7096},
+      {"image_us":3965102,"overlap":true,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,778805],[2,1219554],[3,1699567],[4,2151435],[5,2606567],[6,3069595],[7,3479419],[8,3819184]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":3222969,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":11902},
+      {"image_us":4306182,"overlap":true,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,771284],[2,1205067],[3,1661157],[4,2159489],[5,2654827],[6,3158706],[7,3605759],[8,3931368]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":3474178,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":29810},
+      {"image_us":2914712,"overlap":false,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,538491],[2,849743],[3,1205944],[4,1518636],[5,1833118],[6,2146747],[7,2460594],[8,2771987]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":1891074,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":2914713},
+      {"image_us":2909398,"overlap":false,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,580082],[2,879109],[3,1192600],[4,1505528],[5,1819245],[6,2142869],[7,2462212],[8,2771765]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":1837667,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":2909399},
+      {"image_us":2913237,"overlap":false,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,586437],[2,891290],[3,1198544],[4,1511423],[5,1828876],[6,2142220],[7,2453678],[8,2767753]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":1906534,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":2913238},
+      {"image_us":2898890,"overlap":false,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,574000],[2,868585],[3,1188309],[4,1499643],[5,1816119],[6,2126354],[7,2442309],[8,2753407]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":1981804,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":2898891}
+    ],
+    "steps": [
+      [],
+      []
+    ]
+  },
+  "paced": {
+    "inputs": {
+      "gguf": "56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a",
+      "graph": "85cd5480810b56615bfebdaf708fc4d0b7f5e5230a8ad4b606bfb666ac428f7a",
+      "launcher": "878a29c04350baa0b5df0d6908173527c234df1002ee368098e1a8497ff10081",
+      "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336",
+      "models": "f5c6f2c333557b0a420c138c16eff3bf77ad615bd07bb66e0bf09cdb69cd5dcc"
+    },
+    "manifest": "6de5e970a5f8b5aba05ba853f3306794aac5b33915af5acea5982ce22e619a91",
+    "mode": "pressure",
+    "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+    "runs": [
+      {"image_us":3351900,"overlap":false,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,701455],[2,1057865],[3,1444567],[4,1830335],[5,2181473],[6,2526678],[7,2872401],[8,3219584]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":2352465,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":3351901},
+      {"image_us":3324673,"overlap":false,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,660895],[2,1010573],[3,1358397],[4,1748095],[5,2101338],[6,2460116],[7,2832052],[8,3199761]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":2153390,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":3324674},
+      {"image_us":3185856,"overlap":false,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,628188],[2,969092],[3,1308959],[4,1665429],[5,2017936],[6,2365629],[7,2708468],[8,3053816]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":2200487,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":3185856},
+      {"image_us":3623549,"overlap":false,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,743825],[2,1142632],[3,1489867],[4,1842933],[5,2211944],[6,2610551],[7,2976563],[8,3321150]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":2283980,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":3623550},
+      {"image_us":5525636,"overlap":true,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,3001000],[2,3338444],[3,3685907],[4,4024652],[5,4372211],[6,4708536],[7,5044398],[8,5390941]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":2373673,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":7047},
+      {"image_us":5448902,"overlap":true,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,2903716],[2,3248717],[3,3596549],[4,3940151],[5,4288946],[6,4632894],[7,4980009],[8,5320734]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":2250058,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":11875},
+      {"image_us":5383711,"overlap":true,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,2833237],[2,3180124],[3,3520120],[4,3868727],[5,4217265],[6,4555825],[7,4905700],[8,5256067]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":2181480,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":35169},
+      {"image_us":5556288,"overlap":true,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,2993899],[2,3341557],[3,3695128],[4,4045053],[5,4395690],[6,4738220],[7,5085081],[8,5431292]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":2316198,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":9038},
+      {"image_us":5280797,"overlap":true,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,2706711],[2,3052094],[3,3409321],[4,3749633],[5,4109127],[6,4451215],[7,4806476],[8,5154704]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":2063055,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":8100},
+      {"image_us":5170662,"overlap":true,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,2605559],[2,2950685],[3,3298354],[4,3649325],[5,4000364],[6,4339973],[7,4697110],[8,5040328]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":1957131,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":10328},
+      {"image_us":5190719,"overlap":true,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,2628221],[2,2973499],[3,3310303],[4,3654792],[5,4020369],[6,4372683],[7,4711275],[8,5059075]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":2033587,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":11231},
+      {"image_us":5594295,"overlap":true,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,2824933],[2,3184005],[3,3566019],[4,3945062],[5,4286418],[6,4638020],[7,4991861],[8,5339167]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":2092771,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":11951},
+      {"image_us":3150707,"overlap":false,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,579984],[2,927675],[3,1277328],[4,1626326],[5,1963471],[6,2312098],[7,2664251],[8,3013096]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":1936808,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":3150708},
+      {"image_us":3249496,"overlap":false,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,654562],[2,1007832],[3,1361007],[4,1706365],[5,2056935],[6,2413286],[7,2751942],[8,3108557]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":1867681,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":3249497},
+      {"image_us":3237897,"overlap":false,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,677672],[2,1028690],[3,1382193],[4,1727580],[5,2073209],[6,2422537],[7,2778683],[8,3113560]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":1923448,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":3237898},
+      {"image_us":3255408,"overlap":false,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,677428],[2,1029166],[3,1384662],[4,1736158],[5,2083509],[6,2429626],[7,2778767],[8,3127200]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":1989590,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":3255409}
+    ],
+    "steps": [
+      [
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 0,
+              "drains": 0,
+              "pending_probes": 0,
+              "waits": 0
+            },
+            "retained_bytes": 0,
+            "samples": 2352,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        },
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 2259634,
+              "drains": 634,
+              "pending_probes": 1013,
+              "waits": 1013
+            },
+            "retained_bytes": 0,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        }
+      ],
+      [
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 0,
+              "drains": 0,
+              "pending_probes": 0,
+              "waits": 0
+            },
+            "retained_bytes": 0,
+            "samples": 43316,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        },
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 4332,
+            "delay_us": 17636494,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 28956729,
+              "drains": 8511,
+              "pending_probes": 14340,
+              "waits": 13162
+            },
+            "retained_bytes": 0,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 4305
+          },
+          "state": "active",
+          "turns": 0
+        }
+      ]
+    ]
+  },
+  "managed": {
+    "inputs": {
+      "gguf": "56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a",
+      "graph": "85cd5480810b56615bfebdaf708fc4d0b7f5e5230a8ad4b606bfb666ac428f7a",
+      "launcher": "878a29c04350baa0b5df0d6908173527c234df1002ee368098e1a8497ff10081",
+      "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336",
+      "models": "f5c6f2c333557b0a420c138c16eff3bf77ad615bd07bb66e0bf09cdb69cd5dcc"
+    },
+    "manifest": "6de5e970a5f8b5aba05ba853f3306794aac5b33915af5acea5982ce22e619a91",
+    "mode": "managed",
+    "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+    "runs": [
+      {"image_us":5484902,"overlap":false,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,2927519],[2,3230160],[3,3541334],[4,3848872],[5,4161483],[6,4476120],[7,4787731],[8,5121616]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":2769617,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":5484903},
+      {"image_us":3321122,"overlap":false,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,994135],[2,1296717],[3,1607786],[4,1919359],[5,2225164],[6,2540927],[7,2846774],[8,3160792]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":2651194,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":3321123},
+      {"image_us":3544166,"overlap":false,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,1025040],[2,1326333],[3,1633651],[4,1944993],[5,2259536],[6,2567950],[7,2876919],[8,3193289]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":2532769,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":3544167},
+      {"image_us":67972500,"overlap":false,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,693324],[2,9164955],[3,18144601],[4,27125956],[5,36080751],[6,45036736],[7,54021287],[8,63024288]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":2887049,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":67972501},
+      {"image_us":6879424,"overlap":true,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,999616],[2,1499118],[3,1810107],[4,2136237],[5,5559867],[6,6096806],[7,6411857],[8,6746773]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":4680917,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":407621},
+      {"image_us":6258353,"overlap":true,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,3499155],[2,4196476],[3,4541210],[4,4861407],[5,5179416],[6,5490549],[7,5809702],[8,6118319]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":3117593,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":11249},
+      {"image_us":6001401,"overlap":true,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,3390703],[2,3948760],[3,4260970],[4,4572279],[5,4916134],[6,5233349],[7,5547669],[8,5860076]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":2628406,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":7955},
+      {"image_us":6777866,"overlap":true,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,3701895],[2,4409961],[3,4758298],[4,5088211],[5,5424072],[6,5758462],[7,6089749],[8,6434123]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":2872716,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":11313},
+      {"image_us":5961607,"overlap":true,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,3221785],[2,3952945],[3,4263902],[4,4572069],[5,4882753],[6,5200604],[7,5511025],[8,5823491]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":2412921,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":8278},
+      {"image_us":5685477,"overlap":true,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,3186386],[2,3667720],[3,3984920],[4,4290512],[5,4606892],[6,4920515],[7,5227525],[8,5545337]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":2382893,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":11747},
+      {"image_us":6307351,"overlap":true,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,3637939],[2,4304404],[3,4612033],[4,4923120],[5,5238429],[6,5545380],[7,5862629],[8,6172970]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":2356246,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":507783},
+      {"image_us":12027483,"overlap":true,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,3315217],[2,4814850],[3,5984337],[4,7169236],[5,8357126],[6,9529961],[7,10709059],[8,11878488]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":2486013,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":9099},
+      {"image_us":10737196,"overlap":false,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,2217169],[2,3378259],[3,4549469],[4,5723505],[5,6897628],[6,8071181],[7,9262127],[8,10470375]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":2324697,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":10737197},
+      {"image_us":11067442,"overlap":false,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,2384234],[2,3893240],[3,5061937],[4,6231312],[5,7399462],[6,8570218],[7,9741179],[8,10919116]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":2292672,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":11067442},
+      {"image_us":3859846,"overlap":false,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,1183050],[2,1853567],[3,2163213],[4,2472789],[5,2782497],[6,3091026],[7,3401728],[8,3709393]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":2266222,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":3859847},
+      {"image_us":3592870,"overlap":false,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,1039306],[2,1335366],[3,1644659],[4,1955556],[5,2264333],[6,2574900],[7,2884701],[8,3194186]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":2331855,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":3592871}
+    ],
+    "steps": [
+      [
+        {
+          "admission": {
+            "conflicts": 0,
+            "deferred": 0,
+            "grants": 1,
+            "growth": 0,
+            "peak_bytes": 4799856640,
+            "policy": "elastic",
+            "preflights": 0,
+            "reason": "sampling",
+            "reserved_bytes": 0
+          },
+          "memory_owner": null,
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "managed",
+            "retained_bytes": 0,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 2
+        },
+        {
+          "admission": {
+            "conflicts": 0,
+            "deferred": 0,
+            "grants": 1,
+            "growth": 0,
+            "peak_bytes": 17276534784,
+            "policy": "elastic",
+            "preflights": 1,
+            "reason": "recheck",
+            "reserved_bytes": 0
+          },
+          "memory_owner": null,
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "managed",
+            "retained_bytes": 0,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "parked",
+          "turns": 1
+        }
+      ],
+      [
+        {
+          "admission": {
+            "conflicts": 0,
+            "deferred": 0,
+            "grants": 1,
+            "growth": 0,
+            "peak_bytes": 4816633856,
+            "policy": "elastic",
+            "preflights": 0,
+            "reason": "unstable",
+            "reserved_bytes": 0
+          },
+          "memory_owner": null,
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "managed",
+            "retained_bytes": 47563407360,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 18
+        },
+        {
+          "admission": {
+            "conflicts": 0,
+            "deferred": 0,
+            "grants": 1,
+            "growth": 0,
+            "peak_bytes": 17276534784,
+            "policy": "elastic",
+            "preflights": 1,
+            "reason": "recheck",
+            "reserved_bytes": 0
+          },
+          "memory_owner": null,
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "managed",
+            "retained_bytes": 274015977472,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "parked",
+          "turns": 17
+        }
+      ]
+    ]
+  },
+  "equal": {
+    "inputs": {
+      "gguf": "56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a",
+      "graph": "85cd5480810b56615bfebdaf708fc4d0b7f5e5230a8ad4b606bfb666ac428f7a",
+      "launcher": "878a29c04350baa0b5df0d6908173527c234df1002ee368098e1a8497ff10081",
+      "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336",
+      "models": "f5c6f2c333557b0a420c138c16eff3bf77ad615bd07bb66e0bf09cdb69cd5dcc"
+    },
+    "manifest": "6de5e970a5f8b5aba05ba853f3306794aac5b33915af5acea5982ce22e619a91",
+    "mode": "pressure",
+    "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+    "runs": [
+      {"image_us":2898389,"overlap":false,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,599969],[2,894972],[3,1204443],[4,1514556],[5,1823810],[6,2133124],[7,2442889],[8,2751088]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":2304479,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":2898390},
+      {"image_us":2966167,"overlap":false,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,506883],[2,800819],[3,1110564],[4,1419157],[5,1727796],[6,2036875],[7,2345145],[8,2654393]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":2103403,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":2966167},
+      {"image_us":2802778,"overlap":false,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,514158],[2,808005],[3,1117400],[4,1425227],[5,1733937],[6,2043333],[7,2352369],[8,2661296]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":2025191,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":2802779},
+      {"image_us":2803516,"overlap":false,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,505447],[2,801492],[3,1111290],[4,1421208],[5,1729991],[6,2038601],[7,2347261],[8,2655305]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":2186537,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":2803517},
+      {"image_us":3590042,"overlap":true,"pixels_sha256":"6806ed169fd7d890bb877f79a3476211b4b9facbd13c7638ca1a0ea5ea696a2a","progress_us":[[1,594343],[2,949325],[3,1357796],[4,1766525],[5,2179718],[6,2590897],[7,3003668],[8,3412358]],"prompt_sha256":"fb7dc4baea7f5620cfcfb387f3f0dbe0ab6a98177d47a6f01d8af5eedfa3dcd7","reply":{"done_us":3896412,"ids_sha256":"1a0ec680866e871b85ec759ffde36ceefda5534e2182b7d41ec5f570f4b4b048","text_sha256":"377f72449de206268097cfdbb39557ef6e34becd95b94368d61b5a294ebd9b15","tokens":64},"seed":710,"sent_us":7088},
+      {"image_us":3612245,"overlap":true,"pixels_sha256":"a2cb13c583b5e194ad6392c17d3f74e3bbe181f7ece47577eecb3c570cda517b","progress_us":[[1,599886],[2,975263],[3,1385999],[4,1799607],[5,2207350],[6,2617789],[7,3028705],[8,3437573]],"prompt_sha256":"3ea36f0f19a246f3276c11cd22d8f7f2f0e97174bcff9c45c061580f880b0ff8","reply":{"done_us":3830888,"ids_sha256":"a5483e3c0f2ceda01a53f409780aa083e5d08057fdf3d7f4e4866a07c2844ba4","text_sha256":"11cd71553cf4de16f1ec9652a84cd72aae122306f4e1e811be3eaf1dd13be1e1","tokens":64},"seed":711,"sent_us":7219},
+      {"image_us":3636730,"overlap":true,"pixels_sha256":"390ef8376dc38a33806cc659a32836f9ddd56eda46a753757e7f26709e0be69f","progress_us":[[1,605659],[2,987815],[3,1407555],[4,1819128],[5,2230852],[6,2638524],[7,3049593],[8,3461560]],"prompt_sha256":"2f44720c54425550685c053dede18fab50230849c1c9fa4ad14a7e54a2e07412","reply":{"done_us":3797799,"ids_sha256":"55224eab56101c0f4ec7efd3db84463adb43ed5479ecda0a765ee5fd4b4c3e24","text_sha256":"555a6a99fc508dde06eaa19a6774809b882ff2e60a8a7e5383e8e88a6fada34d","tokens":64},"seed":712,"sent_us":7209},
+      {"image_us":3679777,"overlap":true,"pixels_sha256":"2d43026089842cac1bf8b63a58cfefd81202999149220ba5631e063b5cbd6602","progress_us":[[1,648687],[2,1029016],[3,1440641],[4,1851633],[5,2261953],[6,2674390],[7,3087479],[8,3495818]],"prompt_sha256":"856a959aace3c74ff3f77d884a462bbef8e3eb3ecbc185c240638c171ee8edee","reply":{"done_us":3914449,"ids_sha256":"8b6127842a25f48447f2fbc6a82cb85c75ea9dc36d26aa2f2d404a927ca09460","text_sha256":"d5520c13e2c271023b6a5cdce6d5ae48530834a68286bdcea748f50d78769a76","tokens":64},"seed":713,"sent_us":7584},
+      {"image_us":3610918,"overlap":true,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,590939],[2,980102],[3,1391917],[4,1800463],[5,2215886],[6,2623366],[7,3031529],[8,3442696]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":3660462,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":7058},
+      {"image_us":3819347,"overlap":true,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,623650],[2,1009846],[3,1418436],[4,1832794],[5,2240547],[6,2652784],[7,3063331],[8,3477184]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":3622974,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":11461},
+      {"image_us":3649934,"overlap":true,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,608045],[2,1001644],[3,1405717],[4,1822194],[5,2235418],[6,2646676],[7,3055428],[8,3465853]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":3643739,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":7152},
+      {"image_us":3658851,"overlap":true,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,593300],[2,996774],[3,1425237],[4,1838102],[5,2248994],[6,2658979],[7,3069682],[8,3482691]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":3711059,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":10833},
+      {"image_us":2801081,"overlap":false,"pixels_sha256":"89e9ebfeae5d618f12a3e4157149d52cdf787d0af88842e8e68170212407a78c","progress_us":[[1,515063],[2,810290],[3,1120068],[4,1430083],[5,1739890],[6,2049131],[7,2360507],[8,2668660]],"prompt_sha256":"4c043fc57d06682bc6e217dc353cc7b7aa21e29ff4386c1a3037a8af46b1864c","reply":{"done_us":1926036,"ids_sha256":"c90749a326b84142047cc6420ce3ec317669f8caeabff7c2fd153ce0e93dcc4e","text_sha256":"6a3376d8c0ef33576c672aa3685e720b7a0b5e00838911b806ae4d40a6748f2b","tokens":64},"seed":720,"sent_us":2801082},
+      {"image_us":2849473,"overlap":false,"pixels_sha256":"5deee3f5946d3eb196effc6c7ef6142fe55faf818eae3d7b3fadd10037b9de4b","progress_us":[[1,556253],[2,851007],[3,1159524],[4,1469854],[5,1778406],[6,2088699],[7,2398163],[8,2708515]],"prompt_sha256":"582d324d7098ea37472fa01c3e71a01a966bab6b022f1ad954c3405236a5a670","reply":{"done_us":1834479,"ids_sha256":"be95d470489755a3afaad3e1fe299e182ef5740f15ac8a4c901dced7659c8382","text_sha256":"99c16ec1ef01f8fbe6992bfe1f6252f4dd0c2c66771cd2b21dc74cdc30d5372a","tokens":64},"seed":721,"sent_us":2849474},
+      {"image_us":2877407,"overlap":false,"pixels_sha256":"ae2ad32844221eadb82769d30a21a0a12c24f289163cccd71a9d20d010afaa03","progress_us":[[1,571560],[2,866680],[3,1177004],[4,1486712],[5,1802758],[6,2121985],[7,2439437],[8,2753032]],"prompt_sha256":"ac634c1053ee10b8735d9b3d920f385423d15a62d292b09ad2a467405d3cb3b9","reply":{"done_us":1875223,"ids_sha256":"f06abbca826a4e073411faba2d0ccbfd80741c6b12d3a6d7cb92661c3228c48c","text_sha256":"d994d633037d0c32325f2f9d2e0b06d90865ea1e625eec792073c197f3a8441b","tokens":64},"seed":722,"sent_us":2877408},
+      {"image_us":2897584,"overlap":false,"pixels_sha256":"0ecc4fbc19d0dba1de4d55188eef2aa0668869c00ee07751323c1b553ad0680d","progress_us":[[1,585419],[2,882155],[3,1193810],[4,1510207],[5,1817121],[6,2132633],[7,2439240],[8,2754715]],"prompt_sha256":"d7854ded949e491958128d940d440988fc42e39854be4ff175a1463f55595a78","reply":{"done_us":2005408,"ids_sha256":"95ddbeeacacf12ed16b7d62435796d54b167b427e3782fa1ab7bdded470a4b53","text_sha256":"cb48b7e13463e1ecc27f4b0240bea0bcb2f6f0d785be6ce47b380cb59906678f","tokens":64},"seed":723,"sent_us":2897584}
+    ],
+    "schedule": "pressure-equal",
+    "steps": [
+      [
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 0,
+              "drains": 0,
+              "pending_probes": 0,
+              "waits": 0
+            },
+            "retained_bytes": 0,
+            "samples": 2372,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        },
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 0,
+              "drains": 0,
+              "pending_probes": 0,
+              "waits": 0
+            },
+            "retained_bytes": 0,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        }
+      ],
+      [
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 0,
+              "drains": 0,
+              "pending_probes": 0,
+              "waits": 0
+            },
+            "retained_bytes": 0,
+            "samples": 43506,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        },
+        {
+          "admission": null,
+          "memory_owner": "driver",
+          "scheduling": {
+            "collisions": 0,
+            "delay_us": 0,
+            "early_bytes": 0,
+            "mode": "pressure",
+            "pressure": {
+              "delay_us": 0,
+              "drains": 0,
+              "pending_probes": 0,
+              "waits": 0
+            },
+            "retained_bytes": 0,
+            "samples": 0,
+            "slow_samples": 0,
+            "upload_offsets": 0,
+            "yields": 0
+          },
+          "state": "active",
+          "turns": 0
+        }
+      ]
+    ]
+  }
+}

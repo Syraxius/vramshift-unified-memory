@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) mod overlap;
 pub(crate) mod wan;
 
 #[derive(Clone, Copy)]
@@ -472,20 +473,21 @@ const RENDER_LIMIT: Duration = Duration::from_secs(600);
 
 // Keep reading the render socket while a request is streaming. If the
 // render wins the race, stop its clock before joining the reply worker.
-struct RenderTrace {
+struct RenderTrace<T> {
     steps: Vec<(u64, u128)>,
     success_us: u128,
-    interruption: Option<Interruption>,
+    interruption: Option<T>,
 }
 
-fn observe_render(
+// Trigger zero dispatches on execution_start. Positive values are sampler steps.
+fn observe_render<T: Send>(
     id: &str,
     total: u64,
     trigger: u64,
     start: Instant,
     mut receive: impl FnMut() -> Result<V>,
-    mut interrupt: Option<impl FnOnce() -> Result<Interruption> + Send>,
-) -> Result<RenderTrace> {
+    mut interrupt: Option<impl FnOnce() -> Result<T> + Send>,
+) -> Result<RenderTrace<T>> {
     thread::scope(|scope| {
         let mut pending = None;
         let mut steps = Vec::new();
@@ -502,6 +504,11 @@ fn observe_render(
                 continue;
             }
             match e["type"].as_str() {
+                Some("execution_start") if trigger == 0 => {
+                    if let Some(task) = interrupt.take() {
+                        pending = Some(scope.spawn(task));
+                    }
+                }
                 Some("execution_success") => break,
                 Some("execution_error" | "execution_interrupted") => {
                     bail!(
@@ -541,8 +548,10 @@ fn observe_render(
     })
 }
 
-fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: Prompt<'_>) -> Result<V> {
-    let total = check_graph(graph, "14", &[trigger])?;
+fn submit_render(
+    port: u16,
+    graph: &V,
+) -> Result<(tungstenite::WebSocket<TcpStream>, String, Instant)> {
     let queue = api(port, "queue", None)?;
     ensure!(queue["queue_running"] == json!([]) && queue["queue_pending"] == json!([]));
     let session = tempfile::Builder::new().prefix("pair").tempdir()?;
@@ -561,6 +570,13 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: Prompt<'_>
     )?;
     let id = submit["prompt_id"].as_str().context("Submission failed")?;
     ensure!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    Ok((ws, id.to_owned(), start))
+}
+
+fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: Prompt<'_>) -> Result<V> {
+    let total = check_graph(graph, "14", &[trigger])?;
+    let (mut ws, job, start) = submit_render(port, graph)?;
+    let id = job.as_str();
     eprintln!("Tracking {id}");
     let trace = observe_render(
         id,
@@ -930,6 +946,33 @@ pub fn run(args: &[&str]) -> Result<()> {
         "Decoded frames changed"
     );
     ensure!(matched, "Reply changed from warmup");
+    Ok(())
+}
+
+#[test]
+fn start_trigger_requires_the_matching_comfyui_job() -> Result<()> {
+    for match_start in [false, true] {
+        let mut events = [
+            json!({"type":"execution_start","data":{"prompt_id":"other"}}),
+            json!({"type":"execution_start","data":{"prompt_id":if match_start {"job"} else {"other"}}}),
+            json!({"type":"progress","data":{"prompt_id":"job","node":"14","max":1,"value":1}}),
+            json!({"type":"execution_success","data":{"prompt_id":"job"}}),
+        ].into_iter();
+        let fired = std::sync::atomic::AtomicBool::new(false);
+        let result = observe_render(
+            "job",
+            1,
+            0,
+            Instant::now(),
+            || events.next().context("Missing completion"),
+            Some(|| {
+                fired.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            }),
+        );
+        assert_eq!(result.is_ok(), match_start);
+        assert_eq!(fired.into_inner(), match_start);
+    }
     Ok(())
 }
 

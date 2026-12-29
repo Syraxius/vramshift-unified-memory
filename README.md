@@ -15,6 +15,7 @@
 
 - **Run more models on the GPU you own.** We kept [Qwen4 35B and Qwen3 4B](#two-llms-on-an-8-gb-laptop-gpu) online together on a laptop with an **8&nbsp;GB RTX&nbsp;4070**. The model files totaled **36.9&nbsp;GB on disk**.
 - **Keep your agent responsive.** During [short ComfyUI video renders](#faster-replies-during-video-generation), opt-in scheduling cut median reply time by **51% on Linux** and **47% on Windows**.
+- **Finish independent jobs sooner.** On one RTX 4090, [running ComfyUI and llama.cpp together](#images-and-replies-in-parallel) took **22.5% less time** than running the same jobs in sequence.
 
 **[Agent setup](#setup-with-an-agent)** · **[Windows&nbsp;.exe](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/VRAMShift-Setup-x64.exe)** · **[Linux&nbsp;.deb](https://github.com/Syraxius/vramshift-unified-memory/releases/download/v1.0.0-alpha.2/vramshift-linux-amd64.deb)** · [Benchmarks](#benchmarks)
 
@@ -97,6 +98,14 @@ When both apps can run together, [opt-in pacing](docs/experiments/65-release.md#
 Even with the LLM answering mid-render, total time for the four videos **fell 5% on Windows** and was nearly unchanged on Linux (+0.1%).
 
 [Windows results](docs/experiments/65-release.md#windows-on-24-gb) · [Linux results](docs/experiments/65-release.md#linux-on-8-gb) · [32K context](docs/experiments/65-release.md#large-context) · [480p test and output differences](docs/experiments/65-release.md#the-33-frame-video)
+
+### Images and replies in parallel
+
+While ComfyUI renders one shot, your LLM can draft the next prompt. On a Windows RTX 4090, we paired eight Qwen Image 2.1 renders with eight independent Qwen3.5 35B requests. We timed each pair until we had **both the image and the full reply**.
+
+With opt-in scheduling and both apps at equal priority, starting each pair together cut the total from **39.16 s to 30.33 s**. All eight pairs finished sooner, with identical pixels, text and token IDs. Direct Windows also benefited from overlap, going from 40.20 s to 32.03 s.
+
+[Compare equal priority, LLM priority and managed reservations](docs/experiments/65-release.md#image-generation-and-an-independent-reply)
 
 ### Two simultaneous requests, both answers in 28% less time
 

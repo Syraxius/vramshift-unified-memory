@@ -63,6 +63,7 @@ fn main() -> Result<()> {
             blocks::run(Path::new(ptx), Path::new(model), depth.parse()?)
         }
         ["compare", args @ ..] => compare::run(args),
+        ["overlap", args @ ..] => compare::overlap::run(args),
         ["paired", path] => {
             println!("{}", paired::summarize(&read(Path::new(path))?)?);
             Ok(())

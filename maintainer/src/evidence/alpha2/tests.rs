@@ -31,6 +31,56 @@ fn reject_unpaired_policy_changes_and_incomplete_runs() -> Result<()> {
 }
 
 #[test]
+fn overlap_replay_requires_both_outputs_and_a_real_sequential_control() -> Result<()> {
+    let original: V = serde_json::from_str(include_str!(
+        "../../../../evidence/alpha2/windows-overlap.json"
+    ))?;
+    let report = overlap::replay(&original)?;
+    let result = &report["equal"];
+    assert_eq!(result["faster_pairs"], 8);
+    assert_eq!(result["pairs_with_sampling_progress_during_reply"], 8);
+    let readme = include_str!("../../../../README.md");
+    let seconds = |arm: &str, key: &str| report[arm][key].as_f64().unwrap() / 1e6;
+    for arm in ["direct", "equal"] {
+        for key in ["serial_us", "overlap_us"] {
+            let duration = format!("{:.2} s", seconds(arm, key));
+            assert!(
+                readme.contains(&duration),
+                "Stale image comparison, expected {duration}"
+            );
+        }
+    }
+    let saved = result["percent_saved"].as_f64().unwrap();
+    assert!(readme.contains(&format!("{saved:.1}% less time")));
+    for path in [
+        "/direct/runs/0/sent_us",
+        "/paced/runs/5/progress_us/4",
+        "/paced/runs/8/reply/ids_sha256",
+        "/direct/runs/10/pixels_sha256",
+        "/direct/runs/1/prompt_sha256",
+        "/paced/runs/9/reply/done_us",
+        "/paced/runs/6/overlap",
+        "/paced/runs/12/seed",
+    ] {
+        let mut altered = original.clone();
+        *altered.pointer_mut(path).context("Missing field")? = V::Null;
+        assert!(overlap::replay(&altered).is_err(), "{path}");
+    }
+    let mut early = original.clone();
+    early["direct"]["runs"][0]["sent_us"] = json!(1);
+    assert!(overlap::replay(&early).is_err());
+    let mut late = original;
+    late["direct"]["runs"][4]["reply"]["done_us"] = json!(100_000_000);
+    assert!(
+        overlap::replay(&late)?["direct"]["overlap_us"]
+            .as_u64()
+            .unwrap()
+            > 100_000_000
+    );
+    Ok(())
+}
+
+#[test]
 fn release_charts_match_the_recorded_pairs() -> Result<()> {
     for (name, manifest, context, prompt, steps, places) in [
         ("linux-short", LINUX, "2048", 96, [6, 6, 6, 6], 3),

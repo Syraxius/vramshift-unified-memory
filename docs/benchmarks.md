@@ -8,6 +8,7 @@
 | --- | --- |
 | Switch between a large and a small LLM on an 8 GB laptop | [Basalt and llama.cpp, including process identity and GPU turns](experiments/65-release.md#two-live-model-servers) |
 | Get a reply during a short video render | [Windows RTX 4090](experiments/65-release.md#windows-on-24-gb) · [Linux RTX 4070 Laptop](experiments/65-release.md#linux-on-8-gb) |
+| Finish a render and an independent LLM reply | [Eight image and reply pairs, sequential and overlapping](experiments/65-release.md#image-generation-and-an-independent-reply) |
 | Check the limits of a 480p render | [Glimmer 30B with Wan 14B, 33 frames](experiments/65-release.md#the-33-frame-video) |
 | Check one or two warm LLM servers | [Windows](experiments/65-release.md#warm-llm-servers) · [Linux](experiments/65-release.md#two-simultaneous-servers) |
 | Resume a 32K context on Linux | [CUDA Unified Memory with and without selective prefetch](experiments/65-release.md#large-context) |

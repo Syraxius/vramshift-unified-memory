@@ -16,6 +16,7 @@ vramshift-lab development tools
     MODE: native|current|adaptive|pool|elastic|priority|observe|once|driver|managed|pressure
     RENDER_OPTIONS: [--uvm [--recall]] [--review | --wan-480p REVIEW_FILE [--reserve-vram GiB]] [[--step N] --single|--single-static]
     See docs/experiments/65-release.md for the pinned Glimmer 480p workload.
+  overlap native|current|managed|pressure|pressure-equal KIT LLAMA_SERVER GGUF INTERPRETER MAIN QWEN_MODEL_DIR
   paired BALANCED_SERIES.json
   blocks VERIFIED_PTX QWEN3_4B_GGUF 1|8
   stack preview KIT GRAPH NODE COMMA_SEPARATED_STEPS LLM_PORT COMFY_PORT LLM_PID COMFY_PID

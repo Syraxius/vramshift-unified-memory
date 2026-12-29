@@ -1,6 +1,7 @@
 //! Check the downloaded kits separately from the earlier source experiments.
 //! Reject missing controls or unequal workloads before calculating a median.
 use super::*;
+mod overlap;
 mod servers;
 #[cfg(test)]
 mod tests;
@@ -63,6 +64,22 @@ fn timing(m: &V, step: u64, full: bool) -> Result<(u64, u64)> {
     Ok((first, done))
 }
 
+fn pressure_waits(steps: &[V]) -> Result<(u64, u64)> {
+    ensure!(steps.len() == 2);
+    for step in steps {
+        ensure!(series(step)?.len() == 2);
+        for app in series(step)? {
+            ensure!(
+                app["turns"] == 0
+                    && app["memory_owner"] == "driver"
+                    && app["scheduling"]["mode"] == "pressure"
+            );
+        }
+    }
+    let waits = |i: usize| number(&steps[i][1]["scheduling"]["pressure"]["waits"]);
+    Ok((waits(0)?, waits(1)?))
+}
+
 fn check_mode(row: &V, arm: &str, uvm: bool) -> Result<()> {
     let steps = series(&row["steps"])?;
     ensure!(steps.len() == 2 && row["llm_uvm_requested"] == uvm);
@@ -73,10 +90,10 @@ fn check_mode(row: &V, arm: &str, uvm: bool) -> Result<()> {
         ensure!(row["mode"] == "native" && steps.iter().all(|s| s == &json!([])));
         return Ok(());
     }
-    for step in steps {
-        ensure!(series(step)?.len() == 2);
-    }
     if arm == "automatic" {
+        for step in steps {
+            ensure!(series(step)?.len() == 2);
+        }
         ensure!(row["mode"] == "current");
         for app in 0..2 {
             ensure!(number(&steps[1][app]["turns"])? > number(&steps[0][app]["turns"])?);
@@ -84,17 +101,8 @@ fn check_mode(row: &V, arm: &str, uvm: bool) -> Result<()> {
         return Ok(());
     }
     ensure!(matches!(arm, "paced" | "prefetch") && row["mode"] == "pressure");
-    for step in steps {
-        for app in series(step)? {
-            ensure!(
-                app["turns"] == 0
-                    && app["memory_owner"] == "driver"
-                    && app["scheduling"]["mode"] == "pressure"
-            );
-        }
-    }
-    let waits = |i: usize| number(&steps[i][1]["scheduling"]["pressure"]["waits"]);
-    ensure!(waits(1)? > waits(0)?, "No pacing during measured video");
+    let (before, after) = pressure_waits(steps)?;
+    ensure!(after > before, "No pacing during measured run");
     if uvm {
         ensure!(number(&steps[1][0]["scheduling"]["managed_allocations"])? > 0);
     }
@@ -291,6 +299,7 @@ pub(super) fn verify() -> Result<V> {
             "native", "managed",
         ],
     )?;
+    out["windows-overlap"] = overlap::replay(&load("windows-overlap")?)?;
     out["windows-480p"] = review(&load("windows-480p")?)?;
     out["linux-four-clients"] = servers::four_clients(&load("linux-four-clients")?)?;
     let modes = &["direct", "paced", "automatic"];

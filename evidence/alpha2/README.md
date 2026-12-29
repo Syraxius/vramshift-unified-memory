@@ -16,6 +16,7 @@ The command exits nonzero on an inconsistent record. Read the **`alpha2`** objec
 | --- | --- |
 | [Linux capacity](linux-capacity.json) | Launches with both model servers, the failed allocation from direct launches, and a separate llama.cpp auto-fit control |
 | [Linux](linux-pair.json) and [Windows](windows-pair.json) alternating servers | One direct reference and six alternating 16-token replies per platform |
+| [Windows image and reply pairs](windows-overlap.json) | The same eight tasks per schedule. For each pair, take the later of `image_us` and `sent_us + reply.done_us`, then sum those times. |
 | [Windows solo](windows-solo.json) and [Windows pair](windows-batch.json) | One or two warm 128-token replies. Keep the preparation time separate. |
 | [Linux resident pair](linux-resident.json) | Two servers replying at once, in direct, managed, managed, direct order |
 | [Linux Qwen3](linux-short.json) and [Windows Glimmer](windows-glimmer.json) | Four matched short-video pairs per GPU plus a separate automatic-sharing launch. These are the README chart inputs. |
@@ -29,6 +30,6 @@ The command exits nonzero on an inconsistent record. Read the **`alpha2`** objec
 The kit revision is `154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a`. The SHA-256 hashes of the extracted `manifest.json` files are `75714b02b3bd05d67da164000493af08b706d223eba645e02ab08799ee227449` on Linux and `6de5e970a5f8b5aba05ba853f3306794aac5b33915af5acea5982ce22e619a91` on Windows. A direct run records the reference kit for pairing. Its worker inventory is empty.
 
 - **Modes.** `direct` maps to `native`. `automatic` maps to `current`. Both `paced` and `prefetch` use `pressure`, with recall counters on the latter. The resident pair uses `managed`.
-- **Clocks.** Values with the `_us` suffix are microseconds. `sent_us` is relative to video submission. `first_us` and `done_us` are relative to the question. `total_us` on a render ends at the video success event, even when an answer arrives later. `history_us` includes the subsequent job-history lookup. The pair command reports milliseconds.
+- **Clocks.** Values with the `_us` suffix are microseconds. `sent_us` is relative to image or video submission. `first_us` and `done_us` are relative to the question. `total_us` on a render ends at the video success event, even when an answer arrives later. `history_us` includes the subsequent job-history lookup. The pair command reports milliseconds.
 - **Checks.** `matched` covers the reply against warm-up. For nine-frame jobs the client also requires decoded frames to match the uninterrupted control before emitting a record. The release checker compares those frame hashes between runs. A late or changed answer stays visible. A timeout has no inferred completion time.
 - **Scope.** The capacity and four-client records include observations from the launch scripts and error logs. The comparison client emits the other per-run measurements. No local paths, process IDs, prompts, replies or generated media are needed for replay.
