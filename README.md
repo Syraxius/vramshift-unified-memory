@@ -32,7 +32,7 @@ At **53%**, the LLM answers a question and ComfyUI resumes the same render. This
 
 ## Quick start
 
-**Free and open source.** VRAMShift leaves your NVIDIA driver, AI apps and model files untouched. You can [switch it off](docs/automatic.md#disable-or-exclude-an-app) or [uninstall it](docs/install.md#remove-vramshift) whenever you like.
+**Free and open source.** VRAMShift installs its own files and leaves your NVIDIA driver, AI apps and models untouched. To go back to your original setup, [switch it off](docs/automatic.md#disable-or-exclude-an-app) or [uninstall it](docs/install.md#remove-vramshift), then reopen your apps.
 
 ### Setup with an agent
 

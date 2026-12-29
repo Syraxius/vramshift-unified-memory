@@ -65,7 +65,7 @@ For a per-user installation use the [portable Linux build](linux.md#launch-local
 
 ## Remove VRAMShift
 
-Your existing AI apps, model files and NVIDIA driver stay in place. To use your apps without sharing, you can simply [switch sharing off](automatic.md#disable-or-exclude-an-app) and restart them.
+VRAMShift installs its own files. Your NVIDIA driver, AI apps and models need no repair or reinstallation. To return to normal GPU handling, [switch sharing off](automatic.md#disable-or-exclude-an-app) and reopen your apps. Saved VRAMShift preferences and rollback copies can remain on disk.
 
 To remove the software, let GPU jobs finish, turn off **Applications → Automatic GPU sharing**, close the CUDA apps and quit VRAMShift. If you set up [SSH or boot services](linux.md#ssh-and-boot-services), undo those options before removing the Linux installation.
 
@@ -73,7 +73,7 @@ To remove the software, let GPU jobs finish, turn off **Applications → Automat
 - **Linux package** · Remove `vramshift` through your software manager or run `sudo apt remove vramshift`.
 - **Linux per-user install** · Run [`./install unlink`](linux.md#launch-local-servers) from the kit to remove its menu entry. To reclaim space, remove only the installed version folders and their `current` and `previous` links once you no longer need rollback. Their default location is `~/.local/share/vramshift/`.
 
-On Linux, [refresh your environment](linux.md#automatic-sharing) to clear the old CUDA paths.
+Before relaunching your apps, reopen any terminals or editors you use to start them. On Linux, [refresh your environment](linux.md#automatic-sharing) to clear the old CUDA paths.
 
 ## Verify a development download
 
