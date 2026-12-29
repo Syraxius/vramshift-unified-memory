@@ -1,5 +1,9 @@
 # Inference and GPU scheduling research
 
+**Release measurements.** Use [Experiment 65](experiments/65-release.md) for the v1.0.0-alpha.2 kits. It separates the short render from the 33-frame video and compares like-for-like scheduling options. Use the studies below for the history of each policy.
+
+## Earlier v1 experiments
+
 **Linux scheduling.** [Experiment 63](experiments/63-linux-scheduling.md) tests one submission policy with separate memory backends. It compares native execution, opt-in stream pacing, llama.cpp’s CUDA Unified Memory option and whole-process checkpointing on an 8 GiB laptop. [Experiment 64](experiments/64-linux-recall.md) isolates the effect of prefetching a heavily uploaded managed allocation when an interactive app returns to a busy GPU.
 
 **Work already submitted.** [Experiment 62](experiments/62-pressure.md) checks for unfinished work on the renderer’s CUDA stream before a question arrives. It compares direct Windows execution, the earlier pacing policy and a continuously replenished delay budget.
@@ -18,7 +22,7 @@ Run `vramshift-lab evidence` from the current source root to check the new recor
 
 Start with an oversized model, then measure the time to finish two jobs on the same card. The target is shorter end-to-end time on the same GPU with the same precision, inputs, output lengths and verified results. A 1.5–2× improvement is a research goal. Use measured numbers below for any performance claims.
 
-## Evidence for the README
+## Pre-v1 studies
 - [Windows development build](experiments/56-execution.md) passed the long-context vision check and verified the contents of a single allocation larger than VRAM across a handoff. With a fitting Qwen3 4B, median total time for 18 replies was 14.12 s versus 14.08 s directly. Five concurrent pairs took 0.738 s versus 0.770 s directly and 0.738 s with the previous worker. The strongest result in this study is capacity. [Proof scope](execution.md)
 - [Windows alpha.6 release source](experiments/55-return-window.md#alpha6-source-build) leaves one eighth of spare space free for transient memory demands before deciding which whole mappings to keep. Across two fresh three-file pairs the median streaming gap fell from 3.00 s to 23 ms. The first token took 3.30 s versus 10.26 s directly.
 - [Alpha.6 candidate on Windows](experiments/55-return-window.md#alpha6-candidate) finished all four short questions and both outputs sooner than direct launches. With Qwen3.5 35B, earlier preparation of host storage reduced the median time including the reference run from 48.48 to 43.62 s. For the 7,223-token question, one long stall before the first token dominated the second trial.

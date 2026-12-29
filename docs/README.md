@@ -1,6 +1,6 @@
 # VRAMShift Unified Memory documentation
 
-**Building from source?** Start with [v1 architecture and migration](v1.md), [verification](verification.md) and [kit qualification](release.md). The experiment series documents earlier revisions.
+**Building from source?** Start with [v1 architecture and migration](v1.md), [verification](verification.md) and [kit qualification](release.md). [Release benchmarks](experiments/65-release.md) and [earlier experiments](experiments/README.md#earlier-experiments) are listed separately.
 
 [Project overview](../README.md) · [Supported configurations](../compatibility.json) · [Troubleshooting](troubleshooting.md)
 
@@ -12,9 +12,9 @@
 | --- | --- |
 | Trace an automatic CUDA call from admission to handoff | [Execution model and platform interfaces](execution.md) · [Controller loops and extension points](controller-refactor.md) · [Windows capacity and performance](experiments/56-execution.md) |
 | Let a local LLM orchestrate image and video generation on one GPU | [Local agent workflow](local-agent.md) |
-| Check automatic sharing on a real workload | [Glimmer during image and video generation](experiments/55-return-window.md#alpha6-source-build) · [Windows alpha.5 with Glimmer and Wan](experiments/54-alpha5.md) · [Qwen and Wan on an 8 GB Linux laptop](experiments/52-agent-render.md) |
+| Check automatic sharing on a real workload | [Basalt, llama.cpp and ComfyUI on the release kits](experiments/65-release.md) · [Earlier Windows image test](experiments/55-return-window.md#alpha6-source-build) |
 | Explore automatic sharing experiments | [One server, two servers and a video interrupted by an LLM](experiments/38-automatic.md) · [Fixed-input experiment on Windows](experiments/39-fixed-input.md) |
-| Reproduce alpha.4 inference, concurrent jobs and memory results | [Published package tests](experiments/35-release.md) · [8 GiB Windows laptop](experiments/36-windows-laptop.md) · [Offline replay](v1.md#what-moved) |
+| Reproduce historical v0.1.0-alpha.4 tests | [Published package tests](experiments/35-release.md) · [8 GiB Windows laptop](experiments/36-windows-laptop.md) · [Offline replay](v1.md#what-moved) |
 | Run a local LLM while ComfyUI renders | [Quick start](../README.md#quick-start) and [desktop controls](../tray/README.md) |
 | Budget VRAM and CPU cores | [Shared launch planner](cli.md#plan-a-shared-launch) and [Linux and Windows tests](experiments/34-planning.md) |
 | Check whether two jobs finish sooner together | [Measured concurrency](experiments/33-concurrent.md) and [pair commands](cli.md#measured-concurrent-execution) |

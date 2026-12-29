@@ -1,5 +1,7 @@
 # Asking a local LLM a question while Wan renders
 
+> Archived v1 source experiment. The results below describe the build tested here. For the released scheduling policy see [v1.0.0-alpha.2 measurements](65-release.md).
+
 **Windows · RTX 4090 · 24 GiB · driver 621.47 · opt-in source build**
 
 **The full Glimmer answer arrived 4.69 seconds earlier.** With ComfyUI 0.49.0 and its default CUDA allocator, finishing the video took about 22 seconds either way. The time to start streaming went up. The difference in time to finish both jobs is smaller than the polling interval.

@@ -1,5 +1,7 @@
 # When should Linux pace a render or park a process?
 
+> Archived v1 source experiment. The results below describe the build tested here. See the [release repeat on the 8 GB laptop](65-release.md#linux-on-8-gb) for current timings.
+
 **RTX 4070 Laptop · 8 GiB · native Linux · single GPU · source builds based on v1.0.0-alpha.1**
 
 If both apps can already run together, a renderer can submit enough work to delay an interactive reply. On this laptop, pacing ComfyUI during sampling let Qwen3 4B finish a 128-token reply in **1.73 s instead of 3.53 s** at 2K context. All four videos also finished sooner. At 32K, the memory backend mattered more than the timing policy.
@@ -34,6 +36,8 @@ At 2K, a separate managed run also checkpointed both processes and took 18.42 s.
 [Experiment 64](64-linux-recall.md) follows up on the 32K driver-managed runs. It tests a prefetch decision separately from the scheduling and checkpoint decisions, including a 7,577-token prefill.
 
 ## Two resident servers
+
+> **Updated for v1.0.0-alpha.2.** The [release repeat with opt-in managed reservations](65-release.md#two-simultaneous-servers) finished both warm replies in 3.10 s on each launch. The 6.14 s observation below used the v1.0.0-alpha.1 default.
 
 Two Qwen3 4B servers reserved 8,192 and 512 context tokens. After warm-up and alternating requests, both answered simultaneously with 128 tokens. All replies matched. The timed interval ends when the slower server finishes.
 

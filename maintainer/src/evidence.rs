@@ -1,5 +1,6 @@
-//! Immutable artifacts from the pre-v1 lab. A hash covers provenance of the
-//! checked-in bytes only. Recompute selected claims from the original samples.
+//! Replay the release measurements alongside the historical studies.
+//! Archive hashes establish the integrity of the checked-in bytes.
+mod alpha2;
 mod live;
 mod optimization;
 mod residency;
@@ -167,7 +168,7 @@ pub fn verify() -> Result<()> {
     )?;
     println!(
         "{}",
-        json!({"archive_replay":optimization::replay()?,"residency":residency::verify()?,"v1":live::verify()?,"historical_files":count,"restart_rounds":rounds.len(),"agent":paired})
+        json!({"alpha2":alpha2::verify()?,"archive_replay":optimization::replay()?,"residency":residency::verify()?,"v1":live::verify()?,"historical_files":count,"restart_rounds":rounds.len(),"agent":paired})
     );
     Ok(())
 }

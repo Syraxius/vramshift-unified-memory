@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500" role="img" aria-labelledby="title desc">
-  <title id="title">Glimmer answers while Wan renders</title>
+  <title id="title">Archived experiment 62 · Glimmer answers while Wan renders</title>
   <desc id="desc">Direct Windows versus the opt-in VRAMShift scheduler. Across four matched runs, median first token fell from 842 to 122 ms, median 128-token reply from 10.15 to 2.96 seconds and total video time from 97.30 to 84.71 seconds.</desc>
   <!-- Experiment 62. Each pair starts at zero. Width = 570 × measured time / direct time, using unrounded microseconds. -->
   <rect width="900" height="500" rx="18" fill="#0e1e31"/>
@@ -39,6 +39,6 @@
       <text x="868" y="70" text-anchor="end" font-weight="700" fill="#59e6cd">84.71 s</text>
     </g>
     <text x="32" y="483" font-size="17" fill="#bcd0e5">4 matched runs per mode · Lower is faster · Each pair has its own scale</text>
-    <text x="868" y="483" font-size="17" font-weight="600" text-anchor="end" fill="#bcd0e5">v1 source · Opt-in</text>
+    <text x="868" y="483" font-size="17" font-weight="600" text-anchor="end" fill="#bcd0e5">Archived · Exp. 62 · Opt-in</text>
   </g>
 </svg>

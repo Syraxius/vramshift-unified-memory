@@ -1,5 +1,7 @@
 # Experiment 06 · Interrupting Qwen Image for Glimmer
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 19 December 2026 · Windows x64 · One RTX 4090 · One paired trial
 
 **Passed.** ComfyUI finished the original prompt after a higher-priority Glimmer request interrupted sampling. The interrupted and solo renders matched in all 327,680 RGBA pixels. The PNG files also matched byte for byte.

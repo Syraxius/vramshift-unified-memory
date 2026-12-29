@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="526" viewBox="0 0 420 526" role="img" aria-labelledby="title desc">
+  <title id="title">How fast can the LLM reply during a render?</title>
+  <desc id="desc">Median response time across four short video renders per mode. Qwen3 4B on Linux took 3.511 seconds directly and 1.735 with pacing. Glimmer 30B on Windows took 13.16 and 6.96 seconds.</desc>
+  <!-- Experiment 65. Bars start at zero and use unrounded medians. -->
+  <g font-family="Segoe UI, Arial, Liberation Sans, sans-serif">
+    <rect x="0" y="0" width="420" height="526" rx="18" fill="#0e1e31"/>
+    <text x="19" y="34" font-size="21" font-weight="700" fill="#f2f7ff">LLM replies during a video render</text>
+    <text x="19" y="60" font-size="16" font-weight="400" fill="#bcd0e5">Median 128-token reply · Opt-in pacing</text>
+    <rect x="19" y="79" width="382" height="1" rx="0" fill="#30465e"/>
+    <text x="19" y="109" font-size="17" font-weight="700" fill="#f2f7ff">Linux · RTX 4070 Laptop · 8 GB</text>
+    <text x="19" y="133" font-size="16" font-weight="400" fill="#bcd0e5">Qwen3 4B + Wan 1.3B</text>
+    <text x="401" y="133" font-size="16" font-weight="700" fill="#59e6cd" text-anchor="end">51% less time</text>
+    <text x="19" y="167" font-size="16" font-weight="400" fill="#f2f7ff">Direct</text>
+    <rect x="127" y="151" width="180" height="20" rx="5" fill="#192e45"/>
+    <rect x="127" y="151" width="180" height="20" rx="5" fill="#82b5ff"/>
+    <text x="401" y="167" font-size="17" font-weight="700" fill="#f2f7ff" text-anchor="end">3.511 s</text>
+    <text x="19" y="202" font-size="16" font-weight="700" fill="#59e6cd">VRAMShift</text>
+    <rect x="127" y="186" width="180" height="20" rx="5" fill="#192e45"/>
+    <rect x="127" y="186" width="88.95" height="20" rx="5" fill="#59e6cd"/>
+    <text x="401" y="202" font-size="17" font-weight="700" fill="#59e6cd" text-anchor="end">1.735 s</text>
+    <text x="19" y="236" font-size="15.5" font-weight="400" fill="#bcd0e5">Four videos combined   ·   48.25 s  →  48.31 s</text>
+    <rect x="19" y="271" width="382" height="1" rx="0" fill="#30465e"/>
+    <text x="19" y="301" font-size="17" font-weight="700" fill="#f2f7ff">Windows · RTX 4090 · 24 GB</text>
+    <text x="19" y="325" font-size="16" font-weight="400" fill="#bcd0e5">Glimmer 30B + Wan 14B</text>
+    <text x="401" y="325" font-size="16" font-weight="700" fill="#59e6cd" text-anchor="end">47% less time</text>
+    <text x="19" y="359" font-size="16" font-weight="400" fill="#f2f7ff">Direct</text>
+    <rect x="127" y="343" width="180" height="20" rx="5" fill="#192e45"/>
+    <rect x="127" y="343" width="180" height="20" rx="5" fill="#82b5ff"/>
+    <text x="401" y="359" font-size="17" font-weight="700" fill="#f2f7ff" text-anchor="end">13.16 s</text>
+    <text x="19" y="394" font-size="16" font-weight="700" fill="#59e6cd">VRAMShift</text>
+    <rect x="127" y="378" width="180" height="20" rx="5" fill="#192e45"/>
+    <rect x="127" y="378" width="95.26" height="20" rx="5" fill="#59e6cd"/>
+    <text x="401" y="394" font-size="17" font-weight="700" fill="#59e6cd" text-anchor="end">6.96 s</text>
+    <text x="19" y="428" font-size="15.5" font-weight="400" fill="#bcd0e5">Four videos combined   ·   102.89 s  →  97.75 s</text>
+    <rect x="19" y="462" width="382" height="1" rx="0" fill="#30465e"/>
+    <text x="19" y="487" font-size="15" font-weight="400" fill="#bcd0e5">v1.0.0-alpha.2 · Four runs per mode</text>
+    <text x="19" y="510" font-size="15" font-weight="400" fill="#bcd0e5">Each GPU has its own scale. Lower is faster.</text>
+  </g>
+</svg>

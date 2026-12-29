@@ -1,5 +1,7 @@
 # Experiment 52 · Four coding requests during a local video render
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved). The four-slot test used a pre-v1 worker. The [release follow-up](65-release.md#four-simultaneous-requests) completed both renders but failed exact warm-up reply equality.
+
 An 8 GiB RTX 4070 Laptop ran llama.cpp with Qwen3 4B and ComfyUI with Wan 2.1. The client sent four tasks at step 6 of 24. One request reviewed code, another proposed a patch, a third wrote tests and the fourth wrote documentation. This tests the inference behind parallel agent tasks. It leaves out editor, tool and orchestration time.
 
 ## When the LLM leaves too little VRAM for ComfyUI

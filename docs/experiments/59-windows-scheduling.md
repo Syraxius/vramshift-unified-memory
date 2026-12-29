@@ -1,5 +1,7 @@
 # Answering a question while video generation continues
 
+> Archived v1 source experiment. The results below describe the build tested here. For the released scheduling policy see [v1.0.0-alpha.2 measurements](65-release.md).
+
 **Windows 11 Pro build 26300 · NVIDIA RTX 4090 · 24 GiB · driver 621.47 · source experiment**
 
 ## What changed for the person waiting?

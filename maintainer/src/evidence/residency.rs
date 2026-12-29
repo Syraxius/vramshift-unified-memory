@@ -22,7 +22,7 @@ fn hashes(report: &V, key: &str) -> Result<Vec<V>> {
         .collect()
 }
 
-fn matching(rows: &[V], reference: &V, modes: &[&str]) -> Result<()> {
+pub(super) fn matching(rows: &[V], reference: &V, modes: &[&str]) -> Result<()> {
     ensure!(rows.len() == modes.len());
     let r = &reference["measurement"];
     let expected = hashes(r, "replies")?;

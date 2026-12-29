@@ -1,5 +1,7 @@
 # How much CUDA work should be ready?
 
+> Archived v1 source experiment. The results below describe the build tested here. For the released scheduling policy see [v1.0.0-alpha.2 measurements](65-release.md).
+
 **A short queue helped when the background producer also gave the next opening to the interactive process.** The effect depended on the length of each operation. A second process could respond much sooner during a chain of short matrix multiplies. During longer multiplies, most requests arrived and finished before the producer had another chance to act.
 
 This is a standalone Windows experiment. It uses two CUDA programs with their own contexts and a controlled request signal. It makes no changes to installed applications. The [earlier Glimmer and Wan comparison](59-windows-scheduling.md) measured real application requests. The times here are for matrix operations.

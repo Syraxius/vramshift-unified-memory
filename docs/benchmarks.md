@@ -1,12 +1,22 @@
 # GPU sharing benchmarks for local AI
 
-**Linux v1 source experiment · opt-in.** [Qwen3 4B during Wan 2.1](experiments/63-linux-scheduling.md) measured the first token, full reply and video separately. With a 2K context, the median reply took 1.73 s with stream pacing and 3.53 s directly. The same report tests 32K reservations with NVIDIA Unified Memory and with process checkpoints. A [follow-up on 32K reservations](experiments/64-linux-recall.md) measured the effect of selective prefetch. Median first-token latency fell from 1.055 to 0.531 s for a short question and from 3.412 to 3.227 s for a 7,577-token code review.
+## Release benchmarks
 
-**Windows v1 source experiment · opt-in.** [Glimmer 30B answered a question during a Wan 14B render](experiments/62-pressure.md). Across four matched runs on one RTX 4090, median time to the first token fell from **842 ms to 122 ms**. The four videos took **97.30 s directly and 84.71 s with VRAMShift**. Qwen3 4B replies also finished sooner, with little change in the total time for its videos.
+**[v1.0.0-alpha.2 · 29 December 2026](experiments/65-release.md)** · [Download](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v1.0.0-alpha.2) · [Raw measurements](../evidence/alpha2/)
 
-**Windows and Linux v1 source experiment · opt-in.** [Two warm llama.cpp servers](experiments/57-residency.md) generated 128 tokens each on an RTX 4070 Laptop and an RTX 4090. Both stayed resident with adaptive reservations. The study compares direct launches, fixed shares and adaptive shares, then measures a single server and a concurrent Wan render separately.
+| What do you want to do? | Where to start |
+| --- | --- |
+| Switch between a large and a small LLM on an 8 GB laptop | [Basalt and llama.cpp, including process identity and GPU turns](experiments/65-release.md#two-live-model-servers) |
+| Get a reply during a short video render | [Windows RTX 4090](experiments/65-release.md#windows-on-24-gb) · [Linux RTX 4070 Laptop](experiments/65-release.md#linux-on-8-gb) |
+| Check the limits of a 480p render | [Glimmer 30B with Wan 14B, 33 frames](experiments/65-release.md#the-33-frame-video) |
+| Check one or two warm LLM servers | [Windows](experiments/65-release.md#warm-llm-servers) · [Linux](experiments/65-release.md#two-simultaneous-servers) |
+| Resume a 32K context on Linux | [CUDA Unified Memory with and without selective prefetch](experiments/65-release.md#large-context) |
 
-Run `vramshift-lab evidence` from the current source root to check the new records and the historical archive. The older measurements and original reproduction commands below belong to the [pre-v1 checkout](v1.md#what-moved).
+Use the [release settings guide](experiments/65-release.md#which-setting-should-i-use) to distinguish the default memory handoff from opt-in pacing. Run `vramshift-lab evidence` from the checkout root to recompute the comparisons without a GPU.
+
+## Historical studies
+
+[Experiments 57–64](experiments/README.md#earlier-experiments) trace v1 development, including [adaptive reservations](experiments/57-residency.md), [Windows scheduling](experiments/62-pressure.md) and [Linux prefetch](experiments/64-linux-recall.md). The earlier studies use the [pre-v1 checkout](v1.md#what-moved). Their timings and failure reports apply to the builds shown there.
 
 Choose the question your machine needs to answer. Each study identifies the hardware, build, control and output checks. Times describe those workloads. A failure to allocate memory has no completion time.
 
@@ -29,6 +39,8 @@ Choose the question your machine needs to answer. Each study identifies the hard
 
 ## How to read the results
 
+The examples below use historical builds. [See the release results](#release-benchmarks) for the current comparison.
+
 Choose the comparison that answers your question. Use the same model, context, GPU offload, render settings and inputs across launch modes. Time both the first reply token and the last completed output. A faster reply can delay the image or video.
 
 | Question | Control and result | What changes the interpretation |
@@ -45,7 +57,7 @@ Choose the comparison that answers your question. Use the same model, context, G
 
 Use `vramshift-lab evidence` from the repository root to verify the archived bytes and recompute selected comparisons.
 
-For the [alpha.6 comparison](experiments/55-return-window.md#alpha6-source-build), read `automatic.return_window.alpha6_source` in the Windows report. Each task lists `direct` and `high` medians in milliseconds. The adjacent `alpha6_source_pairs` field gives the number of launch pairs per task. `alpha6_faster_pairs` counts how often VRAMShift was quicker for each metric across the ten pairs. It includes the standalone reply and first control after the reference render.
+For the archived [v0.1.0-alpha.6 comparison](experiments/55-return-window.md#alpha6-source-build), read `automatic.return_window.alpha6_source` in the Windows report. Each task lists `direct` and `high` medians in milliseconds. The adjacent `alpha6_source_pairs` field gives the number of launch pairs per task. `alpha6_faster_pairs` counts how often VRAMShift was quicker for each metric across the ten pairs. It includes the standalone reply and first control after the reference render.
 
 | Field | What the clock measures |
 | --- | --- |
@@ -67,7 +79,7 @@ The earlier Linux tests measured both image and video requests. [Responding soon
 
 ![Earlier CUDA Unified Memory comparison for Linux image and video jobs](media/unified-memory.svg)
 
-**29.18 seconds for three required LLM replies and a finished Qwen image.** In four Windows trials with the Performance configuration, llama.cpp and ComfyUI stayed running throughout. [Replay the measurements](../evidence/README.md) or [review the checks](experiments/18-word-check.md).
+**Pre-v1 · 29.18 seconds for three required LLM replies and a finished Qwen image.** In four Windows trials with the Performance configuration, llama.cpp and ComfyUI stayed running throughout. [Replay the measurements](../evidence/README.md) or [review the checks](experiments/18-word-check.md).
 
 **[Watch a 35-second handoff](media/handoff-4090.webm)** · [Raw events and timings](qualification.md) · [Compare approaches](choosing.md) · [Three LLM requests during one image](comparison.md)
 
@@ -91,6 +103,8 @@ On a Windows RTX 4090, [12 mid-render questions](experiments/33-concurrent.md) w
 
 ## Three replies and one image
 
+**Pre-v1 workflow.** This comparison uses the earlier launcher and a four-stage image job. For the current worker, see [release measurements](#release-benchmarks).
+
 On a 24 GiB RTX 4090, every method ran the same four two-step ComfyUI jobs and waited for the same short Glimmer reply at steps 2, 4 and 6. The clock ran from the first submission after warmup to the final image, including all three handoffs and any server restarts. The decoded pixels and replies matched across methods.
 
 | Method | Elapsed seconds per run | Mean | Original servers stayed running |
@@ -113,6 +127,8 @@ The [strengthened checks](experiments/18-word-check.md#replaying-accidental-chan
 
 ## Three questions during one render
 
+**Pre-v1 continuous image job.** The [release tests](experiments/65-release.md) use one question per video.
+
 The [test client](v1.md#what-moved) starts a timer at each sampler milestone in one continuous ComfyUI job. In the Performance runs it asks Glimmer immediately and the render pauses for each reply. In the queued control, the client records the same milestones, lets ComfyUI finish the image, then asks all three questions in order. Each timer stops at the first token of its own reply. The final column includes the image and all three complete replies.
 
 | When Glimmer answered | Step 2 (s) | Step 4 (s) | Step 6 (s) | All work done (s) |
@@ -129,6 +145,8 @@ The [test client](v1.md#what-moved) starts a timer at each sampler milestone in 
 [Raw requests and transfer counters](../evidence/windows-word-check-4090.json) · [Conservative on the earlier build](experiments/17-stream.md#three-interruptions-during-a-single-render) · [Reproduce both workflows](experiments/18-word-check.md#reproduce)
 
 ## Three live apps on one RTX 4090
+
+**Historical three-process test.** See [the release report](experiments/65-release.md) for the new two-process measurements.
 
 [Three Performance runs](experiments/24-three-performance.md) used the packaged Rust controller on the same desktop. They tracked time from the LLM request to its first token, the end of the reply and the next image step. All three apps stayed running. The first token took 1.20–1.25 seconds. A [separate trace](experiments/09-three-workers.md) with an earlier controller and different pinning settings parked up to 46.9 GiB in RAM.
 

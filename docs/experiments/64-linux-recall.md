@@ -1,5 +1,7 @@
 # How quickly can an interactive app return to a busy GPU?
 
+> Archived v1 source experiment. The results below describe the build tested here. See the [release repeat at 32K context](65-release.md#large-context) for current timings.
+
 **Native Linux · RTX 4070 Laptop · 8 GiB · Qwen3 4B and Wan 2.1 · 32K context · opt-in source build**
 
 [Experiment 63](63-linux-scheduling.md) exposed two costs that can look identical in a chat client. A process parked by the NVIDIA checkpoint API must wait for its own restore and often for the other app to be saved. A resident process using CUDA Unified Memory can also stall when its next kernel touches pages outside VRAM. This experiment isolates the second cost. The checkpoint counter stayed at zero for both processes throughout.

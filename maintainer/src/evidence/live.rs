@@ -58,7 +58,7 @@ fn completions<'a>(report: &'a V, kit: &V, context: u32) -> Result<&'a [V]> {
     ensure!(rows[0]["turns"] == json!([]));
     Ok(rows)
 }
-fn pair(report: &V, kit: &V, context: u32) -> Result<()> {
+pub(super) fn pair(report: &V, kit: &V, context: u32) -> Result<()> {
     let rows = completions(report, kit, context)?;
     ensure!(rows.len() == 7 && report["mode"].is_null());
     let mut turns = vec![];

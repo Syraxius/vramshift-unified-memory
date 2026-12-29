@@ -1,0 +1,504 @@
+{
+  "schema": 1,
+  "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+  "direct_render": [
+    {
+      "stage": "control",
+      "node": 5,
+      "exception": "RuntimeError"
+    },
+    {
+      "stage": "control",
+      "node": 5,
+      "exception": "RuntimeError"
+    },
+    {
+      "stage": "control",
+      "node": 5,
+      "exception": "RuntimeError",
+      "details": "VRAM grow failed: 2100297728 bytes"
+    }
+  ],
+  "direct_llm_only": [
+    [
+      "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108",
+      "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6",
+      "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5",
+      "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+    ],
+    [
+      "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108",
+      "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6",
+      "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5",
+      "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+    ],
+    [
+      "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108",
+      "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4",
+      "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5",
+      "650123dd950012d7be1991573884b04e75acbabe427d088f86958897d30f3fd4"
+    ],
+    [
+      "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108",
+      "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6",
+      "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5",
+      "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+    ]
+  ],
+  "automatic": [
+    {
+      "code_review": false,
+      "context": "32768",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "inputs": {
+        "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "graph": "e893ef18f848234ad72bd2431ef1d7d4add3ae1d084a5e693d273156dc2d1fc7",
+        "launcher": "8cb18467ba6cbe84a3f7eb41887b7cba552980a658b42c009b0a11989dce1c79",
+        "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336"
+      },
+      "interactive_priority": false,
+      "llm_uvm_requested": false,
+      "manifest": "75714b02b3bd05d67da164000493af08b706d223eba645e02ab08799ee227449",
+      "matched": false,
+      "measurement": {
+        "control_progress_us": [
+          [1,14954249],
+          [3,15214880],
+          [4,15379459],
+          [5,15540517],
+          [6,15686219],
+          [7,15840966],
+          [8,15995677],
+          [9,16151156],
+          [10,16311929],
+          [11,16468100],
+          [12,16624177],
+          [13,16779504],
+          [14,16935819],
+          [15,17091687],
+          [16,17246468],
+          [17,17403066],
+          [18,17559583],
+          [19,17715963],
+          [20,17872734],
+          [21,18028523],
+          [22,18185930],
+          [23,18341659],
+          [24,18609933]
+        ],
+        "control_us": 19541071,
+        "frames": [
+          "5660f63e05ce809c056c0b1f0bdb6406e8e357f9586663d0ade671d60273c670",
+          "16631d912dabfef1b659efaee5f23c45044aa8dd5b40b70687ddabbf8613ce9e",
+          "114ca63cc677fd30e3b8dae5f52dc4d15fd2aa2f8f537959535666160efe58b8",
+          "4b08d1045c49171a24ab9c4e20f60a2a40f49259e6075b38ad603b286351cb13",
+          "d9d1754c5b2fb4070d19f4b1ec06e5771827be0e3e3e63bc424b2f4d212dabfa",
+          "1f290af97a83d9cbe2d4ccba9b3047ed4b9f4c3cf2e5d3acff78f9a5ada1ef0c",
+          "df679b945af24a694d8f6c2b2280f97d10386e0953511d714515863678f3bd47",
+          "688d07b1f06be6fab637cdce958a2f9750f2b1712ad40696c34532bf448df736",
+          "5c6f3945dce5a3554deb6c72075db87651b9ccba49da98a604ed5eef56469747"
+        ],
+        "history_us": 24131356,
+        "progress_us": [
+          [1,10054005],
+          [3,10257081],
+          [4,10412288],
+          [5,10568948],
+          [6,10723099],
+          [7,20031723],
+          [8,20178562],
+          [9,20333746],
+          [10,20488730],
+          [11,20645101],
+          [12,20799270],
+          [13,20953483],
+          [14,21113233],
+          [15,21269808],
+          [16,21424816],
+          [17,21581982],
+          [18,21738040],
+          [19,21893279],
+          [20,22052656],
+          [21,22206851],
+          [22,22363265],
+          [23,22519056],
+          [24,22787524]
+        ],
+        "replied_during_render": true,
+        "replies": [
+          {
+            "done_us": 5291954,
+            "first_us": 3494377,
+            "longest_gap_us": 16192,
+            "prompt_tokens": 96,
+            "sha256": "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108"
+          },
+          {
+            "done_us": 5291989,
+            "first_us": 3494254,
+            "longest_gap_us": 16190,
+            "prompt_tokens": 97,
+            "sha256": "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6"
+          },
+          {
+            "done_us": 5292662,
+            "first_us": 3494239,
+            "longest_gap_us": 16177,
+            "prompt_tokens": 97,
+            "sha256": "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5"
+          },
+          {
+            "done_us": 5292893,
+            "first_us": 3494254,
+            "longest_gap_us": 16233,
+            "prompt_tokens": 93,
+            "sha256": "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+          }
+        ],
+        "sent_us": 10730232,
+        "total_us": 23545709,
+        "trigger_step": 6
+      },
+      "mode": "current",
+      "recall_requested": false,
+      "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+      "schema": 1,
+      "second_context": null,
+      "setup_us": 31890210,
+      "slots": "4",
+      "static_vram": false,
+      "steps": [
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 0,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "sampling",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "parked",
+            "turns": 1
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 0,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "sampling",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "active",
+            "turns": 1
+          }
+        ],
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 7661682688,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "oversize",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "parked",
+            "turns": 2
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 7831552000,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "oversize",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "active",
+            "turns": 2
+          }
+        ]
+      ],
+      "warmup": [
+        {
+          "done_us": 1980784,
+          "first_us": 154124,
+          "longest_gap_us": 30789,
+          "prompt_tokens": 96,
+          "sha256": "a5c14a325fa047fdcda3022ff6822ee471ec7fa9e4376735f475746772a2027d"
+        },
+        {
+          "done_us": 1950286,
+          "first_us": 86860,
+          "longest_gap_us": 67455,
+          "prompt_tokens": 97,
+          "sha256": "cee6949f95dbdb78533cb88eeebfadabdeaa9132162785eec81f7097309d4d63"
+        },
+        {
+          "done_us": 1950095,
+          "first_us": 87573,
+          "longest_gap_us": 67021,
+          "prompt_tokens": 97,
+          "sha256": "7d2a4a87327ca2a1093538d686d8578758aa7002b7e57889b95055cbdbe09d60"
+        },
+        {
+          "done_us": 1980798,
+          "first_us": 155482,
+          "longest_gap_us": 30350,
+          "prompt_tokens": 93,
+          "sha256": "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+        }
+      ],
+      "workload": "render"
+    },
+    {
+      "code_review": false,
+      "context": "32768",
+      "input_sha256": "62ee8dc856bb6aafd32dded2e161ed62e601cdd08ac6f40b77792ed8c6eea745",
+      "inputs": {
+        "gguf": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "graph": "e893ef18f848234ad72bd2431ef1d7d4add3ae1d084a5e693d273156dc2d1fc7",
+        "launcher": "8cb18467ba6cbe84a3f7eb41887b7cba552980a658b42c009b0a11989dce1c79",
+        "main": "cba888018d4538e87f7bd5ba6884ae8740f1fc1624550f27ef49a3dcb6072336"
+      },
+      "interactive_priority": false,
+      "llm_uvm_requested": false,
+      "manifest": "75714b02b3bd05d67da164000493af08b706d223eba645e02ab08799ee227449",
+      "matched": false,
+      "measurement": {
+        "control_progress_us": [
+          [1,14821778],
+          [3,15060085],
+          [4,15201105],
+          [5,15354678],
+          [6,15511110],
+          [7,15664539],
+          [8,15817976],
+          [9,15973081],
+          [10,16131398],
+          [11,16289130],
+          [12,16443568],
+          [13,16599175],
+          [14,16753914],
+          [15,16908970],
+          [16,17064878],
+          [17,17221326],
+          [18,17378390],
+          [19,17534412],
+          [20,17689114],
+          [21,17845029],
+          [22,18001778],
+          [23,18157498],
+          [24,18426932]
+        ],
+        "control_us": 19313603,
+        "frames": [
+          "5660f63e05ce809c056c0b1f0bdb6406e8e357f9586663d0ade671d60273c670",
+          "16631d912dabfef1b659efaee5f23c45044aa8dd5b40b70687ddabbf8613ce9e",
+          "114ca63cc677fd30e3b8dae5f52dc4d15fd2aa2f8f537959535666160efe58b8",
+          "4b08d1045c49171a24ab9c4e20f60a2a40f49259e6075b38ad603b286351cb13",
+          "d9d1754c5b2fb4070d19f4b1ec06e5771827be0e3e3e63bc424b2f4d212dabfa",
+          "1f290af97a83d9cbe2d4ccba9b3047ed4b9f4c3cf2e5d3acff78f9a5ada1ef0c",
+          "df679b945af24a694d8f6c2b2280f97d10386e0953511d714515863678f3bd47",
+          "688d07b1f06be6fab637cdce958a2f9750f2b1712ad40696c34532bf448df736",
+          "5c6f3945dce5a3554deb6c72075db87651b9ccba49da98a604ed5eef56469747"
+        ],
+        "history_us": 23551577,
+        "progress_us": [
+          [1,9367657],
+          [3,9580774],
+          [4,9739306],
+          [5,9894518],
+          [6,10063664],
+          [7,19549199],
+          [8,19685382],
+          [9,19837919],
+          [10,19989984],
+          [11,20141979],
+          [12,20293992],
+          [13,20449509],
+          [14,20609037],
+          [15,20768687],
+          [16,20925103],
+          [17,21080725],
+          [18,21236536],
+          [19,21391654],
+          [20,21551038],
+          [21,21704869],
+          [22,21860705],
+          [23,22016789],
+          [24,22318959]
+        ],
+        "replied_during_render": true,
+        "replies": [
+          {
+            "done_us": 5392957,
+            "first_us": 3587186,
+            "longest_gap_us": 16761,
+            "prompt_tokens": 96,
+            "sha256": "5fa7923a07859e4999b2898663c26c725fc16a8683efe87505c9144cb5c37108"
+          },
+          {
+            "done_us": 5392913,
+            "first_us": 3587050,
+            "longest_gap_us": 17741,
+            "prompt_tokens": 97,
+            "sha256": "a83e8209c3eef707ca6071b6c59fc5af377c041e49050cb72372281c9f5cd3a6"
+          },
+          {
+            "done_us": 5392837,
+            "first_us": 3587168,
+            "longest_gap_us": 17784,
+            "prompt_tokens": 97,
+            "sha256": "8716b50925439a58a0c701f7ffe6e33b1419f31f2c7ef86b94c59fe14a3c12d5"
+          },
+          {
+            "done_us": 5392789,
+            "first_us": 3587683,
+            "longest_gap_us": 17734,
+            "prompt_tokens": 93,
+            "sha256": "7316c8b2e7274a9e071a4dae47e99a6979cc30bc108ed68c15db0f9b367b4569"
+          }
+        ],
+        "sent_us": 10071093,
+        "total_us": 22979385,
+        "trigger_step": 6
+      },
+      "mode": "current",
+      "recall_requested": false,
+      "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+      "schema": 1,
+      "second_context": null,
+      "setup_us": 29041403,
+      "slots": "4",
+      "static_vram": false,
+      "steps": [
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 0,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "sampling",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "parked",
+            "turns": 1
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 0,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "sampling",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "active",
+            "turns": 1
+          }
+        ],
+        [
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 7661682688,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "oversize",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "parked",
+            "turns": 2
+          },
+          {
+            "admission": {
+              "conflicts": 0,
+              "deferred": 0,
+              "grants": 0,
+              "growth": 0,
+              "peak_bytes": 7865106432,
+              "policy": "fixed",
+              "preflights": 0,
+              "reason": "oversize",
+              "reserved_bytes": 0
+            },
+            "memory_owner": null,
+            "scheduling": null,
+            "state": "active",
+            "turns": 2
+          }
+        ]
+      ],
+      "warmup": [
+        {
+          "done_us": 1967112,
+          "first_us": 164775,
+          "longest_gap_us": 25425,
+          "prompt_tokens": 96,
+          "sha256": "a5c14a325fa047fdcda3022ff6822ee471ec7fa9e4376735f475746772a2027d"
+        },
+        {
+          "done_us": 1942104,
+          "first_us": 121162,
+          "longest_gap_us": 43851,
+          "prompt_tokens": 97,
+          "sha256": "fd9124e165192ff53bfb0fb86b32419f7447240593fd8525c227d173df06fcd4"
+        },
+        {
+          "done_us": 1941960,
+          "first_us": 121848,
+          "longest_gap_us": 43501,
+          "prompt_tokens": 97,
+          "sha256": "cf8b55426c04f5f5cefcb5b0e503301cd1f75eb23f91ebc89f0a7761a1790f3e"
+        },
+        {
+          "done_us": 1942699,
+          "first_us": 122788,
+          "longest_gap_us": 42718,
+          "prompt_tokens": 93,
+          "sha256": "1ed71cf9da603580ac60c2d973358140b5adea0c4508c99a062b422038383ff0"
+        }
+      ],
+      "workload": "render"
+    }
+  ]
+}

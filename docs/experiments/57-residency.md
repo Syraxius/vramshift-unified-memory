@@ -1,5 +1,7 @@
 # When can two CUDA applications stay on the GPU together?
 
+> Archived v1 source experiment. The results below describe the build tested here. For current measurements see [two resident servers on Linux](65-release.md#two-simultaneous-servers) and [one or two servers on Windows](65-release.md#warm-llm-servers).
+
 **27 December 2026 · v1 experiment · opt-in.** The default worker gives each process up to half the sharing budget. A server with a large context can exceed its half even when the other server needs very little. The experimental worker lets their reservations differ in size. In all 20 warm two-server comparisons, both workers were active with reservations before and after the timed requests. Neither turn counter changed.
 
 ![Two Qwen3 4B processes answering one prompt each, compared with direct llama.cpp and fixed shares](../media/resident-pair.svg)

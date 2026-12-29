@@ -1,5 +1,7 @@
 # When does giving the LLM a longer turn also help the renderer?
 
+> Archived v1 source experiment. The results below describe the build tested here. For the released scheduling policy see [v1.0.0-alpha.2 measurements](65-release.md).
+
 **Windows source experiment · RTX 4090, 24 GiB · Windows 11 build 26300.10251 · driver 621.47**
 
 **All eight replies finished sooner. Four also started sooner.** The eight interrupted renders took **142.83 → 134.17 s** in total, a 6.07% reduction. Glimmer accounted for most of the gain. This is a lab result on one PC. It leaves the installed policy unchanged.

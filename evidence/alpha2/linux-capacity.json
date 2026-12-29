@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+  "manifest_sha256": "75714b02b3bd05d67da164000493af08b706d223eba645e02ab08799ee227449",
+  "model_bytes": [
+    34384265959,
+    2497280256
+  ],
+  "placement_gib": {
+    "gpu": 5.5,
+    "ram": 4.5,
+    "experts_on_ssd": 9.7
+  },
+  "engines": [
+    "Basalt RTX40 v0.3.10",
+    "llama.cpp b13533"
+  ],
+  "launches": [
+    {
+      "order": [
+        "automatic",
+        "direct"
+      ],
+      "direct": {
+        "basalt": {
+          "model": "basalt",
+          "time_us": 20376529,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+        },
+        "llama_server": {
+          "operation": "cudaMalloc",
+          "failure": "out of memory",
+          "bytes": 2491323904
+        }
+      },
+      "automatic": [
+        {
+          "model": "basalt",
+          "time_us": 20171870,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":1,"state":"active"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 85646,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":1,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":1,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2761415,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":2,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":1,"state":"parked"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 2947598,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":2,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":2,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2655011,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":3,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":2,"state":"parked"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 2945817,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":3,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":3,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2411657,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":4,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":3,"state":"parked"}
+          ]
+        }
+      ],
+      "stable_workers": 2
+    },
+    {
+      "order": [
+        "direct",
+        "automatic"
+      ],
+      "direct": {
+        "basalt": {
+          "model": "basalt",
+          "time_us": 6415340,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+        },
+        "llama_server": {
+          "operation": "cudaMalloc",
+          "failure": "out of memory",
+          "bytes": 2491323904
+        }
+      },
+      "automatic": [
+        {
+          "model": "basalt",
+          "time_us": 6230869,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":1,"state":"active"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 97268,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":1,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":1,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2824182,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":2,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":1,"state":"parked"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 2959646,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":2,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":2,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2636120,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":3,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":2,"state":"parked"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 2958202,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":3,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":3,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2486516,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":4,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":3,"state":"parked"}
+          ]
+        }
+      ],
+      "stable_workers": 2
+    },
+    {
+      "order": [
+        "automatic",
+        "direct"
+      ],
+      "direct": {
+        "basalt": {
+          "model": "basalt",
+          "time_us": 14703591,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+        },
+        "llama_server": {
+          "operation": "cudaMalloc",
+          "failure": "out of memory",
+          "bytes": 2491323904
+        }
+      },
+      "automatic": [
+        {
+          "model": "basalt",
+          "time_us": 15010993,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":1,"state":"active"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 85260,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":1,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":1,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 3070358,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":2,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":1,"state":"parked"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 2965618,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":2,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":2,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2698824,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":3,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":2,"state":"parked"}
+          ]
+        },
+        {
+          "model": "llama-server",
+          "time_us": 2950429,
+          "tokens": 6,
+          "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":3,"state":"parked"},
+            {"name":"llama-server","priority":"high","turns":3,"state":"active"}
+          ]
+        },
+        {
+          "model": "basalt",
+          "time_us": 2560036,
+          "tokens": 3,
+          "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7",
+          "apps": [
+            {"name":"basalt","priority":"normal","turns":4,"state":"active"},
+            {"name":"llama-server","priority":"high","turns":3,"state":"parked"}
+          ]
+        }
+      ],
+      "stable_workers": 2
+    }
+  ],
+  "direct_auto_fit": [
+    {
+      "model": "basalt",
+      "time_us": 6543342,
+      "tokens": 3,
+      "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+    },
+    {
+      "model": "llama-server",
+      "time_us": 344855,
+      "tokens": 6,
+      "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6"
+    },
+    {
+      "model": "basalt",
+      "time_us": 185752,
+      "tokens": 3,
+      "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+    },
+    {
+      "model": "llama-server",
+      "time_us": 319342,
+      "tokens": 6,
+      "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6"
+    },
+    {
+      "model": "basalt",
+      "time_us": 175842,
+      "tokens": 3,
+      "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+    },
+    {
+      "model": "llama-server",
+      "time_us": 346835,
+      "tokens": 6,
+      "reply_sha256": "28725e1b03756d9b393efdcb28ff3e6e7cdef8a84f47c72caaffb5580e2782f6"
+    },
+    {
+      "model": "basalt",
+      "time_us": 101311,
+      "tokens": 3,
+      "reply_sha256": "2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Experiment 54 · Code review during a video render on Windows
 
-> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved). These are **v0.1.0-alpha.5** timings. The [480p follow-up](65-release.md#the-33-frame-video) uses the same 7,223-token input.
 
 We downloaded [v0.1.0-alpha.5](https://github.com/Syraxius/vramshift-unified-memory/releases/tag/v0.1.0-alpha.5) and tested the installed Windows worker against the same apps using the NVIDIA driver directly. The test client sends a question when a Wan render reaches step 6. We checked the complete answer, the video and whether the original processes continued.
 
@@ -59,6 +59,8 @@ The median first token arrived in 12.04 s directly and 14.37 s with VRAMShift. T
 [All multi-file reviews](../../evidence/auto-alpha5-source-4090.jsonl)
 
 ## The full Wan workflow
+
+> **Historical result from v0.1.0-alpha.5.** Compare this first-token wait with the [33-frame release measurements](65-release.md#the-33-frame-video). The nine-frame tests use a different workload. The release follow-up with an 8.5 GiB reserve finished both jobs but failed frame equality.
 
 We used the original 832 × 480 workflow with 33 frames and 20 steps. The installed Windows worker handled a multi-file review while the same video job was in progress. The table shows one completed trial. We use it to demonstrate a memory handoff and compare it with its own uninterrupted control.
 

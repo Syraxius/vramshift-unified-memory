@@ -2,7 +2,7 @@
 
 **If every reply determines what happens next, measure the time to finish the entire workflow.** If the replies can wait, batching them after rendering saves work. We tested both cases on one Windows RTX 4090 with llama.cpp, ComfyUI and the same eight-step Qwen Image workflow.
 
-**Latest results** · [Three replies and one image](benchmarks.md#three-replies-and-one-image) took **29.18 s** on average with the Performance configuration. See [per-request waits](benchmarks.md#three-questions-during-one-render) for the continuous job. The tables below preserve the earlier baseline.
+**Historical results from the pre-v1 image workflow** · [Three replies and one image](benchmarks.md#three-replies-and-one-image) took **29.18 s** on average with the Performance configuration. See [per-request waits](benchmarks.md#three-questions-during-one-render) for the continuous job. The tables below preserve the earlier baseline. For the current kits, see the [v1.0.0-alpha.2 release measurements](experiments/65-release.md).
 
 Each row is **one observation**. These tests compare scheduling choices for a particular workload. Startup, initial warmup and installation are excluded. All times below are seconds.
 

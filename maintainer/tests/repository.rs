@@ -27,6 +27,7 @@ fn repository_links_resolve() {
         "skills",
         "tray",
         "evidence/README.md",
+        "evidence/alpha2/README.md",
     ] {
         for e in WalkDir::new(root.join(file))
             .into_iter()

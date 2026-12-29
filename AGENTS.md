@@ -8,7 +8,7 @@ For a Windows per-user install, replacement or rollback, run Setup and [verify t
 
 | Request | Start here |
 | --- | --- |
-| Evaluate fit | [Comparison](docs/choosing.md), [historical results](docs/benchmarks.md) and `vramshift-lab evidence` from the checkout root. |
+| Evaluate fit | [Comparison](docs/choosing.md), [release benchmarks](docs/experiments/65-release.md), [earlier results](docs/benchmarks.md) and `vramshift-lab evidence` from the checkout root. |
 | Set up VRAMShift with local apps | [Setup skill](skills/vramshift-setup/SKILL.md) and [automatic sharing](tray/README.md#automatic-gpu-sharing). For an optional test, [identify the CUDA workers](skills/vramshift-discover/SKILL.md). Only [add saved profiles](skills/vramshift-add-app/SKILL.md) on request. |
 | Have a local LLM use ComfyUI, inspect the image or continue to video | [Workflow skill](skills/vramshift-workflow/SKILL.md) and [single-GPU example](docs/local-agent.md). |
 | Monitor automatically launched apps or manage exclusions | [Automatic sharing](tray/README.md#automatic-gpu-sharing) and [operations](skills/vramshift-operate/SKILL.md). Use `vramshiftctl auto status` to identify live PIDs and GPU turns. |

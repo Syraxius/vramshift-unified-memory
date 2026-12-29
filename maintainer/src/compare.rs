@@ -9,6 +9,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) mod wan;
+
+#[derive(Clone, Copy)]
+enum Prompt<'a> {
+    Queue(&'a str),
+    Wan480(&'a str),
+}
+
 struct Service(Child, u16, u64);
 
 // Restrict the Windows control to the disposable process we launched.
@@ -322,8 +330,17 @@ const REVIEW: &str = concat!(
     include_str!("../../experiment/auto_linux.c"),
     "\nHow should the scheduler deal with a stalled worker? "
 );
-fn reply(port: u16, index: usize, slot: usize, clock: Instant, task: &str) -> Result<V> {
-    let body = json!({"prompt":format!("{task}{} Give concrete examples.",PROMPTS[index]),"id_slot":slot,"temperature":0,"seed":17,"n_predict":128,"ignore_eos":true,"cache_prompt":false,"stream":true});
+fn reply(port: u16, index: usize, slot: usize, clock: Instant, task: Prompt<'_>) -> Result<V> {
+    let full = matches!(task, Prompt::Wan480(_));
+    let prompt = match task {
+        Prompt::Wan480(text) => text.to_owned(),
+        Prompt::Queue(text) => format!("{text}{} Give concrete examples.", PROMPTS[index]),
+    };
+    let mut body = json!({"prompt":prompt,"id_slot":slot,"temperature":0,"seed":if full {42} else {17},"n_predict":128,"ignore_eos":true,"cache_prompt":false,"stream":true});
+    if full {
+        body["return_tokens"] = json!(true);
+    }
+    let mut token_ids = Vec::<u64>::new();
     let mut child = Command::new("curl")
         .args([
             "-q",
@@ -331,7 +348,7 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant, task: &str) -> Re
             "--noproxy",
             "*",
             "--max-time",
-            "180",
+            if full { "600" } else { "180" },
             "-H",
             "Content-Type: application/json",
             "--data-binary",
@@ -360,6 +377,14 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant, task: &str) -> Re
                     break;
                 }
                 let chunk: V = serde_json::from_str(raw)?;
+                if full {
+                    if let Some(ids) = chunk["tokens"].as_array() {
+                        for id in ids {
+                            first.get_or_insert_with(|| clock.elapsed().as_micros());
+                            token_ids.push(id.as_u64().context("Bad token ID")?);
+                        }
+                    }
+                }
                 if let Some(s) = chunk["content"].as_str().filter(|s| !s.is_empty()) {
                     let us = clock.elapsed().as_micros();
                     first.get_or_insert(us);
@@ -386,15 +411,22 @@ fn reply(port: u16, index: usize, slot: usize, clock: Instant, task: &str) -> Re
         status.success() && tokens == 128 && first.is_some(),
         "Incomplete completion ({tokens} tokens)"
     );
-    Ok(
-        json!({"prompt_tokens":evaluated,"first_us":first,"done_us":done,"longest_gap_us":longest_gap,"sha256":digest(content.as_bytes())}),
-    )
+    let mut result = json!({"prompt_tokens":evaluated,"first_us":first,"done_us":done,"longest_gap_us":longest_gap,"sha256":digest(content.as_bytes())});
+    if full {
+        ensure!(
+            evaluated == 7223 && token_ids.len() == 128 && !content.is_empty(),
+            "Review tokens changed ({evaluated}, {})",
+            token_ids.len()
+        );
+        result["tokens_sha256"] = json!(digest(&serde_json::to_vec(&token_ids)?));
+    }
+    Ok(result)
 }
-fn burst(ports: &[u16], task: &str) -> Result<Vec<V>> {
+fn burst(ports: &[u16], task: Prompt<'_>) -> Result<Vec<V>> {
     burst_from(ports, Instant::now(), task)
 }
 
-fn burst_from(ports: &[u16], now: Instant, task: &str) -> Result<Vec<V>> {
+fn burst_from(ports: &[u16], now: Instant, task: Prompt<'_>) -> Result<Vec<V>> {
     thread::scope(|s| {
         let joins: Vec<_> = ports
             .iter()
@@ -436,6 +468,8 @@ impl Interruption {
     }
 }
 
+const RENDER_LIMIT: Duration = Duration::from_secs(600);
+
 // Keep reading the render socket while a request is streaming. If the
 // render wins the race, stop its clock before joining the reply worker.
 struct RenderTrace {
@@ -457,8 +491,12 @@ fn observe_render(
         let mut steps = Vec::new();
         let mut last = 0;
         loop {
-            ensure!(start.elapsed() < Duration::from_secs(600));
-            let e = receive()?;
+            ensure!(
+                start.elapsed() < RENDER_LIMIT,
+                "Render time limit reached after step {last}"
+            );
+            let e = receive()
+                .with_context(|| format!("Render stream stopped after step {last}/{total}"))?;
             let d = &e["data"];
             if d["prompt_id"] != id {
                 continue;
@@ -503,7 +541,7 @@ fn observe_render(
     })
 }
 
-fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: &str) -> Result<V> {
+fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: Prompt<'_>) -> Result<V> {
     let total = check_graph(graph, "14", &[trigger])?;
     let queue = api(port, "queue", None)?;
     ensure!(queue["queue_running"] == json!([]) && queue["queue_pending"] == json!([]));
@@ -530,6 +568,15 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: &str) -> R
         trigger,
         start,
         || {
+            // A 480p launch can take longer than the quick test's read
+            // timeout before emitting its first sampling progress event.
+            // Share the original wall-clock limit across all reads.
+            if matches!(task, Prompt::Wan480(_)) {
+                let remaining = RENDER_LIMIT
+                    .checked_sub(start.elapsed())
+                    .context("Render time limit reached")?;
+                ws.get_mut().set_read_timeout(Some(remaining))?;
+            }
             let m = ws.read()?;
             if !m.is_text() {
                 return Ok(V::Null);
@@ -543,6 +590,12 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: &str) -> R
                     .is_some_and(|a| a.iter().any(|j| j[1] == id)))
             };
             ensure!(running()?, "Render finished before interruption");
+            if matches!(task, Prompt::Wan480(_)) {
+                eprintln!(
+                    "Review at step {trigger} after {:.2}s",
+                    start.elapsed().as_secs_f64()
+                );
+            }
             let sent = Instant::now();
             Ok(Interruption {
                 sent_us: sent.duration_since(start).as_micros(),
@@ -567,7 +620,14 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: &str) -> R
     )?;
     let history_us = start.elapsed().as_micros();
     let pixels = frames(port, &row)?;
-    ensure!(pixels.len() == 9);
+    ensure!(
+        pixels.len()
+            == if matches!(task, Prompt::Wan480(_)) {
+                33
+            } else {
+                9
+            }
+    );
     Ok(
         json!({"frames":pixels,"sent_us":sent,"total_us":trace.success_us,"replies":replies,
         "progress_us":trace.steps,"history_us":history_us,
@@ -577,7 +637,7 @@ fn render(port: u16, graph: &V, requests: &[u16], trigger: u64, task: &str) -> R
 
 pub fn run(args: &[&str]) -> Result<()> {
     let [mode, kit, server, model, context, rest @ ..] = args else {
-        bail!("Expected mode kit server model context [--uvm [--recall]] [--review] [second-context | [--single|--single-static] interpreter main.py paths.yaml graph]")
+        bail!("Expected mode kit server model context [--uvm [--recall]] [--review | --wan-480p REVIEW.txt] [second-context | [--single|--single-static] interpreter main.py paths.yaml graph]")
     };
     ensure!(
         matches!(*mode, "native" | "current" | "adaptive" | "elastic")
@@ -601,9 +661,27 @@ pub fn run(args: &[&str]) -> Result<()> {
         "--recall requires pressure --uvm"
     );
     let rest = if recall { &rest[1..] } else { rest };
-    let review = rest.first() == Some(&"--review");
-    let task = if review { REVIEW } else { TASK };
-    let rest = if review { &rest[1..] } else { rest };
+    let fixture;
+    let (task, review, rest) = match rest {
+        ["--wan-480p", path, more @ ..] => {
+            fixture = wan::load(Path::new(path))?;
+            (Prompt::Wan480(&fixture), true, more)
+        }
+        ["--review", more @ ..] => (Prompt::Queue(REVIEW), true, more),
+        _ => (Prompt::Queue(TASK), false, rest),
+    };
+    let full = matches!(task, Prompt::Wan480(_));
+    let (reserve, rest) = match rest {
+        ["--reserve-vram", gib, more @ ..] if full => {
+            let n = gib.parse::<f64>()?;
+            ensure!(
+                n.is_finite() && n > 0.,
+                "Expected a positive ComfyUI reserve in GiB"
+            );
+            (Some(*gib), more)
+        }
+        _ => (None, rest),
+    };
     let (trigger, rest) = match rest {
         ["--step", n, "--single" | "--single-static", ..] => {
             let step = n.parse::<u64>()?;
@@ -624,6 +702,16 @@ pub fn run(args: &[&str]) -> Result<()> {
         [_, _, _, _] => ("4", false, rest),
         _ => ("1", false, rest),
     };
+    if full {
+        let [_, _, _, file] = rest else {
+            bail!("Expected --single or --single-static and four render arguments")
+        };
+        ensure!(
+            parallel == "1" && *context == "131072",
+            "Expected one 131072-token slot"
+        );
+        wan::validate(&read(Path::new(file))?, trigger)?;
+    }
     let profile = Profile::new(&kit, mode, static_vram, uvm, recall)?;
     // Only the single-request render gives the interactive client priority.
     // The historical four-client comparison uses normal priority throughout.
@@ -675,6 +763,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     let a = launch(context)?;
     let ports = vec![a.1; parallel.parse()?];
     let mut warm = burst(&ports, task)?;
+    let probe = full.then(|| wan::probe(a.1)).transpose()?;
     let mut prepared = true;
     let mut steps = vec![];
     let before;
@@ -684,37 +773,60 @@ pub fn run(args: &[&str]) -> Result<()> {
     match rest {
         [interpreter, main, paths, file] => {
             let mut graph = read(Path::new(file))?;
-            if interactive {
+            if full {
+                wan::validate(&graph, trigger)?;
+            } else if interactive {
                 graph["9"]["inputs"]["width"] = json!(320);
                 graph["9"]["inputs"]["height"] = json!(192);
                 graph["9"]["inputs"]["length"] = json!(9);
             }
-            graph["14"]["inputs"]["steps"] = json!(24);
+            if !full {
+                graph["14"]["inputs"]["steps"] = json!(24);
+            }
             graph["16"]["inputs"]["filename_prefix"] = json!("lab/teapot");
-            other = profile.launch(
-                Path::new(interpreter),
-                &[
-                    main,
-                    "--extra-model-paths-config",
-                    paths,
-                    "--listen",
-                    "127.0.0.1",
-                    "--disable-all-custom-nodes",
-                    "--disable-auto-launch",
-                    "--cache-none",
-                    "--disable-metadata",
-                ],
-                true,
-            )?;
+            let mut render_args = vec![
+                main,
+                "--extra-model-paths-config",
+                paths,
+                "--listen",
+                "127.0.0.1",
+                "--disable-all-custom-nodes",
+                "--disable-auto-launch",
+                "--cache-none",
+                "--disable-metadata",
+            ];
+            if let Some(gib) = reserve {
+                render_args.extend(["--reserve-vram", gib]);
+            }
+            other = profile.launch(Path::new(interpreter), &render_args, true)?;
             services.push(&other);
             let control = render(other.1, &graph, &[], trigger, task)?;
+            if let Some(expected) = &probe {
+                eprintln!("Control complete in {} µs", control["total_us"]);
+                ensure!(wan::probe(a.1)? == *expected, "Probe changed after control");
+            }
             steps.push(profile.observations(&services)?);
             before = clock.elapsed().as_micros();
             let mut report = render(other.1, &graph, &ports, trigger, task)?;
-            ensure!(
-                control["frames"] == report["frames"],
-                "Decoded frames changed"
-            );
+            if full {
+                // Keep both frame sets in the failure receipt. A failed run
+                // must still exit nonzero and cannot enter a speed comparison.
+                report["control_frames"] = control["frames"].clone();
+                report["reserve_gib"] = json!(reserve);
+                report["frames_match"] = json!(control["frames"] == report["frames"]);
+            } else {
+                ensure!(
+                    control["frames"] == report["frames"],
+                    "Decoded frames changed"
+                );
+            }
+            if let Some(expected) = &probe {
+                ensure!(
+                    wan::probe(a.1)? == *expected,
+                    "Probe changed after interrupted render"
+                );
+                report["probe_sha256"] = json!(expected);
+            }
             report["control_us"] = control["total_us"].clone();
             report["control_progress_us"] = control["progress_us"].clone();
             report["trigger_step"] = json!(trigger);
@@ -751,7 +863,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     ensure!(hash_file(&kit.join("manifest.json"))? == hash);
     let replies = measured["replies"].as_array().context("No measurements")?;
     ensure!(replies.len() == warm.len());
-    let mut matched = prepared;
+    let mut matched = prepared && (!full || measured["frames_match"] == true);
     for (actual, expected) in replies.iter().zip(&warm) {
         if review {
             ensure!(
@@ -761,6 +873,9 @@ pub fn run(args: &[&str]) -> Result<()> {
             );
         }
         matched &= actual["sha256"] == expected["sha256"];
+        if full {
+            matched &= actual["tokens_sha256"] == expected["tokens_sha256"];
+        }
     }
     // File hashing is outside both timed windows. Never publish local paths.
     let mut inputs =
@@ -769,7 +884,10 @@ pub fn run(args: &[&str]) -> Result<()> {
         inputs["main"] = json!(hash_file(Path::new(main))?);
         inputs["graph"] = json!(hash_file(Path::new(file))?);
     }
-    let input = digest(format!("{task}{PROMPTS:?}").as_bytes());
+    let input = match task {
+        Prompt::Wan480(_) => wan::INPUT.to_owned(),
+        Prompt::Queue(text) => digest(format!("{text}{PROMPTS:?}").as_bytes()),
+    };
     println!(
         "{}",
         json!({"schema":1,"revision":manifest["revision"],"manifest":hash,"mode":mode,
@@ -807,6 +925,10 @@ pub fn run(args: &[&str]) -> Result<()> {
             "Reply missed the render"
         );
     }
+    ensure!(
+        !full || measured["frames_match"] == true,
+        "Decoded frames changed"
+    );
     ensure!(matched, "Reply changed from warmup");
     Ok(())
 }

@@ -1,5 +1,7 @@
 # Can a renderer leave room for a question before it arrives?
 
+> Archived v1 source experiment. The results below describe the build tested here. See the [release repeat of the Glimmer and Qwen3 comparisons](65-release.md#windows-on-24-gb) for current timings.
+
 **Windows source experiment · RTX 4090, 24 GiB · Windows 11 Pro build 26300.10251 · NVIDIA driver 621.47**
 
 When a question arrived during a Wan render, **Glimmer started and finished all four replies sooner** with the revised scheduler. Its median first token took **122 ms**, down from 842 ms on direct Windows and 969 ms with [our previous scheduling experiment](61-burst.md). The four interrupted videos finished in **84.71 seconds** combined, 12.9% less time than direct execution and 7.2% less than the previous policy.

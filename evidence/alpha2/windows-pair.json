@@ -1,0 +1,75 @@
+{
+  "context": 98304,
+  "manifest_sha256": "6de5e970a5f8b5aba05ba853f3306794aac5b33915af5acea5982ce22e619a91",
+  "observations": [
+    {
+      "managed": false,
+      "ms": 101,
+      "tokens": 16,
+      "turns": [],
+      "worker": 0
+    },
+    {
+      "managed": true,
+      "ms": 91,
+      "tokens": 16,
+      "turns": [
+        1
+      ],
+      "worker": 0
+    },
+    {
+      "managed": true,
+      "ms": 111,
+      "tokens": 16,
+      "turns": [
+        1,
+        1
+      ],
+      "worker": 1
+    },
+    {
+      "managed": true,
+      "ms": 1095,
+      "tokens": 16,
+      "turns": [
+        2,
+        1
+      ],
+      "worker": 0
+    },
+    {
+      "managed": true,
+      "ms": 939,
+      "tokens": 16,
+      "turns": [
+        2,
+        2
+      ],
+      "worker": 1
+    },
+    {
+      "managed": true,
+      "ms": 577,
+      "tokens": 16,
+      "turns": [
+        3,
+        2
+      ],
+      "worker": 0
+    },
+    {
+      "managed": true,
+      "ms": 394,
+      "tokens": 16,
+      "turns": [
+        3,
+        3
+      ],
+      "worker": 1
+    }
+  ],
+  "reply_sha256": "2eaa763cc5f437a771c0d9873b5ed617b9f26fae43ea3eb0bf7b33b836f32858",
+  "revision": "154cbd1a5e7ac91eb01d0042126b63c1f0c1ed3a",
+  "schema": 2
+}

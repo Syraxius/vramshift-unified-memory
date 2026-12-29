@@ -17,7 +17,7 @@ The [Windows pair study](experiments/33-concurrent.md) measures time from the fi
 3. Record end-to-end completion time, per-job completion, first-token latency, peak VRAM and RAM, and failed or changed outputs. Repeat in reverse order and on fresh inputs.
 4. Prefer overlap only where all work completes sooner without compromising output integrity or responsiveness. Keep exclusive scheduling as the fallback when the budget is uncertain.
 
-[Current evidence](../README.md#benchmarks) includes a staged workflow that benefits from avoiding reloads, and interruptions where prioritizing an answer delays the render. [Adaptive scheduling](experiments/20-adaptive.md) provides the starting point for overlap.
+[Release benchmarks](../README.md#benchmarks) track how quickly an LLM answers during a render and when the video finishes. The [earlier workflow study](benchmarks.md#three-replies-and-one-image) measures the time saved by avoiding model reloads. [Adaptive scheduling](experiments/20-adaptive.md) provides the starting point for overlap.
 
 ## Development history
 

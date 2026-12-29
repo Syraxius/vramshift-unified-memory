@@ -1,5 +1,7 @@
 # Experiment 05 · Local Glimmer and ComfyUI
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 19 December 2026 · Windows x64 · One 24 GiB RTX 4090
 
 **Result** — One full Muse Glimmer 1.5 30B Q4_K process and one Qwen Image 2.1 ComfyUI process took turns on the same GPU. The first process stayed alive while parked, answered a health request and resumed to review the actual image. The second was restored and its queue queried. Two complete readbacks matched 34,510,736,772 saved bytes in total.

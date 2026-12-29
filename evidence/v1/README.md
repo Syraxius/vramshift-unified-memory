@@ -1,4 +1,6 @@
-# 1.0 developer preview checks
+# Archived 1.0 developer preview checks
+
+For tests of the downloaded v1.0.0-alpha.2 kits, see the [release records](../alpha2/).
 
 The kit revision is `ab58f1e02276608468e149256d1cd70b32c253c6`. The [graph](../../maintainer/src/stack.rs) and [server pair](../../maintainer/src/pair.rs) clients include later changes to how measurements are collected. These are local qualification runs on 27 December 2026. The published 0.1 installers are separate builds.
 

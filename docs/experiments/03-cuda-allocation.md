@@ -1,5 +1,7 @@
 # Experiment 03 — Verified allocation across three CUDA clients
 
+> Archived study. Run the original commands in the [pre-v1 checkout](../v1.md#what-moved).
+
 19 December 2026 · GeForce RTX 4090 · WSL2 Ubuntu and Windows x64 · Lean 4.37.1
 
 **Result** — Three concurrent test processes each used four live buffers with the same private 8 MiB limit. The scheduler gave one process at a time permission to map the backing. Every worker recovered its own data at its original addresses. This exercise used synthetic CUDA programs for the LLM, image and video classes.

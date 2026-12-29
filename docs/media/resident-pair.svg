@@ -1,9 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480" role="img" aria-labelledby="title desc">
-  <title id="title">Two warm llama.cpp servers, one request each</title>
+  <title id="title">Archive · Experiment 57 · Two warm llama.cpp servers, one request each</title>
   <desc id="desc">Median time until both 128-token replies finish. On Linux, native took 3.29 seconds, fixed sharing 6.14 seconds and adaptive sharing 3.10 seconds. Windows took 1.52, 1.81 and 1.51 seconds respectively. Ten paired launches and three fixed controls per GPU.</desc>
   <rect width="900" height="480" rx="18" fill="#0e1e31"/>
   <g font-family="Segoe UI, Arial, Liberation Sans, sans-serif" fill="#f2f7ff" font-size="17">
     <text x="32" y="45" font-size="25" font-weight="700">How soon are both replies ready?</text>
+    <text x="868" y="44" text-anchor="end" font-weight="600" fill="#bed2e8">Archived · Experiment 57</text>
     <text x="32" y="76" fill="#bed2e8">Two Qwen3 4B servers · 128 tokens each · Median seconds after warmup · Lower is faster</text>
     <g font-size="19" font-weight="700">
       <text x="32" y="121">Linux · RTX 4070 Laptop · 8 GiB</text>
@@ -45,6 +46,6 @@
       <text x="398" y="359">1.81 s</text>
       <text x="372" y="395" fill="#59e6cd">1.51 s</text>
     </g>
-    <text x="32" y="457" fill="#bed2e8" font-size="16">v1 experiment · 10 paired launches per GPU, plus 3 fixed controls · All measured replies matched</text>
+    <text x="32" y="457" fill="#bed2e8" font-size="16">10 paired launches per GPU, plus 3 fixed controls · All measured replies matched</text>
   </g>
 </svg>

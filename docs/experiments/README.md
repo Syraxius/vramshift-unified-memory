@@ -1,6 +1,14 @@
 # Experiments and reproductions
 
-Start with the [current test report](../qualification.md) for package results. Each experiment below records a particular build, setup and question. Historical commands and filenames can differ from current builds.
+Start with the [v1.0.0-alpha.2 benchmark report](65-release.md) and [package checks](../qualification.md). Each report identifies its own build, hardware, controls and output checks.
+
+| Release | Question |
+| --- | --- |
+| [65 · Windows and Linux release kits](65-release.md) | How much stays open on 8 GB, and how quickly can an LLM reply during video generation? |
+
+## Earlier experiments
+
+Studies 57–64 cover v1 development builds. Studies 01–56 predate v1. Use the [original checkout](../v1.md#what-moved) for retired commands.
 
 | Report | Question |
 | --- | --- |

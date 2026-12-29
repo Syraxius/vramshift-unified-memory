@@ -13,7 +13,7 @@
 
 Ordinary automatic sharing uses NVIDIA process checkpoints when another app needs the GPU. A returning high-priority worker now gets a protected start after a restore. The controller still waits for a safe boundary and a confirmed driver state before it hands off the GPU.
 
-The [Linux scheduling experiment](experiments/63-linux-scheduling.md) adds two opt-in modes for a single visible GPU. Use the same mode for both apps in an isolated session. Keep the regular setting if you need to park one process and have not tested your pair.
+The [release tests](experiments/65-release.md#linux-on-8-gb) cover two opt-in modes for a single visible GPU. Use the same mode for both apps in an isolated session. Keep the regular setting if you need to park one process and have not tested your pair.
 
 | Per-process environment | Memory owner | When to try it |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ The [overlap test](v1.md#what-moved) observed an active ComfyUI queue twice, one
 
 ### Native Basalt pilot
 
-In a [recorded Linux test](../evidence/linux-basalt-4070.json), two servers shared an **8 GB RTX 4070 Laptop GPU**. Basalt answered a short prompt with Qwen4 35B. VRAMShift saved Basalt, let llama.cpp answer with Qwen3 4B, then restored Basalt. Both servers stayed open. Basalt returned the same answer when asked again. The **1.241 s** measures the restore alone.
+On an **8 GB RTX 4070 Laptop GPU**, the [v1.0.0-alpha.2 kit](experiments/65-release.md#two-live-model-servers) switched between Basalt and llama.cpp three times in each direction on each of three launches. Basalt answered first. After each llama.cpp reply, Basalt returned the same short answer in **2.41–3.07 s**, including the switch. Both CUDA processes kept their original identities. [Check the turn counters and replies](../evidence/alpha2/linux-capacity.json)
 
 | Server | Model | File size in bytes |
 | --- | --- | ---: |
@@ -174,7 +174,9 @@ In a [recorded Linux test](../evidence/linux-basalt-4070.json), two servers shar
 | llama.cpp b13533 | Qwen3 4B GGUF | 2,497,280,256 |
 | **Total on disk** | | **36,881,546,215** |
 
-The two files total **36.9 GB on disk** in decimal units. At runtime, Basalt estimated **19.8 GiB** for the larger model and handled its own streaming. Its placement log reported 5.3 GiB on the GPU, 4.5 GiB in RAM and 9.8 GiB of experts on SSD. VRAMShift handled the switch between the two servers. The process group had a 23 GiB memory limit.
+The two files total **36.9 GB on disk** in decimal units. Basalt streamed its own weights. Its placement log reported 5.5 GiB on the GPU, 4.5 GiB in RAM and 9.7 GiB of experts on SSD. VRAMShift handled the switch between the two servers.
+
+**Historical comparison.** The [pre-v1 pilot](../evidence/linux-basalt-4070.json) measured **1.241 s** for one restore alone. It used a 23 GiB process group limit, with Basalt reporting 5.3 GiB on the GPU, 4.5 GiB in RAM and 9.8 GiB of experts on SSD. The release timings include inference, so the two clocks measure different operations.
 
 <details>
 <summary>Verify the model files and historical settings</summary>
